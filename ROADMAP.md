@@ -71,6 +71,12 @@ for provenance, measurements and remaining Phase 0 evidence.
 
 Done when: a full month downloads, and an interrupted download resumes.
 
+Verified on 2026-10-12. The `2026-09` month (36 files, 7.45 GB) downloaded
+in 44 minutes and every archive passed `unzip -t`. The source failed often:
+the first call ended with 17 incomplete files, four reruns failed at the
+listing, and the sixth call resumed and finished. A separately interrupted
+`Empresas1.zip` resumed from 47.7 MB to the listed size.
+
 ## Phase 3 — Build layer (faithful Parquet)
 
 - [ ] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
