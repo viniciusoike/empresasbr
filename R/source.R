@@ -42,7 +42,6 @@ cnpj_source_listing <- function(
   backoff = function(n) min(2^n, 30)
 ) {
   req <- httr2::request(paste0(cnpj_source$base_url, path)) |>
-    httr2::req_url_query(cnpjr_probe = format(Sys.time(), "%s")) |>
     httr2::req_auth_basic(cnpj_source$share_token, "") |>
     httr2::req_method("PROPFIND") |>
     httr2::req_headers(Depth = "1", `Cache-Control` = "no-cache") |>
@@ -52,14 +51,23 @@ cnpj_source_listing <- function(
       type = "application/xml; charset=UTF-8"
     ) |>
     httr2::req_timeout(30) |>
-    httr2::req_error(is_error = function(resp) FALSE) |>
-    httr2::req_retry(
-      max_tries = max_tries,
-      retry_on_failure = TRUE,
-      is_transient = function(resp) !cnpj_listing_valid(resp),
-      backoff = backoff
+    httr2::req_error(is_error = function(resp) FALSE)
+  resp <- NULL
+  for (attempt in seq_len(max_tries)) {
+    # A new query on each attempt avoids reusing an empty cached response.
+    nonce <- format(as.numeric(Sys.time()), scientific = FALSE, digits = 16)
+    resp <- tryCatch(
+      httr2::req_perform(httr2::req_url_query(req, cnpjr_probe = nonce)),
+      error = function(e) NULL
     )
-  resp <- httr2::req_perform(req)
+    if (!is.null(resp) && cnpj_listing_valid(resp)) {
+      break
+    }
+    if (attempt < max_tries) Sys.sleep(backoff(attempt))
+  }
+  if (is.null(resp)) {
+    cli::cli_abort("The CNPJ source request failed after {max_tries} attempts.")
+  }
   if (!cnpj_listing_valid(resp)) {
     cli::cli_abort(
       "The CNPJ source did not return a valid WebDAV 207 listing after {max_tries} attempts (HTTP {httr2::resp_status(resp)})."

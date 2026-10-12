@@ -21,3 +21,4 @@
     Condition
       Error in `cnpj_check_download()`:
       ! The CNPJ download failed; keep the partial file and retry.
+

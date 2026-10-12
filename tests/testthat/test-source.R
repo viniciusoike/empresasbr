@@ -4,6 +4,9 @@ mock_listing <- function(responses, env = parent.frame()) {
     req_perform1 = function(req, ...) {
       i <<- i + 1L
       expect_identical(req$method, "PROPFIND")
+      if (inherits(responses[[i]], "condition")) {
+        stop(responses[[i]])
+      }
       return(responses[[i]])
     },
     .package = "httr2",
@@ -67,4 +70,11 @@ test_that("download failures and wrong sizes are rejected", {
       4
     )
   )
+})
+
+
+test_that("network failures retry without accepting an empty listing", {
+  mock_listing(list(simpleError("connection reset"), listing_response()))
+  result <- cnpj_source_listing(backoff = function(n) 0)
+  expect_equal(nrow(result), 2L)
 })
