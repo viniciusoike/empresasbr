@@ -79,16 +79,28 @@ listing, and the sixth call resumed and finished. A separately interrupted
 
 ## Phase 3 — Build layer (faithful Parquet)
 
-- [ ] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
+- [x] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
       deleting intermediates as it goes.
-- [ ] Apply the encoding fix and the type rules from Phase 1.
-- [ ] Validation checks: row counts per file, `cnpj_basico` uniqueness in
+- [x] Apply the encoding fix and the type rules from Phase 1.
+- [x] Validation checks: row counts per file, `cnpj_basico` uniqueness in
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
 - [ ] Decide on partitioning (see open decisions).
 
 Done when: a full month builds within the disk budget and passes the
 validation checks.
+
+Verified on 2026-10-12 with `2026-09`. The build converted 36 archives
+(7.45 GB) into 5.45 GB of Parquet and 171,800,239 rows in 9 minutes. The
+month directory peaked at 16.9 GB, including the ZIPs that the build keeps.
+The largest shard, `Estabelecimentos0.zip`, holds a 7.1 GB CSV. The source
+has no invalid dates. It has five NUL bytes used as padding in
+`estabelecimentos`, which the build drops and counts. `empresas` has one
+duplicated `cnpj_basico` (`08314885`, a complete row and a blank row in
+`Empresas2.zip`); the build keeps both and warns.
+
+The build currently writes one Parquet file per source ZIP. Partitioning
+`estabelecimentos` by `uf` remains open.
 
 ## Phase 4 — Query layer
 
@@ -144,5 +156,6 @@ Done when: a new month publishes without manual steps.
 - RFB changes the URL, share token, or file layout (last change: January
   2026).
 - CI runners may lack disk space (~14 GB guaranteed) or be blocked by the
-  source.
+  source. A local month build peaked at 16.9 GB with all ZIPs kept, so
+  the monthly workflow must delete each ZIP after converting it.
 - Data bugs that only appear on the full dataset.

@@ -154,6 +154,9 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
     transform = function(x) gsub(dir, "<dir>", x, fixed = TRUE)
   )
   expect_identical(files$table, c("empresas", "empresas", "cnaes"))
+  listing <- utils::read.csv(file.path(month_dir, "files.csv"))
+  expect_named(listing, c("table", "file", "size"))
+  expect_identical(listing$file, month_listing$name[-1])
   expect_identical(files$path, file.path(month_dir, files$file))
   expect_equal(unname(file.size(files$path)), c(10, 20, 5))
 

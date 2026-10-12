@@ -1,30 +1,49 @@
+# `input` is a file path or an unopened connection, such as `unz()`.
 cnpj_transcode <- function(input, output, chunk_size = 1024L * 1024L) {
-  src <- file(input, "rb")
+  src <- if (is.character(input)) file(input) else input
+  open(src, "rb")
   on.exit(close(src))
   dest <- file(output, "wb")
   on.exit(close(dest), add = TRUE)
+  total <- 0
+  nul_bytes <- 0
   repeat {
     bytes <- readBin(src, "raw", n = chunk_size)
     if (length(bytes) == 0L) {
       break
     }
+    total <- total + length(bytes)
+    # NUL bytes pad some text fields. R strings cannot hold them, so they are
+    # dropped and counted.
+    nul <- bytes == as.raw(0L)
+    if (any(nul)) {
+      nul_bytes <- nul_bytes + sum(nul)
+      bytes <- bytes[!nul]
+    }
     # Latin-1 is single-byte, so chunk boundaries cannot split a character.
     text <- iconv(rawToChar(bytes), from = cnpj_source$encoding, to = "UTF-8")
     writeBin(charToRaw(text), dest)
   }
-  return(invisible(output))
+  return(invisible(list(bytes = total, nul_bytes = nul_bytes)))
 }
 
-cnpj_convert_csv <- function(input, output, table, con) {
+cnpj_convert_csv <- function(
+  input,
+  output,
+  table,
+  con,
+  tmpdir = dirname(output)
+) {
   schema <- cnpj_schema(table)
   if (file.exists(output)) {
     cli::cli_abort("The output file already exists: {.path {output}}.")
   }
-  utf8 <- tempfile(tmpdir = dirname(output), fileext = ".csv")
-  partial <- tempfile(tmpdir = dirname(output), fileext = ".parquet")
+  # Keep tmpdir on the same file system as output so the final rename works.
+  utf8 <- tempfile(tmpdir = tmpdir, fileext = ".csv")
+  partial <- tempfile(tmpdir = tmpdir, fileext = ".parquet")
   on.exit(unlink(c(utf8, partial)))
   started <- proc.time()[["elapsed"]]
-  cnpj_transcode(input, utf8)
+  transcoded <- cnpj_transcode(input, utf8)
   transcoding_seconds <- proc.time()[["elapsed"]] - started
   quote <- function(x) as.character(DBI::dbQuoteString(con, x))
   columns <- paste(paste0(quote(schema$column), ": 'VARCHAR'"), collapse = ", ")
@@ -67,6 +86,26 @@ cnpj_convert_csv <- function(input, output, table, con) {
     },
     character(1)
   )
+  dates <- schema$column[schema$cleaning == "invalid_date_to_null"]
+  invalid_dates <- 0
+  if (length(dates) > 0L) {
+    # Empty strings, 0 and 00000000 are source sentinels for a missing date.
+    # Any other value that does not parse as YYYYMMDD counts as invalid.
+    dates <- as.character(DBI::dbQuoteIdentifier(con, dates))
+    invalid <- paste0(
+      "count(*) FILTER (WHERE NOT (",
+      dates,
+      " IN ('', '0', '00000000') OR (regexp_full_match(",
+      dates,
+      ", '[0-9]{8}') AND try_strptime(",
+      dates,
+      ", '%Y%m%d') IS NOT NULL)))"
+    )
+    invalid_dates <- DBI::dbGetQuery(
+      con,
+      paste("SELECT", paste(invalid, collapse = " + "), "AS n FROM", reader)
+    )$n
+  }
   query <- paste("SELECT", paste(select, collapse = ", "), "FROM", reader)
   DBI::dbExecute(
     con,
@@ -86,7 +125,9 @@ cnpj_convert_csv <- function(input, output, table, con) {
   metrics <- data.frame(
     table = table,
     rows = as.numeric(rows),
-    csv_bytes = file.info(input)$size,
+    invalid_dates = as.numeric(invalid_dates),
+    nul_bytes = transcoded$nul_bytes,
+    csv_bytes = transcoded$bytes,
     utf8_bytes = file.info(utf8)$size,
     parquet_bytes = file.info(partial)$size,
     transcoding_seconds = transcoding_seconds,

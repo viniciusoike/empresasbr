@@ -1,5 +1,14 @@
 # cnpjr 0.0.0.9000
 
+* Added `cnpj_build()`, which converts a downloaded month to Zstandard Parquet
+  with one file per source archive. It checks each ZIP, streams the CSV out of
+  it without extracting, resumes interrupted builds and writes a manifest with
+  rows, invalid dates, NUL bytes and MD5 checksums. It warns about empty files
+  and duplicated `cnpj_basico` values in `empresas`.
+* Conversion now drops NUL bytes, which pad some text fields in the source,
+  and counts them.
+* `cnpj_download()` saves the month listing as `files.csv`, so builds can check
+  the downloads offline.
 * Added `cnpj_months()`, `cnpj_files()` and `cnpj_download()`. Downloads run
   in parallel, resume partial files, retry incomplete ones and check sizes
   against the source listing. Files are cached by month under
