@@ -35,13 +35,15 @@ Goal: confirm the riskiest assumptions before designing the API.
       control-byte problem.
 - [x] Measure: zip size, CSV size, Parquet size (zstd), conversion time,
       peak disk use.
-- [ ] Test the download from a GitHub Actions runner (non-Brazilian IP).
+- [x] Test the download from a GitHub Actions runner (non-Brazilian IP).
 
 Done when: one table converts cleanly and we know the per-month Parquet
 size and whether CI can reach the source.
 
 One large shard has converted locally. The monthly Parquet size is projected
-from that shard, not measured from a full build; CI source access is pending.
+from that shard, not measured from a full build. GitHub runners downloaded
+and converted the shard, but the source also intermittently returned empty
+HTTP 200 responses.
 See [source spike notes](docs/phase-0.md).
 
 ## Phase 1 — Package skeleton and schemas

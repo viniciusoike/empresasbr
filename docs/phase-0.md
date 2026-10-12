@@ -12,9 +12,10 @@ pak::local_install(dependencies = TRUE)
 Rscript tools/spike.R latest Estabelecimentos1.zip estabelecimentos spike-output
 ```
 
-The **CNPJ source spike** GitHub Actions workflow runs the same command on
-an Ubuntu runner and uploads CSV evidence. It runs manually or when a PR
-changes the spike script or its workflow. It does not publish registry data.
+The manual **CNPJ source spike** GitHub Actions workflow runs the same
+command on an Ubuntu runner and uploads CSV evidence. Phase 0 temporarily
+triggered it on this PR to verify access before merging. Routine package
+checks use offline fixtures. It does not publish registry data.
 The output directory is ignored by Git and excluded from the package.
 Archives and CSVs remain on disk for inspection; remove them when finished.
 An existing Parquet output is protected from replacement.
@@ -97,3 +98,26 @@ The ZIP passed extraction and the converted Parquet was read back successfully.
 The sampled disk peak covers the run directory, including DuckDB files;
 sampling can miss short-lived peaks. It is a local measurement, not a runner
 measurement. Full-month Parquet size remains unmeasured.
+
+### GitHub runner result
+
+Two Ubuntu runner executions completed the same large-file spike. In the
+[second successful run](https://github.com/viniciusoike/cnpjr/actions/runs/38204685401),
+the interrupted request wrote 4,991,922 bytes; HTTP 206 resumed the remainder
+and matched the 341,841,240-byte source listing. The conversion produced the
+same 4,753,435 rows in 21.355 seconds and a 240,230,910-byte Parquet file.
+The runner used R 4.6.1, DuckDB 1.5.6 and httr2 1.3.0. Parquet container bytes
+need not match across versions or parallel runs.
+
+A [later run](https://github.com/viniciusoike/cnpjr/actions/runs/38204925571/attempts/1)
+failed because all five WebDAV attempts returned empty HTTP 200 responses.
+This establishes that GitHub can reach and download the source, but access
+is intermittent. It does not establish that geographic blocking is absent
+for every runner or that monthly automation will be reliable.
+
+The checked-in [local metrics](phase-0/local-metrics.csv),
+[local download attempts](phase-0/local-download-attempts.csv),
+[sampled disk peak](phase-0/local-disk-peak.csv),
+[runner metrics](phase-0/ci-metrics.csv) and
+[runner download attempts](phase-0/ci-download-attempts.csv)
+contain sizes and timings, with no company records.

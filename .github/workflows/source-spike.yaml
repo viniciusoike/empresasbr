@@ -1,10 +1,6 @@
 name: CNPJ source spike
 
 on:
-  pull_request:
-    paths:
-      - tools/spike.R
-      - .github/workflows/source-spike.yaml
   workflow_dispatch:
     inputs:
       month:
