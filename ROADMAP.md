@@ -62,12 +62,12 @@ for provenance, measurements and remaining Phase 0 evidence.
 
 ## Phase 2 — Download layer
 
-- [ ] `cnpj_months()`: list available months.
-- [ ] `cnpj_files(month)`: list files with sizes.
-- [ ] `cnpj_download(month = "latest", tables = NULL, dir = NULL)`:
+- [x] `cnpj_months()`: list available months.
+- [x] `cnpj_files(month)`: list files with sizes.
+- [x] `cnpj_download(month = "latest", tables = NULL, dir = NULL)`:
       parallel download, resume, retry, size check against the listing.
-- [ ] Cache under `tools::R_user_dir()` by default, organized by month.
-- [ ] `cli` progress and messages.
+- [x] Cache under `tools::R_user_dir()` by default, organized by month.
+- [x] `cli` progress and messages.
 
 Done when: a full month downloads, and an interrupted download resumes.
 

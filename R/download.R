@@ -1,0 +1,234 @@
+#' List available months
+#'
+#' Lists the monthly releases of the open CNPJ data published by the Receita
+#' Federal.
+#'
+#' @return A character vector of months in `YYYY-MM` format, oldest first.
+#' @export
+#' @examplesIf interactive()
+#' cnpj_months()
+cnpj_months <- function() {
+  listing <- cnpj_source_listing()
+  months <- listing$name[
+    listing$directory & grepl("^[0-9]{4}-[0-9]{2}$", listing$name)
+  ]
+  if (length(months) == 0L) {
+    cli::cli_abort("The CNPJ source listing contains no monthly folders.")
+  }
+  return(sort(months))
+}
+
+#' List the files of a month
+#'
+#' Lists the ZIP files published for one month, with their sizes in the
+#' source listing.
+#'
+#' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
+#'   release.
+#'
+#' @return A data frame with one row per file and the columns `month`,
+#'   `table`, `file`, `size` (bytes) and `url`. `table` is `NA` for files
+#'   outside the nine CNPJ tables, such as `Simples.zip`.
+#' @export
+#' @examplesIf interactive()
+#' cnpj_files()
+cnpj_files <- function(month = "latest") {
+  month <- cnpj_resolve_month(month, call = environment())
+  listing <- cnpj_source_listing(paste0(month, "/"))
+  listing <- listing[!listing$directory, , drop = FALSE]
+  table <- rep(NA_character_, nrow(listing))
+  for (name in names(cnpj_source$file_patterns)) {
+    table[grepl(cnpj_source$file_patterns[[name]], listing$name)] <- name
+  }
+  return(data.frame(
+    month = rep(month, nrow(listing)),
+    table = table,
+    file = listing$name,
+    size = listing$size,
+    url = paste0(cnpj_source$base_url, month, "/", listing$name)
+  ))
+}
+
+#' Download a month of CNPJ data
+#'
+#' Downloads the ZIP files of one month in parallel. Files already complete
+#' are skipped, and partial files resume where they stopped, so running the
+#' function again continues an interrupted download. A file is complete when
+#' its size matches the source listing.
+#'
+#' @inheritParams cnpj_files
+#' @param tables Tables to download. `NULL` downloads all nine: `empresas`,
+#'   `estabelecimentos`, `socios`, `cnaes`, `motivos`, `municipios`,
+#'   `naturezas`, `paises` and `qualificacoes`.
+#' @param dir Root directory for downloads. Files are stored in a
+#'   subdirectory named after the month. `NULL` uses the user cache directory
+#'   given by [tools::R_user_dir()].
+#'
+#' @return Invisibly, the data frame returned by [cnpj_files()] for the
+#'   selected tables, with an extra `path` column.
+#' @export
+#' @examplesIf interactive()
+#' cnpj_download(tables = "cnaes")
+cnpj_download <- function(month = "latest", tables = NULL, dir = NULL) {
+  all_tables <- names(cnpj_source$file_patterns)
+  if (is.null(tables)) {
+    tables <- all_tables
+  }
+  if (
+    !is.character(tables) ||
+      length(tables) == 0L ||
+      !all(tables %in% all_tables)
+  ) {
+    cli::cli_abort(c(
+      "{.arg tables} must contain CNPJ table names.",
+      i = "Valid tables: {.val {all_tables}}."
+    ))
+  }
+  if (is.null(dir)) {
+    dir <- cnpj_cache_dir()
+  }
+  if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
+    cli::cli_abort("{.arg dir} must be a single directory path.")
+  }
+
+  files <- cnpj_files(month)
+  month <- files$month[[1L]]
+  files <- files[files$table %in% tables, , drop = FALSE]
+  missing <- setdiff(tables, files$table)
+  if (length(missing) > 0L) {
+    cli::cli_abort(
+      "The {month} listing has no files for {.val {missing}}; the source layout may have changed."
+    )
+  }
+  if (!all(is.finite(files$size) & files$size > 0)) {
+    cli::cli_abort("The {month} listing has files without a valid size.")
+  }
+
+  month_dir <- file.path(dir, month)
+  dir.create(month_dir, recursive = TRUE, showWarnings = FALSE)
+  files$path <- file.path(month_dir, files$file)
+  rownames(files) <- NULL
+  cnpj_fetch(files)
+  return(invisible(files))
+}
+
+cnpj_cache_dir <- function() {
+  return(tools::R_user_dir("cnpjr", which = "cache"))
+}
+
+cnpj_resolve_month <- function(month, call = parent.frame()) {
+  if (
+    !is.character(month) ||
+      length(month) != 1L ||
+      is.na(month) ||
+      !(month == "latest" || grepl("^[0-9]{4}-[0-9]{2}$", month))
+  ) {
+    cli::cli_abort(
+      "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format.",
+      call = call
+    )
+  }
+  months <- cnpj_months()
+  if (month == "latest") {
+    return(months[[length(months)]])
+  }
+  if (!month %in% months) {
+    cli::cli_abort(
+      c(
+        "Month {.val {month}} is not available.",
+        i = "Available months run from {.val {months[[1]]}} to {.val {months[[length(months)]]}}."
+      ),
+      call = call
+    )
+  }
+  return(month)
+}
+
+cnpj_fetch <- function(files, max_tries = 5L, backoff = \(n) min(2^n, 30)) {
+  dir <- dirname(files$path[[1L]])
+  cnpj_check_sizes(files)
+  done <- cnpj_file_size(files$path) == files$size
+  if (all(done)) {
+    cli::cli_alert_success(
+      "{nrow(files)} file{?s} already complete in {.path {dir}}."
+    )
+    return(invisible(files$path))
+  }
+  if (any(done)) {
+    cli::cli_alert_info("Skipping {sum(done)} complete file{?s}.")
+  }
+  n_todo <- sum(!done)
+  remaining <- sum(files$size[!done] - cnpj_file_size(files$path[!done]))
+  cli::cli_alert_info(
+    "Downloading {n_todo} file{?s} ({cnpj_format_bytes(remaining)}) to {.path {dir}}."
+  )
+
+  result <- NULL
+  for (attempt in seq_len(max_tries)) {
+    todo <- which(!done)
+    result <- curl::multi_download(
+      files$url[todo],
+      files$path[todo],
+      resume = TRUE,
+      progress = interactive(),
+      connecttimeout = 30,
+      low_speed_time = 120,
+      low_speed_limit = 1024,
+      # Fail on HTTP errors instead of writing error pages into the ZIPs.
+      failonerror = TRUE,
+      userpwd = paste0(cnpj_source$share_token, ":"),
+      useragent = "cnpjr (https://github.com/viniciusoike/cnpjr)"
+    )
+    cnpj_check_sizes(files[todo, , drop = FALSE])
+    done[todo] <- cnpj_file_size(files$path[todo]) == files$size[todo]
+    if (all(done)) {
+      break
+    }
+    if (attempt < max_tries) {
+      cli::cli_alert_warning(
+        "{sum(!done)} file{?s} incomplete; retrying (attempt {attempt + 1} of {max_tries})."
+      )
+      Sys.sleep(backoff(attempt))
+    }
+  }
+
+  if (!all(done)) {
+    failed <- files$file[!done]
+    errors <- unique(stats::na.omit(result$error[!result$success %in% TRUE]))
+    cli::cli_abort(c(
+      "Could not download {length(failed)} file{?s} after {max_tries} attempts: {.file {failed}}.",
+      x = if (length(errors) > 0L) "Last error: {errors[[1]]}",
+      i = "Partial files are kept; run {.fn cnpj_download} again to resume."
+    ))
+  }
+  cli::cli_alert_success("Downloaded {n_todo} file{?s} to {.path {dir}}.")
+  return(invisible(files$path))
+}
+
+cnpj_check_sizes <- function(files, call = parent.frame()) {
+  oversized <- cnpj_file_size(files$path) > files$size
+  if (any(oversized)) {
+    cli::cli_abort(
+      c(
+        "{sum(oversized)} file{?s} exceed{?s/} the size in the source listing: {.file {files$file[oversized]}}.",
+        i = "The source may have replaced them. Delete the oversized files and download again."
+      ),
+      call = call
+    )
+  }
+  return(invisible(files))
+}
+
+cnpj_file_size <- function(path) {
+  size <- file.size(path)
+  size[is.na(size)] <- 0
+  return(unname(size))
+}
+
+cnpj_format_bytes <- function(bytes) {
+  return(format(
+    structure(bytes, class = "object_size"),
+    units = "auto",
+    standard = "SI"
+  ))
+}
