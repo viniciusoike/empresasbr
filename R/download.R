@@ -34,7 +34,18 @@ cnpj_months <- function() {
 #' cnpj_files()
 cnpj_files <- function(month = "latest") {
   month <- cnpj_resolve_month(month, call = environment())
-  listing <- cnpj_source_listing(paste0(month, "/"))
+  listing <- tryCatch(
+    cnpj_source_listing(paste0(month, "/")),
+    cnpjr_source_not_found = function(err) {
+      cli::cli_abort(
+        c(
+          "Month {.val {month}} is not available.",
+          i = "See {.fn cnpj_months} for the available months."
+        ),
+        call = call("cnpj_files")
+      )
+    }
+  )
   listing <- listing[!listing$directory, , drop = FALSE]
   table <- rep(NA_character_, nrow(listing))
   for (name in names(cnpj_source$file_patterns)) {
@@ -63,13 +74,20 @@ cnpj_files <- function(month = "latest") {
 #' @param dir Root directory for downloads. Files are stored in a
 #'   subdirectory named after the month. `NULL` uses the user cache directory
 #'   given by [tools::R_user_dir()].
+#' @param max_tries Maximum download attempts per call. Waits between
+#'   attempts grow from 2 seconds to 5 minutes.
 #'
 #' @return Invisibly, the data frame returned by [cnpj_files()] for the
 #'   selected tables, with an extra `path` column.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
-cnpj_download <- function(month = "latest", tables = NULL, dir = NULL) {
+cnpj_download <- function(
+  month = "latest",
+  tables = NULL,
+  dir = NULL,
+  max_tries = 10L
+) {
   all_tables <- names(cnpj_source$file_patterns)
   if (is.null(tables)) {
     tables <- all_tables
@@ -90,6 +108,14 @@ cnpj_download <- function(month = "latest", tables = NULL, dir = NULL) {
   if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
     cli::cli_abort("{.arg dir} must be a single directory path.")
   }
+  if (
+    !is.numeric(max_tries) ||
+      length(max_tries) != 1L ||
+      is.na(max_tries) ||
+      max_tries < 1
+  ) {
+    cli::cli_abort("{.arg max_tries} must be a positive number.")
+  }
 
   files <- cnpj_files(month)
   month <- files$month[[1L]]
@@ -108,7 +134,7 @@ cnpj_download <- function(month = "latest", tables = NULL, dir = NULL) {
   dir.create(month_dir, recursive = TRUE, showWarnings = FALSE)
   files$path <- file.path(month_dir, files$file)
   rownames(files) <- NULL
-  cnpj_fetch(files)
+  cnpj_fetch(files, max_tries = max_tries)
   return(invisible(files))
 }
 
@@ -128,23 +154,14 @@ cnpj_resolve_month <- function(month, call = parent.frame()) {
       call = call
     )
   }
-  months <- cnpj_months()
   if (month == "latest") {
+    months <- cnpj_months()
     return(months[[length(months)]])
-  }
-  if (!month %in% months) {
-    cli::cli_abort(
-      c(
-        "Month {.val {month}} is not available.",
-        i = "Available months run from {.val {months[[1]]}} to {.val {months[[length(months)]]}}."
-      ),
-      call = call
-    )
   }
   return(month)
 }
 
-cnpj_fetch <- function(files, max_tries = 5L, backoff = \(n) min(2^n, 30)) {
+cnpj_fetch <- function(files, max_tries = 10L, backoff = \(n) min(2^n, 300)) {
   dir <- dirname(files$path[[1L]])
   cnpj_check_sizes(files)
   done <- cnpj_file_size(files$path) == files$size
@@ -196,7 +213,7 @@ cnpj_fetch <- function(files, max_tries = 5L, backoff = \(n) min(2^n, 30)) {
     failed <- files$file[!done]
     errors <- unique(stats::na.omit(result$error[!result$success %in% TRUE]))
     cli::cli_abort(c(
-      "Could not download {length(failed)} file{?s} after {max_tries} attempts: {.file {failed}}.",
+      "Could not download {length(failed)} file{?s} after {max_tries} attempt{?s}: {.file {failed}}.",
       x = if (length(errors) > 0L) "Last error: {errors[[1]]}",
       i = "Partial files are kept; run {.fn cnpj_download} again to resume."
     ))

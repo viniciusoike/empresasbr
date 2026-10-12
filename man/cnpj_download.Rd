@@ -4,7 +4,7 @@
 \alias{cnpj_download}
 \title{Download a month of CNPJ data}
 \usage{
-cnpj_download(month = "latest", tables = NULL, dir = NULL)
+cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
@@ -17,6 +17,9 @@ release.}
 \item{dir}{Root directory for downloads. Files are stored in a
 subdirectory named after the month. \code{NULL} uses the user cache directory
 given by \code{\link[tools:userdir]{tools::R_user_dir()}}.}
+
+\item{max_tries}{Maximum download attempts per call. Waits between
+attempts grow from 2 seconds to 5 minutes.}
 }
 \value{
 Invisibly, the data frame returned by \code{\link[=cnpj_files]{cnpj_files()}} for the

@@ -90,3 +90,13 @@ test_that("exhausted transport retries preserve the final cause", {
   expect_identical(err$parent, cause)
   expect_match(conditionMessage(err), "TLS certificate verification failed")
 })
+
+test_that("a missing folder stops without retrying", {
+  mock_listing(list(listing_response(404, "Not found"), listing_response()))
+  err <- tryCatch(
+    cnpj_source_listing("2020-01/", backoff = function(n) 0),
+    error = identity
+  )
+  expect_s3_class(err, "cnpjr_source_not_found")
+  expect_match(conditionMessage(err), "2020-01")
+})

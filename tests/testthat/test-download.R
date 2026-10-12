@@ -24,6 +24,9 @@ mock_source <- function(env = parent.frame()) {
       if (identical(path, "")) {
         return(root_listing)
       }
+      if (!sub("/$", "", path) %in% root_listing$name) {
+        cli::cli_abort("HTTP 404", class = "cnpjr_source_not_found")
+      }
       return(month_listing)
     },
     .env = env
@@ -104,9 +107,14 @@ test_that("cnpj_files() resolves the latest month and maps tables", {
   )
 })
 
+test_that("cnpj_files() lists an explicit month without the root listing", {
+  paths <- mock_source()
+  expect_identical(unique(cnpj_files("2026-08")$month), "2026-08")
+  expect_identical(paths(), "2026-08/")
+})
+
 test_that("cnpj_files() validates the month", {
   mock_source()
-  expect_identical(unique(cnpj_files("2026-08")$month), "2026-08")
   expect_snapshot(error = TRUE, cnpj_files("2026-9"))
   expect_snapshot(error = TRUE, cnpj_files(c("2026-08", "2026-09")))
   expect_snapshot(error = TRUE, cnpj_files("2020-01"))
@@ -117,6 +125,20 @@ test_that("cnpj_download() validates tables before network calls", {
   expect_snapshot(error = TRUE, cnpj_download(tables = "simples"))
   expect_snapshot(error = TRUE, cnpj_download(tables = character()))
   expect_length(paths(), 0)
+})
+
+test_that("cnpj_download() passes max_tries to the download loop", {
+  mock_source()
+  mock_curl(function(call, file) NA)
+  dir <- withr::local_tempdir()
+  expect_snapshot(error = TRUE, cnpj_download(tables = "cnaes", max_tries = 0))
+  err <- tryCatch(
+    suppressMessages(
+      cnpj_download(tables = "cnaes", dir = dir, max_tries = 1)
+    ),
+    error = identity
+  )
+  expect_match(conditionMessage(err), "after 1 attempt")
 })
 
 test_that("cnpj_download() stores files by month and skips complete ones", {

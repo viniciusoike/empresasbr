@@ -29,7 +29,7 @@
     Condition
       Error in `cnpj_files()`:
       ! Month "2020-01" is not available.
-      i Available months run from "2026-08" to "2026-09".
+      i See `cnpj_months()` for the available months.
 
 # cnpj_download() validates tables before network calls
 
@@ -48,6 +48,14 @@
       Error in `cnpj_download()`:
       ! `tables` must contain CNPJ table names.
       i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", and "qualificacoes".
+
+# cnpj_download() passes max_tries to the download loop
+
+    Code
+      cnpj_download(tables = "cnaes", max_tries = 0)
+    Condition
+      Error in `cnpj_download()`:
+      ! `max_tries` must be a positive number.
 
 # cnpj_download() stores files by month and skips complete ones
 
@@ -71,7 +79,7 @@
       cnpj_fetch(files, backoff = function(n) 0)
     Message
       i Downloading 3 files (35 B) to '<dir>'.
-      ! 1 file incomplete; retrying (attempt 2 of 5).
+      ! 1 file incomplete; retrying (attempt 2 of 10).
       v Downloaded 3 files to '<dir>'.
 
 # downloads fail after the last attempt and keep partial files
