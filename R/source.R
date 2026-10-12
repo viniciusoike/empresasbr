@@ -58,15 +58,20 @@ cnpj_source_listing <- function(
     nonce <- format(as.numeric(Sys.time()), scientific = FALSE, digits = 16)
     resp <- tryCatch(
       httr2::req_perform(httr2::req_url_query(req, cnpjr_probe = nonce)),
-      error = function(e) NULL
+      error = identity
     )
-    if (!is.null(resp) && cnpj_listing_valid(resp)) {
+    if (
+      !inherits(resp, "error") && !is.null(resp) && cnpj_listing_valid(resp)
+    ) {
       break
     }
     if (attempt < max_tries) Sys.sleep(backoff(attempt))
   }
-  if (is.null(resp)) {
-    cli::cli_abort("The CNPJ source request failed after {max_tries} attempts.")
+  if (is.null(resp) || inherits(resp, "error")) {
+    cli::cli_abort(
+      "The CNPJ source request failed after {max_tries} attempts.",
+      parent = resp
+    )
   }
   if (!cnpj_listing_valid(resp)) {
     cli::cli_abort(

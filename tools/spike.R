@@ -32,6 +32,7 @@ if (!grepl(source$file_patterns[[table]], filename)) {
 }
 list_source <- getFromNamespace("cnpj_source_listing", "cnpjr")
 check_download <- getFromNamespace("cnpj_check_download", "cnpjr")
+check_archive <- getFromNamespace("cnpj_check_archive", "cnpjr")
 convert_csv <- getFromNamespace("cnpj_convert_csv", "cnpjr")
 get_schema <- getFromNamespace("cnpj_schema", "cnpjr")
 invisible(get_schema(table))
@@ -149,6 +150,7 @@ resumed_206 <- any(
   na.rm = TRUE
 )
 
+check_archive(zip_path)
 archive <- utils::unzip(zip_path, list = TRUE)
 entries <- archive$Name[!grepl("/$", archive$Name)]
 if (
@@ -159,7 +161,15 @@ if (
 }
 csv_dir <- file.path(run_dir, "extracted")
 dir.create(csv_dir, showWarnings = FALSE)
-csv_path <- utils::unzip(zip_path, files = entries, exdir = csv_dir)
+csv_path <- withCallingHandlers(
+  utils::unzip(zip_path, files = entries, exdir = csv_dir),
+  warning = function(err) {
+    cli::cli_abort(
+      "Could not extract the CSV from {.path {zip_path}}.",
+      parent = err
+    )
+  }
+)
 if (length(csv_path) != 1L || !file.exists(csv_path)) {
   cli::cli_abort("Could not extract the CSV from {.path {zip_path}}.")
 }

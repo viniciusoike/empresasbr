@@ -78,3 +78,15 @@ test_that("network failures retry without accepting an empty listing", {
   result <- cnpj_source_listing(backoff = function(n) 0)
   expect_equal(nrow(result), 2L)
 })
+
+test_that("exhausted transport retries preserve the final cause", {
+  cause <- simpleError("TLS certificate verification failed")
+  mock_listing(list(simpleError("connection reset"), cause))
+  err <- tryCatch(
+    cnpj_source_listing(max_tries = 2, backoff = function(n) 0),
+    error = identity
+  )
+  expect_s3_class(err, "error")
+  expect_identical(err$parent, cause)
+  expect_match(conditionMessage(err), "TLS certificate verification failed")
+})

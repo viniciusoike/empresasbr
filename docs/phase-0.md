@@ -3,6 +3,8 @@
 The spike is an opt-in diagnostic, separate from the public API planned in
 phases 2–4. It downloads one source archive and converts it to Zstandard
 Parquet. Run it after installing the package and its suggested dependencies.
+The spike also requires the `unzip` command for CRC integrity validation before
+extraction. A failed integrity check or extraction warning stops conversion.
 
 ```r
 pak::local_install(dependencies = TRUE)
@@ -56,7 +58,8 @@ Recorded on 2026-10-12 with R 4.5.1, DuckDB 1.5.5, httr2 1.2.2 and curl 8.0.0.
 The latest confirmed month was `2026-09`, with folders back to `2023-05`.
 Some PROPFIND requests returned HTTP 200 with an empty body. The listing
 requires HTTP 207 and a parseable DAV multistatus with successful properties;
-it retries transient failures up to five times. An XML request body,
+it retries transient failures up to five times and retains the final transport
+error when those retries fail. An XML request body,
 no-cache headers and a cache-busting query recovered valid listings, but
 these observations do not identify the source of the intermittent failures.
 
