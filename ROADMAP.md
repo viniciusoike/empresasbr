@@ -1,0 +1,133 @@
+# cnpjr — roadmap
+
+`cnpjr` is a working title; the final package name is still open.
+
+An R package that downloads the Receita Federal open CNPJ data, converts it
+to Parquet with DuckDB, and exposes it as lazy dplyr tables. A monthly
+pipeline also publishes the Parquet files so users can query them without
+running the build themselves.
+
+Reference implementation in Python: https://github.com/msperlin/fetch-rf-data
+
+## Design principles
+
+- Two data layers. The **faithful layer** keeps the source columns and
+  values and fixes only objective errors: encoding, types, invalid dates,
+  decimal comma. The **derived layer** adds conveniences through package
+  functions and never modifies the faithful files.
+- Identifiers (`cnpj_basico`, `cnpj_ordem`, `cnpj_dv`, CEP, codes) stay as
+  character.
+- Free-text fields (phone, email, names) are not cleaned.
+- All source configuration (base URL, share token, file names, layouts)
+  lives in one place, because the RFB changes it periodically.
+- Tests come before implementation. Network calls are mocked; real-data
+  runs are manual or in CI only.
+
+## Phase 0 — Spike (de-risk the source)
+
+Goal: confirm the riskiest assumptions before designing the API.
+
+- [ ] List monthly folders from R with `httr2::req_method("PROPFIND")`,
+      retrying until a valid 207 response.
+- [ ] Download one large file (e.g. `Estabelecimentos0.zip`) with
+      `curl::multi_download()` and confirm resume works.
+- [ ] Convert it to Parquet with DuckDB and solve the latin1 / 0x80–0x9F
+      control-byte problem.
+- [ ] Measure: zip size, CSV size, Parquet size (zstd), conversion time,
+      peak disk use.
+- [ ] Test the download from a GitHub Actions runner (non-Brazilian IP).
+
+Done when: one table converts cleanly and we know the per-month Parquet
+size and whether CI can reach the source.
+
+## Phase 1 — Package skeleton and schemas
+
+- [ ] Create the package (`usethis`), set up testthat, AIR, GitHub Actions
+      for `R CMD check`.
+- [ ] Encode the layout of the nine tables (column names, types, cleaning
+      rules) as package data, based on the RFB layout PDF.
+- [ ] Build small CSV fixtures that reproduce known problems: bad encoding,
+      `0`/`00000000` dates, decimal comma, leading zeros, embedded quotes.
+
+Done when: the schemas are tested against the fixtures.
+
+## Phase 2 — Download layer
+
+- [ ] `cnpj_months()`: list available months.
+- [ ] `cnpj_files(month)`: list files with sizes.
+- [ ] `cnpj_download(month = "latest", tables = NULL, dir = NULL)`:
+      parallel download, resume, retry, size check against the listing.
+- [ ] Cache under `tools::R_user_dir()` by default, organized by month.
+- [ ] `cli` progress and messages.
+
+Done when: a full month downloads, and an interrupted download resumes.
+
+## Phase 3 — Build layer (faithful Parquet)
+
+- [ ] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
+      deleting intermediates as it goes.
+- [ ] Apply the encoding fix and the type rules from Phase 1.
+- [ ] Validation checks: row counts per file, `cnpj_basico` uniqueness in
+      `empresas`, share of invalid dates. Report with `cli`, write a
+      manifest (month, files, rows, checksums).
+- [ ] Decide on partitioning (see open decisions).
+
+Done when: a full month builds within the disk budget and passes the
+validation checks.
+
+## Phase 4 — Query layer
+
+- [ ] `cnpj_connect()`: DuckDB connection over local or remote Parquet.
+- [ ] `cnpj_tbl(table, month = "latest")`: lazy `dplyr::tbl()`.
+- [ ] Remote source support (`hf://` or `httpfs`) so users can query
+      without downloading.
+
+Done when: typical filters (by UF, CNAE, situação cadastral) run from both
+local and remote sources.
+
+## Phase 5 — Derived layer
+
+- [ ] Full 14-digit CNPJ column.
+- [ ] RFB (TOM/SIAFI) to IBGE municipality crosswalk.
+- [ ] Lookup labels (CNAE, natureza jurídica, motivo, país, qualificação).
+- [ ] Secondary CNAEs as a long table.
+- [ ] `cnpj_estabelecimentos_full()`: `estabelecimentos` joined with
+      `empresas` and lookups.
+
+Done when: each helper is tested on fixtures and documented.
+
+## Phase 6 — Distribution
+
+- [ ] Choose a host and set it up.
+- [ ] Monthly GitHub Actions workflow: detect new month, build, validate,
+      upload, update manifest.
+- [ ] Retention policy (how many past months to keep).
+- [ ] Failure alerts when the source layout changes.
+
+Done when: a new month publishes without manual steps.
+
+## Phase 7 — Documentation and release
+
+- [ ] README with installation and a minimal example.
+- [ ] Vignettes: getting started, data dictionary, municipal analysis
+      with IBGE codes.
+- [ ] pkgdown site.
+- [ ] Decide on CRAN vs. GitHub / r-universe.
+
+## Open decisions
+
+- **Package name.** `cnpjr` is a working title.
+- **Host.** Hugging Face Datasets (recommended: free, native Parquet,
+  DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
+- **Partitioning.** One Parquet file per source zip, or `estabelecimentos`
+  partitioned by `uf`.
+- **History.** Latest month only, or several months for panel analysis.
+- **`socios` and LGPD.** Mirror as published, with no enrichment.
+
+## Risks
+
+- RFB changes the URL, share token, or file layout (last change: January
+  2026).
+- CI runners may lack disk space (~14 GB guaranteed) or be blocked by the
+  source.
+- Data bugs that only appear on the full dataset.

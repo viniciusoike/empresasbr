@@ -1,0 +1,17 @@
+Package: cnpjr
+Title: Download and Query Brazilian CNPJ Open Data
+Version: 0.0.0.9000
+Authors@R: 
+    person("Vinicius", "Oike", , "viniciusoike@gmail.com", role = c("aut", "cre", "cph"),
+           comment = c(ORCID = "0009-0005-8015-9189"))
+Description: Downloads the open CNPJ company registry published by the
+    Brazilian Federal Revenue Service, converts it to Parquet with DuckDB,
+    and exposes it as lazy dplyr tables.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Language: en-US
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
