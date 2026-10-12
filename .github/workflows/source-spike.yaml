@@ -1,0 +1,49 @@
+name: CNPJ source spike
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Source month, or latest
+        default: latest
+        required: true
+      filename:
+        description: ZIP file in the selected month
+        default: Estabelecimentos1.zip
+        required: true
+      table:
+        description: Schema table for the ZIP
+        default: estabelecimentos
+        required: true
+
+permissions: read-all
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - uses: r-lib/actions/setup-r-dependencies@v2
+      - name: Install local package
+        run: Rscript -e 'pak::local_install(dependencies = TRUE)'
+      - name: Run source spike
+        env:
+          CNPJ_SPIKE_MONTH: ${{ inputs.month || 'latest' }}
+          CNPJ_SPIKE_FILENAME: ${{ inputs.filename || 'Estabelecimentos1.zip' }}
+          CNPJ_SPIKE_TABLE: ${{ inputs.table || 'estabelecimentos' }}
+        run: Rscript tools/spike.R "$CNPJ_SPIKE_MONTH" "$CNPJ_SPIKE_FILENAME" "$CNPJ_SPIKE_TABLE"
+      - name: Upload spike evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cnpj-source-spike
+          path: |
+            spike-output/*/months.csv
+            spike-output/*/files.csv
+            spike-output/*/download-attempts.csv
+            spike-output/*/metrics.csv
+          if-no-files-found: warn

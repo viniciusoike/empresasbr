@@ -1,0 +1,2 @@
+"table","rows","csv_bytes","utf8_bytes","parquet_bytes","transcoding_seconds","conversion_seconds","month","filename","zip_bytes","peak_file_footprint_bound_bytes","resume_206_observed","source_month_zip_bytes","estimated_month_parquet_bytes","estimate_basis"
+"estabelecimentos",4753435,1078331896,1078404433,240230910,9.815,21.355,"2026-09","Estabelecimentos1.zip",341841240,2738808479,TRUE,7450898470,5236162025.87408,"selected file Parquet/ZIP ratio; not measured month"
