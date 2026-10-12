@@ -12,6 +12,15 @@ Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    cli,
+    DBI,
+    httr2 (>= 1.0.0),
+    xml2
 Suggests: 
+    curl,
+    duckdb (>= 1.4.0),
     testthat (>= 3.0.0)
 Config/testthat/edition: 3

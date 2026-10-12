@@ -1,0 +1,70 @@
+mock_listing <- function(responses, env = parent.frame()) {
+  i <- 0L
+  testthat::local_mocked_bindings(
+    req_perform1 = function(req, ...) {
+      i <<- i + 1L
+      expect_identical(req$method, "PROPFIND")
+      return(responses[[i]])
+    },
+    .package = "httr2",
+    .env = env
+  )
+}
+
+listing_response <- function(status = 207L, body = NULL) {
+  if (is.null(body)) {
+    body <- '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/2026-09/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:response><d:href>/Estabelecimentos0.zip</d:href><d:propstat><d:prop><d:getcontentlength>1234</d:getcontentlength><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>'
+  }
+  return(httr2::response(status, body = charToRaw(body)))
+}
+
+test_that("PROPFIND retries empty 200 and malformed 207 responses", {
+  mock_listing(list(
+    listing_response(200, ""),
+    listing_response(207, "bad XML"),
+    listing_response()
+  ))
+  result <- cnpj_source_listing(backoff = function(n) 0)
+  expect_named(result, c("name", "size", "directory"))
+  expect_identical(result$name, c("2026-09", "Estabelecimentos0.zip"))
+  expect_equal(result$size, c(NA_real_, 1234))
+  expect_identical(result$directory, c(TRUE, FALSE))
+})
+
+test_that("a failed listing cannot masquerade as an empty success", {
+  mock_listing(rep(list(listing_response(200, "")), 2))
+  expect_snapshot(
+    error = TRUE,
+    cnpj_source_listing(
+      max_tries = 2,
+      backoff = function(n) 0
+    )
+  )
+})
+
+test_that("download failures and wrong sizes are rejected", {
+  path <- tempfile()
+  writeBin(as.raw(1:4), path)
+  on.exit(unlink(path))
+  expect_silent(cnpj_check_download(
+    data.frame(success = TRUE, status_code = 206L),
+    path,
+    4
+  ))
+  expect_snapshot(
+    error = TRUE,
+    cnpj_check_download(
+      data.frame(success = TRUE, status_code = 200L),
+      path,
+      5
+    )
+  )
+  expect_snapshot(
+    error = TRUE,
+    cnpj_check_download(
+      data.frame(success = FALSE, status_code = 200L),
+      path,
+      4
+    )
+  )
+})

@@ -27,29 +27,36 @@ Reference implementation in Python: https://github.com/msperlin/fetch-rf-data
 
 Goal: confirm the riskiest assumptions before designing the API.
 
-- [ ] List monthly folders from R with `httr2::req_method("PROPFIND")`,
+- [x] List monthly folders from R with `httr2::req_method("PROPFIND")`,
       retrying until a valid 207 response.
-- [ ] Download one large file (e.g. `Estabelecimentos0.zip`) with
+- [x] Download one large file (e.g. `Estabelecimentos0.zip`) with
       `curl::multi_download()` and confirm resume works.
-- [ ] Convert it to Parquet with DuckDB and solve the latin1 / 0x80–0x9F
+- [x] Convert it to Parquet with DuckDB and solve the latin1 / 0x80–0x9F
       control-byte problem.
-- [ ] Measure: zip size, CSV size, Parquet size (zstd), conversion time,
+- [x] Measure: zip size, CSV size, Parquet size (zstd), conversion time,
       peak disk use.
 - [ ] Test the download from a GitHub Actions runner (non-Brazilian IP).
 
 Done when: one table converts cleanly and we know the per-month Parquet
 size and whether CI can reach the source.
 
+One large shard has converted locally. The monthly Parquet size is projected
+from that shard, not measured from a full build; CI source access is pending.
+See [source spike notes](docs/phase-0.md).
+
 ## Phase 1 — Package skeleton and schemas
 
-- [ ] Create the package (`usethis`), set up testthat, AIR, GitHub Actions
+- [x] Create the package (`usethis`), set up testthat, AIR, GitHub Actions
       for `R CMD check`.
-- [ ] Encode the layout of the nine tables (column names, types, cleaning
+- [x] Encode the layout of the nine tables (column names, types, cleaning
       rules) as package data, based on the RFB layout PDF.
-- [ ] Build small CSV fixtures that reproduce known problems: bad encoding,
+- [x] Build small CSV fixtures that reproduce known problems: bad encoding,
       `0`/`00000000` dates, decimal comma, leading zeros, embedded quotes.
 
 Done when: the schemas are tested against the fixtures.
+
+Implemented and verified locally. See [source spike notes](docs/phase-0.md)
+for provenance, measurements and remaining Phase 0 evidence.
 
 ## Phase 2 — Download layer
 

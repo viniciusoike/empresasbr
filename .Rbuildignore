@@ -2,3 +2,9 @@
 ^\.Rproj\.user$
 ^LICENSE\.md$
 ^ROADMAP\.md$
+^\.github$
+^\.omx$
+^air\.toml$
+^tools$
+^docs$
+^spike-output$
