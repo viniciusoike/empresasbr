@@ -27,7 +27,8 @@ the result. To query several tables on one connection, call \code{\link[=cnpj_co
 and then \code{dplyr::tbl(con, "table")} for each table. Disconnect that connection
 after collecting the results. The table returned by \code{cnpj_tbl()} holds its
 own connection open. Disconnect it after collecting the results with
-\code{DBI::dbDisconnect(dbplyr::remote_con(query))}.
+\code{DBI::dbDisconnect(dbplyr::remote_con(query))}. That connection also holds
+the month's lookup tables, which \code{\link[=cnpj_add_labels]{cnpj_add_labels()}} uses.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

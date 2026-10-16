@@ -1,5 +1,10 @@
 # cnpjr 0.0.0.9000
 
+* Added `cnpj_add_cnpj()`, `cnpj_add_ibge()`, `cnpj_add_labels()` and
+  `cnpj_cnaes_secundarias()` for lazy derived columns and tables, and
+  `cnpj_estabelecimentos_full()` to join establishments with companies,
+  IBGE codes and labels.
+* Changed `cnpj_tbl()` connections to also hold the month's lookup tables.
 * Added `cnpj_connect()` and `cnpj_tbl()` for lazy local and HTTP(S) Parquet
   queries using the build manifest.
 * Fixed `cnpj_build()` to verify Parquet sizes and checksums before resuming,

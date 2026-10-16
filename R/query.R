@@ -56,7 +56,8 @@ cnpj_connect_files <- function(files) {
 #' and then `dplyr::tbl(con, "table")` for each table. Disconnect that connection
 #' after collecting the results. The table returned by `cnpj_tbl()` holds its
 #' own connection open. Disconnect it after collecting the results with
-#' `DBI::dbDisconnect(dbplyr::remote_con(query))`.
+#' `DBI::dbDisconnect(dbplyr::remote_con(query))`. That connection also holds
+#' the month's lookup tables, which [cnpj_add_labels()] uses.
 #'
 #' @param table One of the nine CNPJ table names.
 #' @inheritParams cnpj_connect
@@ -76,18 +77,36 @@ cnpj_tbl <- function(table, month = "latest", dir = NULL, base_url = NULL) {
     cli::cli_abort("{.arg table} must name one CNPJ table.")
   }
   files <- cnpj_query_files(month, dir, base_url)
-  if (!table %in% files$table) {
-    cli::cli_abort(
-      "Table {.val {table}} is not in the manifest for this month."
-    )
-  }
-  con <- cnpj_connect_files(files[files$table == table, , drop = FALSE])
+  con <- cnpj_connect_tables(files, table)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
   view <- as.character(DBI::dbQuoteIdentifier(con, table))
   result <- dplyr::tbl(con, dbplyr::sql(paste("SELECT * FROM", view)))
   ready <- TRUE
   return(result)
+}
+
+cnpj_lookup_tables <- c(
+  "cnaes",
+  "motivos",
+  "municipios",
+  "naturezas",
+  "paises",
+  "qualificacoes"
+)
+
+# Connects to the selected tables plus the small lookup tables, so that
+# cnpj_add_labels() works on lazy tables from cnpj_tbl().
+cnpj_connect_tables <- function(files, tables, call = parent.frame()) {
+  missing <- setdiff(tables, files$table)
+  if (length(missing) > 0L) {
+    cli::cli_abort(
+      "Table{?s} {.val {missing}} {?is/are} not in the manifest for this month.",
+      call = call
+    )
+  }
+  keep <- files$table %in% c(tables, cnpj_lookup_tables)
+  return(cnpj_connect_files(files[keep, , drop = FALSE]))
 }
 
 cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {

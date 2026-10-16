@@ -128,14 +128,27 @@ month and the published manifest; selecting a permanent host remains Phase 6.
 
 ## Phase 5 — Derived layer
 
-- [ ] Full 14-digit CNPJ column.
-- [ ] RFB (TOM/SIAFI) to IBGE municipality crosswalk.
-- [ ] Lookup labels (CNAE, natureza jurídica, motivo, país, qualificação).
-- [ ] Secondary CNAEs as a long table.
-- [ ] `cnpj_estabelecimentos_full()`: `estabelecimentos` joined with
+- [x] Full 14-digit CNPJ column: `cnpj_add_cnpj()`.
+- [x] RFB (TOM/SIAFI) to IBGE municipality crosswalk: `cnpj_add_ibge()`.
+- [x] Lookup labels (CNAE, natureza jurídica, motivo, país, qualificação):
+      `cnpj_add_labels()`.
+- [x] Secondary CNAEs as a long table: `cnpj_cnaes_secundarias()`.
+- [x] `cnpj_estabelecimentos_full()`: `estabelecimentos` joined with
       `empresas` and lookups.
 
 Done when: each helper is tested on fixtures and documented.
+
+Verified on fixtures and on the `2026-09` build on 2026-10-16. The helpers
+work on lazy tables, so DuckDB runs the joins and nothing is copied into R.
+The crosswalk comes from the Tesouro Nacional SIAFI municipality list
+(`tools/municipios_ibge.R`), plus Boa Esperança do Norte (MT, `5101837`),
+which the list lacks. It maps every RFB municipality code in `2026-09` except
+`9707` (EXTERIOR, 173,012 establishments), which has no IBGE code. Every
+establishment matched a company. The joined table has 51 more rows than
+`estabelecimentos` because of the duplicated `cnpj_basico` `08314885` in
+`empresas`. A count over the full joined month took about 7 seconds locally.
+Fixed-code labels cover `situacao_cadastral`, `matriz_filial` and
+`porte_empresa`; codes absent from a lookup table get `NA`.
 
 ## Phase 6 — Distribution
 
