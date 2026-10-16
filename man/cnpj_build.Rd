@@ -39,10 +39,11 @@ Identifiers stay as character.
 Parquet files are written to \verb{<dir>/<month>/parquet/<table>/}, next to a
 \code{manifest.csv} with the source file, row count, number of invalid dates
 and NUL bytes, and the MD5 checksum of each Parquet file. Files already in
-the manifest are skipped, so an interrupted build continues where it
-stopped. After the build, the function reports rows per table and the
-share of invalid dates, and warns about empty files and duplicated
-\code{cnpj_basico} values in \code{empresas}.
+the manifest are skipped when their size and checksum match and their
+source metadata is unchanged. Rebuilds keep the previous Parquet file
+until its replacement is ready. After the build, the function reports
+rows per table and the share of invalid dates, and warns about empty
+files and duplicated \code{cnpj_basico} values in \code{empresas}.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

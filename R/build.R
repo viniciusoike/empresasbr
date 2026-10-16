@@ -14,10 +14,11 @@
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 #' `manifest.csv` with the source file, row count, number of invalid dates
 #' and NUL bytes, and the MD5 checksum of each Parquet file. Files already in
-#' the manifest are skipped, so an interrupted build continues where it
-#' stopped. After the build, the function reports rows per table and the
-#' share of invalid dates, and warns about empty files and duplicated
-#' `cnpj_basico` values in `empresas`.
+#' the manifest are skipped when their size and checksum match and their
+#' source metadata is unchanged. Rebuilds keep the previous Parquet file
+#' until its replacement is ready. After the build, the function reports
+#' rows per table and the share of invalid dates, and warns about empty
+#' files and duplicated `cnpj_basico` values in `empresas`.
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
 #'   month downloaded to `dir`.
@@ -66,9 +67,20 @@ cnpj_build <- function(
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE, after = FALSE)
 
   manifest <- cnpj_read_manifest(parquet_dir)
+  recorded <- manifest[match(files$parquet_file, manifest$parquet_file), ]
+  paths <- file.path(parquet_dir, files$parquet_file)
   built <- !overwrite &
-    files$parquet_file %in% manifest$parquet_file &
-    file.exists(file.path(parquet_dir, files$parquet_file))
+    !is.na(recorded$parquet_file) &
+    recorded$month == month &
+    recorded$table == files$table &
+    recorded$source_file == files$file &
+    recorded$source_bytes == files$size &
+    file.exists(paths) &
+    recorded$parquet_bytes == cnpj_file_size(paths)
+  built[is.na(built)] <- FALSE
+  built[built] <- !is.na(recorded$md5[built]) &
+    unname(tools::md5sum(paths[built])) == recorded$md5[built]
+  built[is.na(built)] <- FALSE
   if (any(built)) {
     cli::cli_alert_info("Skipping {sum(built)} file{?s} already built.")
   }
@@ -95,11 +107,15 @@ cnpj_build <- function(
 cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   output <- file.path(parquet_dir, file$parquet_file)
   dir.create(dirname(output), showWarnings = FALSE)
-  # A file outside the manifest is a leftover or is being overwritten.
-  unlink(output)
+  partial <- tempfile(tmpdir = tmp_dir, fileext = ".parquet")
+  on.exit(unlink(partial))
   zip <- file.path(month_dir, file$file)
   csv <- unz(zip, cnpj_zip_entry(zip))
-  metrics <- cnpj_convert_csv(csv, output, file$table, con, tmpdir = tmp_dir)
+  metrics <- cnpj_convert_csv(csv, partial, file$table, con, tmpdir = tmp_dir)
+  md5 <- unname(tools::md5sum(partial))
+  if (!file.rename(partial, output)) {
+    cli::cli_abort("Could not publish the Parquet file: {.path {output}}.")
+  }
   return(data.frame(
     month = month,
     table = file$table,
@@ -110,7 +126,7 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     rows = metrics$rows,
     invalid_dates = metrics$invalid_dates,
     nul_bytes = metrics$nul_bytes,
-    md5 = unname(tools::md5sum(output))
+    md5 = md5
   ))
 }
 
@@ -209,8 +225,11 @@ cnpj_write_manifest <- function(manifest, parquet_dir, month_dir) {
   manifest <- manifest[order(match(manifest$source_file, listing)), ]
   path <- file.path(parquet_dir, "manifest.csv")
   partial <- paste0(path, ".partial")
+  on.exit(unlink(partial))
   utils::write.csv(manifest, partial, row.names = FALSE)
-  file.rename(partial, path)
+  if (!file.rename(partial, path)) {
+    cli::cli_abort("Could not publish the manifest: {.path {path}}.")
+  }
   return(invisible(path))
 }
 

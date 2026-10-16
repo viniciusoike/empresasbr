@@ -1,5 +1,8 @@
 # cnpjr 0.0.0.9000
 
+* Fixed `cnpj_build()` to verify Parquet sizes and checksums before resuming,
+  rebuild changed source metadata, preserve published files during failed
+  rebuilds and stop if the manifest cannot be published (#3).
 * Added `cnpj_build()`, which converts a downloaded month to Zstandard Parquet
   with one file per source archive. It checks each ZIP, streams the CSV out of
   it without extracting, resumes interrupted builds and writes a manifest with

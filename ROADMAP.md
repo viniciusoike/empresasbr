@@ -99,6 +99,13 @@ has no invalid dates. It has five NUL bytes used as padding in
 duplicated `cnpj_basico` (`08314885`, a complete row and a blank row in
 `Empresas2.zip`); the build keeps both and warns.
 
+Phase 3 remains incomplete for the runner disk budget: the measured 16.9 GB
+peak exceeds the approximately 14 GB available on GitHub runners. A build
+policy that fits that budget must be implemented and measured before this
+acceptance condition is met. Removing ZIPs also needs a resume policy,
+because the current build requires every selected source archive to remain
+available.
+
 The build currently writes one Parquet file per source ZIP. Partitioning
 `estabelecimentos` by `uf` remains open.
 

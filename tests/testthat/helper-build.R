@@ -48,5 +48,23 @@ local_month_dir <- function(
 }
 
 hide_dir <- function(dir) {
-  return(function(x) gsub(dir, "<dir>", x, fixed = TRUE))
+  normalized <- gsub("\\", "/", dir, fixed = TRUE)
+  return(function(x) {
+    x <- gsub(dir, "<dir>", x, fixed = TRUE)
+    return(gsub(normalized, "<dir>", x, fixed = TRUE))
+  })
+}
+
+replace_month_archive <- function(dir, archive, text) {
+  month_dir <- file.path(dir, "2026-09")
+  csv <- file.path(withr::local_tempdir(), "fixture.csv")
+  writeBin(charToRaw(text), csv)
+  zip <- file.path(month_dir, archive)
+  unlink(zip)
+  utils::zip(zip, csv, flags = "-jq0")
+  path <- file.path(month_dir, "files.csv")
+  listing <- utils::read.csv(path)
+  listing$size[listing$file == archive] <- file.size(zip)
+  utils::write.csv(listing, path, row.names = FALSE)
+  return(invisible(zip))
 }

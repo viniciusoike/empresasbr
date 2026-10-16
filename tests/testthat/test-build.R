@@ -76,20 +76,168 @@ test_that("cnpj_build() reports rows and validation results", {
 
 test_that("cnpj_build() skips built files unless overwrite is TRUE", {
   dir <- local_month_dir()
-  suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
   path <- file.path(dir, "2026-09", "parquet", "cnaes", "cnaes.parquet")
-  writeBin(charToRaw("marker"), path)
+  conversions <- 0L
+  convert <- cnpj_convert_csv
+  local_mocked_bindings(cnpj_convert_csv = function(...) {
+    conversions <<- conversions + 1L
+    return(convert(...))
+  })
   manifest <- suppressMessages(
     cnpj_build("2026-09", tables = "cnaes", dir = dir)
   )
-  expect_identical(readBin(path, "raw", 6), charToRaw("marker"))
-  expect_identical(manifest$table, "cnaes")
+  expect_identical(manifest, original)
+  expect_identical(conversions, 0L)
 
   manifest <- suppressMessages(
     cnpj_build("2026-09", tables = "cnaes", dir = dir, overwrite = TRUE)
   )
   expect_identical(read_parquet(path)$codigo, "0000001")
   expect_identical(manifest$md5, unname(tools::md5sum(path)))
+  expect_identical(conversions, 1L)
+})
+
+test_that("resuming rebuilds missing, truncated and same-size corrupt Parquet", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  path <- file.path(dir, "2026-09", "parquet", original$parquet_file)
+  bytes <- readBin(path, "raw", file.size(path))
+  for (damage in c("missing", "truncated", "same-size")) {
+    switch(
+      damage,
+      missing = unlink(path),
+      truncated = writeBin(bytes[1:10], path),
+      `same-size` = writeBin(c(as.raw(0), bytes[-1]), path)
+    )
+    manifest <- suppressMessages(
+      cnpj_build("2026-09", tables = "cnaes", dir = dir)
+    )
+    expect_identical(unname(tools::md5sum(path)), original$md5, info = damage)
+    expect_identical(manifest$md5, original$md5, info = damage)
+  }
+})
+
+test_that("resuming rebuilds outputs when the source listing changes", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  replace_month_archive(dir, "Cnaes.zip", '"0000001";"Updated activity"\n')
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  path <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
+  expect_identical(read_parquet(path)$descricao, "Updated activity")
+  expect_equal(
+    manifest$source_bytes,
+    unname(file.size(file.path(dir, "2026-09", "Cnaes.zip")))
+  )
+  expect_identical(manifest$md5, unname(tools::md5sum(path)))
+  expect_false(identical(manifest$md5, original$md5))
+})
+
+test_that("a failed overwrite preserves the published Parquet and manifest", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "motivos", dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  path <- file.path(parquet_dir, original$parquet_file)
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  saved <- readBin(manifest_path, "raw", file.size(manifest_path))
+  zip <- file.path(dir, "2026-09", "Motivos.zip")
+  bytes <- readBin(zip, "raw", file.size(zip))
+  offset <- grepRaw("Motivo", bytes, fixed = TRUE)
+  bytes[offset] <- charToRaw("X")
+  writeBin(bytes, zip)
+
+  archive_error <- tryCatch(
+    suppressMessages(
+      cnpj_build("2026-09", tables = "motivos", dir = dir, overwrite = TRUE)
+    ),
+    error = identity
+  )
+  expect_s3_class(archive_error, "error")
+  expect_identical(unname(tools::md5sum(path)), original$md5)
+  expect_identical(readBin(manifest_path, "raw", length(saved)), saved)
+
+  replace_month_archive(dir, "Motivos.zip", '"01";"Motivo";"extra column"\n')
+  conversion_error <- tryCatch(
+    suppressMessages(
+      cnpj_build("2026-09", tables = "motivos", dir = dir, overwrite = TRUE)
+    ),
+    error = identity
+  )
+  expect_s3_class(conversion_error, "error")
+  expect_identical(unname(tools::md5sum(path)), original$md5)
+  expect_identical(readBin(manifest_path, "raw", length(saved)), saved)
+  expect_false(dir.exists(file.path(parquet_dir, ".tmp")))
+})
+
+test_that("failed Parquet publication preserves the published files", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  path <- file.path(parquet_dir, original$parquet_file)
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  saved <- unname(tools::md5sum(manifest_path))
+  rename <- base::file.rename
+  local_mocked_bindings(
+    file.rename = function(from, to) {
+      if (identical(to, path)) {
+        return(FALSE)
+      }
+      return(rename(from, to))
+    },
+    .package = "base"
+  )
+  err <- tryCatch(
+    suppressMessages(
+      cnpj_build("2026-09", tables = "cnaes", dir = dir, overwrite = TRUE)
+    ),
+    error = identity
+  )
+  expect_s3_class(err, "error")
+  expect_match(conditionMessage(err), "Could not publish the Parquet file")
+  expect_identical(unname(tools::md5sum(path)), original$md5)
+  expect_identical(unname(tools::md5sum(manifest_path)), saved)
+  expect_false(dir.exists(file.path(parquet_dir, ".tmp")))
+})
+
+test_that("manifest publication failures stop the build and keep the old manifest", {
+  dir <- local_month_dir()
+  suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  path <- file.path(parquet_dir, "manifest.csv")
+  saved <- unname(tools::md5sum(path))
+  rename <- base::file.rename
+  local_mocked_bindings(
+    file.rename = function(from, to) {
+      if (identical(to, path)) {
+        return(FALSE)
+      }
+      return(rename(from, to))
+    },
+    .package = "base"
+  )
+  err <- tryCatch(
+    suppressMessages(cnpj_build("2026-09", tables = "motivos", dir = dir)),
+    error = identity
+  )
+  expect_s3_class(err, "error")
+  if (inherits(err, "error")) {
+    expect_match(conditionMessage(err), "Could not publish the manifest")
+    expect_match(conditionMessage(err), "manifest.csv", fixed = TRUE)
+  }
+  expect_identical(unname(tools::md5sum(path)), saved)
+  expect_false(file.exists(paste0(path, ".partial")))
 })
 
 test_that("building more tables keeps earlier manifest rows", {
