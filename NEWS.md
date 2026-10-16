@@ -1,5 +1,7 @@
 # cnpjr 0.0.0.9000
 
+* Added `cnpj_connect()` and `cnpj_tbl()` for lazy local and HTTP(S) Parquet
+  queries using the build manifest.
 * Fixed `cnpj_build()` to verify Parquet sizes and checksums before resuming,
   rebuild changed source metadata, preserve published files during failed
   rebuilds and stop if the manifest cannot be published (#3).

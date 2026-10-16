@@ -85,7 +85,7 @@ listing, and the sixth call resumed and finished. A separately interrupted
 - [x] Validation checks: row counts per file, `cnpj_basico` uniqueness in
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
-- [ ] Decide on partitioning (see open decisions).
+- [x] Keep one Parquet file per source ZIP.
 
 Done when: a full month builds within the disk budget and passes the
 validation checks.
@@ -106,18 +106,25 @@ acceptance condition is met. Removing ZIPs also needs a resume policy,
 because the current build requires every selected source archive to remain
 available.
 
-The build currently writes one Parquet file per source ZIP. Partitioning
-`estabelecimentos` by `uf` remains open.
+The build keeps one Parquet file per source ZIP, including for
+`estabelecimentos`. This layout was verified on a full month, preserves a
+direct file-to-archive mapping in the manifest, and avoids a second build
+layout before the query layer is implemented. Revisit UF partitioning if
+Phase 4 query measurements show a material benefit.
 
 ## Phase 4 — Query layer
 
-- [ ] `cnpj_connect()`: DuckDB connection over local or remote Parquet.
-- [ ] `cnpj_tbl(table, month = "latest")`: lazy `dplyr::tbl()`.
-- [ ] Remote source support (`hf://` or `httpfs`) so users can query
-      without downloading.
+- [x] `cnpj_connect()`: DuckDB connection over local or remote Parquet.
+- [x] `cnpj_tbl(table, month = "latest")`: lazy `dplyr::tbl()`.
+- [x] Remote source support via HTTP(S) and DuckDB `httpfs`, so users can query
+      without downloading a full month.
 
 Done when: typical filters (by UF, CNAE, situação cadastral) run from both
 local and remote sources.
+
+Verified on local fixtures and a temporary HTTP server with filters on
+`uf`, `cnae_fiscal` and `situacao_cadastral`. Remote reads use an explicit
+month and the published manifest; selecting a permanent host remains Phase 6.
 
 ## Phase 5 — Derived layer
 
@@ -153,8 +160,6 @@ Done when: a new month publishes without manual steps.
 - **Package name.** `cnpjr` is a working title.
 - **Host.** Hugging Face Datasets (recommended: free, native Parquet,
   DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
-- **Partitioning.** One Parquet file per source zip, or `estabelecimentos`
-  partitioned by `uf`.
 - **History.** Latest month only, or several months for panel analysis.
 - **`socios` and LGPD.** Mirror as published, with no enrichment.
 
