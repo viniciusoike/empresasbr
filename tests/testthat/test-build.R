@@ -259,6 +259,31 @@ test_that("building more tables keeps earlier manifest rows", {
   expect_identical(saved$table, c("cnaes", "motivos"))
 })
 
+test_that("cnpj_build() removes manifest rows for source shards no longer listed", {
+  dir <- local_month_dir(extra = c(cnaes = "Cnaes2.zip"))
+  suppressWarnings(suppressMessages(cnpj_build(
+    "2026-09",
+    tables = c("cnaes", "motivos"),
+    dir = dir
+  )))
+  month_dir <- file.path(dir, "2026-09")
+  listing_path <- file.path(month_dir, "files.csv")
+  listing <- utils::read.csv(listing_path)
+  listing <- listing[listing$file != "Cnaes2.zip", , drop = FALSE]
+  utils::write.csv(listing, listing_path, row.names = FALSE)
+
+  manifest <- suppressWarnings(suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  ))
+  saved <- utils::read.csv(file.path(month_dir, "parquet", "manifest.csv"))
+  query <- cnpj_tbl("cnaes", month = "2026-09", dir = dir)
+  on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+
+  expect_identical(manifest$source_file, "Cnaes.zip")
+  expect_identical(saved$table, c("cnaes", "motivos"))
+  expect_equal(nrow(dplyr::collect(query)), 1L)
+})
+
 test_that("Parquet files without a manifest row are rebuilt", {
   dir <- local_month_dir()
   path <- file.path(dir, "2026-09", "parquet", "cnaes", "cnaes.parquet")
