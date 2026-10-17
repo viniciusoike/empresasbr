@@ -64,17 +64,32 @@ cnpj_build <- function(
   )
 
   parquet_dir <- file.path(month_dir, "parquet")
-  tmp_dir <- file.path(parquet_dir, ".tmp")
-  dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE)
+  tmp_root <- file.path(parquet_dir, ".tmp")
+  dir.create(tmp_root, recursive = TRUE, showWarnings = FALSE)
+  tmp_dir <- tempfile(tmpdir = tmp_root)
+  dir.create(tmp_dir, showWarnings = FALSE)
   keep_tmp <- FALSE
-  on.exit(if (!keep_tmp) unlink(tmp_dir, recursive = TRUE))
+  con <- NULL
+  on.exit({
+    if (!is.null(con)) {
+      DBI::dbDisconnect(con, shutdown = TRUE)
+    }
+    if (!keep_tmp) {
+      unlink(tmp_dir, recursive = TRUE)
+    }
+    if (
+      dir.exists(tmp_root) &&
+        !length(list.files(tmp_root, all.files = TRUE, no.. = TRUE))
+    ) {
+      unlink(tmp_root, recursive = TRUE)
+    }
+  })
   # The build uses no extensions or secrets, so DuckDB's notice about where
   # it stores them does not apply.
   con <- DBI::dbConnect(
     suppressMessages(duckdb::duckdb()),
     config = list(temp_directory = file.path(tmp_dir, "duckdb"))
   )
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE, after = FALSE)
 
   manifest <- cnpj_read_manifest(parquet_dir)
   recorded <- manifest[match(files$parquet_file, manifest$parquet_file), ]
