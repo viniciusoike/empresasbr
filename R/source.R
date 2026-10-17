@@ -38,8 +38,8 @@ cnpj_listing_valid <- function(resp) {
 
 cnpj_source_listing <- function(
   path = "",
-  max_tries = 5L,
-  backoff = function(n) min(2^n, 30)
+  max_tries = 10L,
+  backoff = function(n) min(2^n, 60)
 ) {
   req <- httr2::request(paste0(cnpj_source$base_url, path)) |>
     httr2::req_auth_basic(cnpj_source$share_token, "") |>
@@ -64,6 +64,12 @@ cnpj_source_listing <- function(
       !inherits(resp, "error") && !is.null(resp) && cnpj_listing_valid(resp)
     ) {
       break
+    }
+    if (!inherits(resp, "error") && httr2::resp_status(resp) == 404L) {
+      cli::cli_abort(
+        "The CNPJ source has no folder {.val {path}} (HTTP 404).",
+        class = "cnpjr_source_not_found"
+      )
     }
     if (attempt < max_tries) Sys.sleep(backoff(attempt))
   }

@@ -11,6 +11,26 @@ test_that("transcoding preserves Latin-1 bytes including C1 controls", {
   )
 })
 
+test_that("transcoding drops NUL bytes and counts them", {
+  input <- tempfile()
+  output <- tempfile()
+  on.exit(unlink(c(input, output)))
+  writeBin(as.raw(c(65, 0, 0, 233, 0, 10)), input)
+  result <- cnpj_transcode(input, output, chunk_size = 2L)
+  expect_identical(readLines(output, encoding = "UTF-8"), "A\u00e9")
+  expect_equal(result$bytes, 6)
+  expect_equal(result$nul_bytes, 3)
+})
+
+test_that("transcoding reads from a connection", {
+  input <- tempfile()
+  output <- tempfile()
+  on.exit(unlink(c(input, output)))
+  writeBin(as.raw(c(65, 233, 10)), input)
+  cnpj_transcode(file(input), output)
+  expect_identical(readLines(output, encoding = "UTF-8"), "A\u00e9")
+})
+
 test_that("every fixture converts with the schema and preserves source text", {
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
@@ -32,6 +52,10 @@ test_that("every fixture converts with the schema and preserves source text", {
     schema <- cnpj_schema(table)
     expect_named(dat, schema$column)
     expect_equal(result$rows, nrow(dat))
+    expect_equal(
+      result$invalid_dates,
+      if (table == "estabelecimentos") 1 else 0
+    )
     expect_gt(nrow(dat), 0)
     original <- utils::read.csv(
       test_path("fixtures", paste0(table, ".csv")),
