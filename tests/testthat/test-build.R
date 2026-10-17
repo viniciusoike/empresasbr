@@ -28,9 +28,13 @@ test_that("cnpj_build() converts every table and writes a manifest", {
       "rows",
       "invalid_dates",
       "nul_bytes",
+      "duplicate_rows",
+      "blank_rows",
       "md5"
     )
   )
+  expect_equal(manifest$duplicate_rows, rep(0, 9))
+  expect_equal(manifest$blank_rows, rep(0, 9))
   expect_identical(manifest$table, names(fixture_archives))
   expect_identical(
     manifest$parquet_file,
@@ -359,4 +363,82 @@ test_that("NUL bytes are removed from text and counted", {
   expect_equal(manifest$nul_bytes, 2)
   parquet <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
   expect_identical(read_parquet(parquet)$descricao, "Atividade")
+})
+
+test_that("exact duplicates and blank key duplicates are dropped and counted", {
+  dir <- local_month_dir()
+  replace_month_archive(
+    dir,
+    "Empresas0.zip",
+    paste0(
+      c(
+        # Exact duplicate of a complete row.
+        '"00000001";"ALFA";"2062";"49";"10,00";"01";""',
+        '"00000001";"ALFA";"2062";"49";"10,00";"01";""',
+        # Blank row that duplicates a complete row.
+        '"00000002";"BETA";"2062";"49";"0,00";"05";""',
+        '"00000002";"";"0000";"00";"0,00";"";""',
+        # Two identical blank rows next to a complete row.
+        '"00000003";"GAMA";"2062";"49";"5,00";"03";""',
+        '"00000003";"";"0000";"00";"0,00";"";""',
+        '"00000003";"";"0000";"00";"0,00";"";""',
+        # A blank row without a complete row is kept.
+        '"00000004";"";"0000";"00";"0,00";"";""',
+        # Conflicting complete rows are kept.
+        '"00000005";"DELTA";"2062";"49";"1,00";"01";""',
+        '"00000005";"EPSILON";"2062";"49";"2,00";"01";""'
+      ),
+      collapse = "\n"
+    )
+  )
+  expect_snapshot(
+    manifest <- cnpj_build("2026-09", tables = "empresas", dir = dir),
+    transform = hide_dir(dir)
+  )
+  expect_equal(manifest$rows, 6)
+  expect_equal(manifest$duplicate_rows, 2)
+  expect_equal(manifest$blank_rows, 2)
+  path <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
+  empresas <- read_parquet(path)
+  empresas <- empresas[order(empresas$cnpj_basico, empresas$razao_social), ]
+  expect_identical(
+    empresas$cnpj_basico,
+    c("00000001", "00000002", "00000003", "00000004", "00000005", "00000005")
+  )
+  expect_identical(
+    empresas$razao_social,
+    c("ALFA", "BETA", "GAMA", "", "DELTA", "EPSILON")
+  )
+})
+
+test_that("socios has no key, so its duplicate rows are kept", {
+  dir <- local_month_dir()
+  row <- '"00012345";"2";"Socio";"00000000191";"49";"20260115";"";"0";"";"";"4"'
+  replace_month_archive(dir, "Socios0.zip", paste(row, row, sep = "\n"))
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "socios", dir = dir)
+  )
+  expect_equal(manifest$rows, 2)
+  expect_equal(manifest$duplicate_rows, 0)
+  expect_equal(manifest$blank_rows, 0)
+})
+
+test_that("manifests without duplicate counts are rebuilt", {
+  dir <- local_month_dir()
+  suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  path <- file.path(dir, "2026-09", "parquet", "manifest.csv")
+  saved <- utils::read.csv(path, colClasses = "character")
+  saved$duplicate_rows <- NULL
+  saved$blank_rows <- NULL
+  utils::write.csv(saved, path, row.names = FALSE)
+  messages <- character()
+  manifest <- withCallingHandlers(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir),
+    message = function(m) {
+      messages <<- c(messages, conditionMessage(m))
+      invokeRestart("muffleMessage")
+    }
+  )
+  expect_false(any(grepl("Skipping", messages)))
+  expect_equal(manifest$duplicate_rows, 0)
 })

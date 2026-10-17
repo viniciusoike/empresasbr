@@ -108,7 +108,7 @@ listing, and the sixth call resumed and finished. A separately interrupted
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
 - [x] Keep one Parquet file per source ZIP.
-- [ ] Drop exact duplicate rows and blank rows that duplicate a key, and
+- [x] Drop exact duplicate rows and blank rows that duplicate a key, and
       record the counts per file in the manifest.
 - [ ] Report key duplicates with conflicting values and add a helper that
       returns them.
@@ -131,6 +131,16 @@ policy that fits that budget must be implemented and measured before this
 acceptance condition is met. Removing ZIPs also needs a resume policy,
 because the current build requires every selected source archive to remain
 available.
+
+Deduplication was verified on 2026-10-17 with the `2026-09` `empresas`
+files. The build dropped the blank `08314885` row from `Empresas2.zip` and
+kept the complete one, leaving 70,085,591 rows and no duplicated
+`cnpj_basico`. A row is blank when every non-key column is empty, zero or
+`NULL`; that row held `0000`, `00` and empty strings. Duplicates are
+resolved within each source file, matching the one-Parquet-per-ZIP layout.
+`estabelecimentos` and the lookup tables had no duplicated keys, and the key
+check added no measurable time to `Estabelecimentos1.zip` (23.6 seconds).
+`socios` has no key, so its 292 exact duplicate rows are kept.
 
 The build keeps one Parquet file per source ZIP, including for
 `estabelecimentos`. This layout was verified on a full month, preserves a

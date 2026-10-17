@@ -86,3 +86,16 @@
       cnaes: 1 file, 1 row
       i Dropped 2 NUL bytes from 'Cnaes.zip'.
 
+# exact duplicates and blank key duplicates are dropped and counted
+
+    Code
+      manifest <- cnpj_build("2026-09", tables = "empresas", dir = dir)
+    Message
+      i Converting 'Empresas0.zip' (1 of 1).
+      v Built 1 Parquet file in '<dir>/2026-09/parquet'.
+      empresas: 1 file, 6 rows
+      i Dropped 2 exact duplicate rows and 2 blank rows with a duplicated key from 'Empresas0.zip'.
+    Condition
+      Warning:
+      "empresas" has 1 duplicated cnpj_basico value.
+
