@@ -146,12 +146,26 @@ cnpj_convert_csv <- function(
 # Drops two objective defects among rows that share a key: exact duplicate
 # rows, and blank rows when the key also has a complete row. A row is blank
 # when every non-key column is empty, zero or NULL. Conflicting rows are kept.
+# Tables without a key compare every column, so only exact duplicates go.
 cnpj_dedupe <- function(query, reader, table, schema, con) {
   keys <- cnpj_keys[[table]]
-  none <- list(query = query, duplicate_rows = 0, blank_rows = 0)
   if (length(keys) == 0L) {
-    return(none)
+    keys <- schema$column
   }
+  none <- list(query = query, duplicate_rows = 0, blank_rows = 0)
+  quoted <- as.character(DBI::dbQuoteIdentifier(con, keys))
+  # Cleaned columns can be NULL, and NULL keys must match each other.
+  matches <- paste0(
+    "(",
+    paste0(
+      "src.",
+      quoted,
+      " IS NOT DISTINCT FROM dup.",
+      quoted,
+      collapse = " AND "
+    ),
+    ")"
+  )
   key_list <- paste(DBI::dbQuoteIdentifier(con, keys), collapse = ", ")
   duplicated_keys <- DBI::dbGetQuery(
     con,
@@ -182,7 +196,11 @@ cnpj_dedupe <- function(query, reader, table, schema, con) {
     },
     character(1)
   )
-  blank <- paste0("(", paste(blank, collapse = " AND "), ")")
+  blank <- if (length(blank) == 0L) {
+    "false"
+  } else {
+    paste0("(", paste(blank, collapse = " AND "), ")")
+  }
   ctes <- paste0(
     "WITH src AS (",
     query,
@@ -192,9 +210,9 @@ cnpj_dedupe <- function(query, reader, table, schema, con) {
     " FROM src GROUP BY ",
     key_list,
     " HAVING count(*) > 1), ",
-    "grp AS (SELECT * FROM src SEMI JOIN dup USING (",
-    key_list,
-    ")), ",
+    "grp AS (SELECT * FROM src SEMI JOIN dup ON ",
+    matches,
+    "), ",
     "uniq AS (SELECT DISTINCT * FROM grp), ",
     "flagged AS (SELECT *, ",
     blank,
@@ -215,9 +233,9 @@ cnpj_dedupe <- function(query, reader, table, schema, con) {
   )
   query <- paste0(
     ctes,
-    "SELECT * FROM src ANTI JOIN dup USING (",
-    key_list,
-    ") UNION ALL SELECT * EXCLUDE (blank_row, all_blank) FROM flagged ",
+    "SELECT * FROM src ANTI JOIN dup ON ",
+    matches,
+    " UNION ALL SELECT * EXCLUDE (blank_row, all_blank) FROM flagged ",
     "WHERE NOT blank_row OR all_blank"
   )
   return(list(

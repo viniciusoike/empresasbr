@@ -14,8 +14,8 @@
 #' Within each source file, rows that share a key lose two kinds of duplicate:
 #' exact copies, and blank rows when the key also has a complete row. A row is
 #' blank when every column outside the key is empty, zero or `NA`. Rows with
-#' the same key and different values are kept. `socios` has no key, so its
-#' rows are never dropped.
+#' the same key and different values are kept. `socios` has no key, so only
+#' its exact copies are dropped.
 #'
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 #' `manifest.csv` with the source file, row count, number of invalid dates

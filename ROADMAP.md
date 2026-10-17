@@ -30,8 +30,8 @@ Reference implementation in Python: https://github.com/msperlin/fetch-rf-data
   (bronze) are not mirrored; the manifest records their names, sizes and
   checksums.
 - Objective defects include encoding, types, sentinel dates, decimal
-  commas and NUL bytes. They also include exact duplicate rows in tables
-  with a key, and blank rows that duplicate a key held by a complete row.
+  commas and NUL bytes. They also include exact duplicate rows in any
+  table, and blank rows that duplicate a key held by a complete row.
   The build drops both kinds of row and records the counts.
 - Key duplicates with conflicting values are not objective defects. The
   build keeps every row, reports the keys and exposes them through a
@@ -140,7 +140,9 @@ kept the complete one, leaving 70,085,591 rows and no duplicated
 resolved within each source file, matching the one-Parquet-per-ZIP layout.
 `estabelecimentos` and the lookup tables had no duplicated keys, and the key
 check added no measurable time to `Estabelecimentos1.zip` (23.6 seconds).
-`socios` has no key, so its 292 exact duplicate rows are kept.
+`socios` has no key, so only exact copies are dropped: 292 rows in 120
+groups, all within single files and mostly partner companies, leaving
+28,340,800 rows.
 
 The build keeps one Parquet file per source ZIP, including for
 `estabelecimentos`. This layout was verified on a full month, preserves a

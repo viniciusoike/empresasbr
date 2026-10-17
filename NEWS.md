@@ -1,7 +1,7 @@
 # empresasbr 0.0.0.9000
 
-* Changed `cnpj_build()` to drop exact duplicate rows and blank rows that
-  duplicate a key within each source file. The manifest records the counts
+* Changed `cnpj_build()` to drop exact duplicate rows, and blank rows that
+  duplicate a key, within each source file. The manifest records the counts
   in `duplicate_rows` and `blank_rows`; files built without these columns
   are rebuilt.
 * Changed `cnpj_download()` and `cnpj_build()` to require `tables`; calling

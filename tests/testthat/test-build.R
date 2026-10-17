@@ -411,16 +411,27 @@ test_that("exact duplicates and blank key duplicates are dropped and counted", {
   )
 })
 
-test_that("socios has no key, so its duplicate rows are kept", {
+test_that("exact duplicate rows in socios are dropped", {
   dir <- local_month_dir()
-  row <- '"00012345";"2";"Socio";"00000000191";"49";"20260115";"";"0";"";"";"4"'
-  replace_month_archive(dir, "Socios0.zip", paste(row, row, sep = "\n"))
+  dated <- '"00012345";"2";"Socio";"00000000191";"49";"20260115";"";"0";"";"";"4"'
+  # An empty date becomes NULL, and NULL rows must still match each other.
+  undated <- '"00012345";"2";"Outro";"00000000272";"49";"";"";"0";"";"";"4"'
+  other <- '"00012345";"2";"Socio";"00000000191";"22";"20260115";"";"0";"";"";"4"'
+  replace_month_archive(
+    dir,
+    "Socios0.zip",
+    paste(dated, dated, undated, undated, undated, other, sep = "\n")
+  )
   manifest <- suppressMessages(
     cnpj_build("2026-09", tables = "socios", dir = dir)
   )
-  expect_equal(manifest$rows, 2)
-  expect_equal(manifest$duplicate_rows, 0)
+  expect_equal(manifest$rows, 3)
+  expect_equal(manifest$duplicate_rows, 3)
   expect_equal(manifest$blank_rows, 0)
+  path <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
+  socios <- read_parquet(path)
+  expect_setequal(socios$nome_socio, c("Socio", "Outro", "Socio"))
+  expect_setequal(socios$qualificacao_socio, c("49", "49", "22"))
 })
 
 test_that("manifests without duplicate counts are rebuilt", {

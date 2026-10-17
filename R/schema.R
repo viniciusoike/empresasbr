@@ -10,8 +10,8 @@ cnpj_schema <- function(table) {
   return(schema)
 }
 
-# Columns that identify a row. socios has no key: a company can list the same
-# partner more than once.
+# Columns that identify a row. socios has no key, so only its exact duplicate
+# rows are dropped.
 cnpj_keys <- list(
   empresas = "cnpj_basico",
   estabelecimentos = c("cnpj_basico", "cnpj_ordem", "cnpj_dv"),
