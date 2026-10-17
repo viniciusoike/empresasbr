@@ -135,6 +135,7 @@ test_that("cnpj_files() validates the month", {
 
 test_that("cnpj_download() validates tables before network calls", {
   paths <- mock_source()
+  expect_snapshot(error = TRUE, cnpj_download())
   expect_snapshot(error = TRUE, cnpj_download(tables = "simples"))
   expect_snapshot(error = TRUE, cnpj_download(tables = character()))
   expect_length(paths(), 0)

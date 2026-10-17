@@ -68,9 +68,10 @@ cnpj_files <- function(month = "latest") {
 #' its size matches the source listing.
 #'
 #' @inheritParams cnpj_files
-#' @param tables Tables to download. `NULL` downloads all nine: `empresas`,
+#' @param tables One or more tables to download: `empresas`,
 #'   `estabelecimentos`, `socios`, `cnaes`, `motivos`, `municipios`,
-#'   `naturezas`, `paises` and `qualificacoes`.
+#'   `naturezas`, `paises` or `qualificacoes`. There is no default, because
+#'   a full month takes several gigabytes.
 #' @param dir Root directory for downloads. Files are stored in a
 #'   subdirectory named after the month. `NULL` uses the user cache directory
 #'   given by [tools::R_user_dir()].
@@ -88,6 +89,12 @@ cnpj_download <- function(
   dir = NULL,
   max_tries = 10L
 ) {
+  if (is.null(tables)) {
+    cli::cli_abort(c(
+      "{.arg tables} is required.",
+      i = "Choose one or more of {.or {.val {names(cnpj_source$file_patterns)}}}."
+    ))
+  }
   tables <- cnpj_check_tables(tables)
   dir <- cnpj_check_dir(dir)
   if (

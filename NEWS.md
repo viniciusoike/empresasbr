@@ -1,5 +1,8 @@
 # empresasbr 0.0.0.9000
 
+* Changed `cnpj_download()` to require `tables`; calling it without a
+  selection now errors and lists the nine tables instead of downloading a
+  full month.
 * Added `cnpj_add_cnpj()`, `cnpj_add_ibge()`, `cnpj_add_labels()` and
   `cnpj_cnaes_secundarias()` for lazy derived columns and tables, and
   `cnpj_estabelecimentos_full()` to join establishments with companies,

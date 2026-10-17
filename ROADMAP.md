@@ -85,7 +85,7 @@ for provenance, measurements and remaining Phase 0 evidence.
 
 - [x] `cnpj_months()`: list available months.
 - [x] `cnpj_files(month)`: list files with sizes.
-- [x] `cnpj_download(month = "latest", tables = NULL, dir = NULL)`:
+- [x] `cnpj_download(month = "latest", tables, dir = NULL)`:
       parallel download, resume, retry, size check against the listing.
 - [x] Cache under `tools::R_user_dir()` by default, organized by month.
 - [x] `cli` progress and messages.

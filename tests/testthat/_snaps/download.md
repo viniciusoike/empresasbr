@@ -34,6 +34,15 @@
 # cnpj_download() validates tables before network calls
 
     Code
+      cnpj_download()
+    Condition
+      Error in `cnpj_download()`:
+      ! `tables` is required.
+      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", or "qualificacoes".
+
+---
+
+    Code
       cnpj_download(tables = "simples")
     Condition
       Error in `cnpj_download()`:
