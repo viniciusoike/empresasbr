@@ -109,6 +109,13 @@ cnpj_build <- function(
     cnpj_write_manifest(manifest, parquet_dir, month_dir)
   }
 
+  manifest <- manifest[
+    !manifest$table %in% tables | manifest$parquet_file %in% files$parquet_file,
+    ,
+    drop = FALSE
+  ]
+  cnpj_write_manifest(manifest, parquet_dir, month_dir)
+
   result <- manifest[match(files$parquet_file, manifest$parquet_file), ]
   rownames(result) <- NULL
   cnpj_report(result, manifest, parquet_dir, con)
