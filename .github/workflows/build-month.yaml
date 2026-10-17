@@ -1,0 +1,77 @@
+name: Build CNPJ month
+
+# Downloads and builds one full month on a hosted runner to check that it fits
+# the runner disk. It uploads build evidence only; it does not publish data.
+
+on:
+  # Temporary: proves the runner budget on this PR. Remove before merging.
+  pull_request:
+    paths:
+      - .github/workflows/build-month.yaml
+      - tools/build-month.R
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Source month (YYYY-MM), or latest
+        default: latest
+        required: true
+
+permissions: read-all
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      OUTPUT_DIR: ${{ github.workspace }}/build-output
+      # A full month peaked at 16.4 GB locally; keep a margin for R and DuckDB.
+      MIN_FREE_GB: 25
+    steps:
+      # Removes Android, .NET, Haskell, large packages and Docker images.
+      # Swap stays, because DuckDB can need it under memory pressure.
+      - name: Free runner disk
+        uses: jlumbroso/free-disk-space@v2.0.0
+      - name: Check free disk
+        run: |
+          df -h /
+          free_gb=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+          echo "Free disk: ${free_gb} GB"
+          if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
+            echo "::error::Only ${free_gb} GB free; the build needs ${MIN_FREE_GB} GB."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+      - uses: r-lib/actions/setup-r-dependencies@v2
+      - name: Install local package
+        run: Rscript -e 'pak::local_install(dependencies = TRUE)'
+      - name: Start disk monitor
+        run: |
+          mkdir -p "$OUTPUT_DIR"
+          nohup sh -c 'while true; do df --output=used,avail -B1 / | tail -1 >> "$RUNNER_TEMP/disk.log"; sleep 5; done' > /dev/null 2>&1 &
+      - name: Download and build
+        env:
+          MONTH: ${{ inputs.month || 'latest' }}
+        run: Rscript tools/build-month.R "$MONTH" "$OUTPUT_DIR"
+      - name: Report disk use
+        if: always()
+        run: |
+          mkdir -p "$OUTPUT_DIR/evidence"
+          awk '
+            NR == 1 { start = $1 }
+            { if ($1 > peak) peak = $1; if (min == "" || $2 < min) min = $2 }
+            END {
+              print "start_used_bytes,peak_used_bytes,min_avail_bytes"
+              print start "," peak "," min
+            }' "$RUNNER_TEMP/disk.log" > "$OUTPUT_DIR/evidence/disk.csv"
+          cat "$OUTPUT_DIR/evidence/disk.csv"
+          df -h /
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cnpj-build-evidence
+          path: build-output/evidence/
+          if-no-files-found: warn
