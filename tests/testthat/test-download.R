@@ -74,6 +74,19 @@ full_size <- function(call, file) {
   return(month_listing$size[month_listing$name == file])
 }
 
+test_that("snapshot paths hide Windows and Unix separators", {
+  dir <- "C:\\Users\\runner\\Temp/folder"
+  transform <- hide_dir(dir)
+  expect_identical(
+    transform("Downloaded to 'C:/Users/runner/Temp/folder/2026-09'."),
+    "Downloaded to '<dir>/2026-09'."
+  )
+  expect_identical(
+    transform("Downloaded to 'C:\\Users\\runner\\Temp/folder/2026-09'."),
+    "Downloaded to '<dir>/2026-09'."
+  )
+})
+
 test_that("cnpj_months() lists monthly folders in order", {
   mock_source()
   expect_identical(cnpj_months(), c("2026-08", "2026-09"))
@@ -151,9 +164,12 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
 
   expect_snapshot(
     files <- cnpj_download(tables = c("empresas", "cnaes"), dir = dir),
-    transform = function(x) gsub(dir, "<dir>", x, fixed = TRUE)
+    transform = hide_dir(dir)
   )
   expect_identical(files$table, c("empresas", "empresas", "cnaes"))
+  listing <- utils::read.csv(file.path(month_dir, "files.csv"))
+  expect_named(listing, c("table", "file", "size"))
+  expect_identical(listing$file, month_listing$name[-1])
   expect_identical(files$path, file.path(month_dir, files$file))
   expect_equal(unname(file.size(files$path)), c(10, 20, 5))
 
@@ -177,7 +193,7 @@ test_that("cnpj_download() does not call curl when the month is complete", {
   writeBin(raw(5), file.path(dir, "2026-09", "Cnaes.zip"))
   expect_snapshot(
     cnpj_download(month = "2026-09", tables = "cnaes", dir = dir),
-    transform = function(x) gsub(dir, "<dir>", x, fixed = TRUE)
+    transform = hide_dir(dir)
   )
   expect_length(calls(), 0)
 })

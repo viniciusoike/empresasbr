@@ -18,3 +18,15 @@ cnpj_check_archive <- function(path) {
   }
   return(invisible(path))
 }
+
+# Checks the archive and returns its single entry, which the build reads with
+# unz() instead of extracting it to disk.
+cnpj_zip_entry <- function(path) {
+  cnpj_check_archive(path)
+  entries <- utils::unzip(path, list = TRUE)$Name
+  entries <- entries[!grepl("/$", entries)]
+  if (length(entries) != 1L) {
+    cli::cli_abort("{.path {path}} must contain exactly one CSV entry.")
+  }
+  return(entries)
+}

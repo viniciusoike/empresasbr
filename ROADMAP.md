@@ -79,37 +79,76 @@ listing, and the sixth call resumed and finished. A separately interrupted
 
 ## Phase 3 — Build layer (faithful Parquet)
 
-- [ ] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
+- [x] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
       deleting intermediates as it goes.
-- [ ] Apply the encoding fix and the type rules from Phase 1.
-- [ ] Validation checks: row counts per file, `cnpj_basico` uniqueness in
+- [x] Apply the encoding fix and the type rules from Phase 1.
+- [x] Validation checks: row counts per file, `cnpj_basico` uniqueness in
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
-- [ ] Decide on partitioning (see open decisions).
+- [x] Keep one Parquet file per source ZIP.
 
 Done when: a full month builds within the disk budget and passes the
 validation checks.
 
+Verified on 2026-10-12 with `2026-09`. The build converted 36 archives
+(7.45 GB) into 5.45 GB of Parquet and 171,800,239 rows in 9 minutes. The
+month directory peaked at 16.9 GB, including the ZIPs that the build keeps.
+The largest shard, `Estabelecimentos0.zip`, holds a 7.1 GB CSV. The source
+has no invalid dates. It has five NUL bytes used as padding in
+`estabelecimentos`, which the build drops and counts. `empresas` has one
+duplicated `cnpj_basico` (`08314885`, a complete row and a blank row in
+`Empresas2.zip`); the build keeps both and warns.
+
+Phase 3 remains incomplete for the runner disk budget: the measured 16.9 GB
+peak exceeds the approximately 14 GB available on GitHub runners. A build
+policy that fits that budget must be implemented and measured before this
+acceptance condition is met. Removing ZIPs also needs a resume policy,
+because the current build requires every selected source archive to remain
+available.
+
+The build keeps one Parquet file per source ZIP, including for
+`estabelecimentos`. This layout was verified on a full month, preserves a
+direct file-to-archive mapping in the manifest, and avoids a second build
+layout before the query layer is implemented. Revisit UF partitioning if
+Phase 4 query measurements show a material benefit.
+
 ## Phase 4 — Query layer
 
-- [ ] `cnpj_connect()`: DuckDB connection over local or remote Parquet.
-- [ ] `cnpj_tbl(table, month = "latest")`: lazy `dplyr::tbl()`.
-- [ ] Remote source support (`hf://` or `httpfs`) so users can query
-      without downloading.
+- [x] `cnpj_connect()`: DuckDB connection over local or remote Parquet.
+- [x] `cnpj_tbl(table, month = "latest")`: lazy `dplyr::tbl()`.
+- [x] Remote source support via HTTP(S) and DuckDB `httpfs`, so users can query
+      without downloading a full month.
 
 Done when: typical filters (by UF, CNAE, situação cadastral) run from both
 local and remote sources.
 
+Verified on local fixtures and a temporary HTTP server with filters on
+`uf`, `cnae_fiscal` and `situacao_cadastral`. Remote reads use an explicit
+month and the published manifest; selecting a permanent host remains Phase 6.
+
 ## Phase 5 — Derived layer
 
-- [ ] Full 14-digit CNPJ column.
-- [ ] RFB (TOM/SIAFI) to IBGE municipality crosswalk.
-- [ ] Lookup labels (CNAE, natureza jurídica, motivo, país, qualificação).
-- [ ] Secondary CNAEs as a long table.
-- [ ] `cnpj_estabelecimentos_full()`: `estabelecimentos` joined with
+- [x] Full 14-digit CNPJ column: `cnpj_add_cnpj()`.
+- [x] RFB (TOM/SIAFI) to IBGE municipality crosswalk: `cnpj_add_ibge()`.
+- [x] Lookup labels (CNAE, natureza jurídica, motivo, país, qualificação):
+      `cnpj_add_labels()`.
+- [x] Secondary CNAEs as a long table: `cnpj_cnaes_secundarias()`.
+- [x] `cnpj_estabelecimentos_full()`: `estabelecimentos` joined with
       `empresas` and lookups.
 
 Done when: each helper is tested on fixtures and documented.
+
+Verified on fixtures and on the `2026-09` build on 2026-10-16. The helpers
+work on lazy tables, so DuckDB runs the joins and nothing is copied into R.
+The crosswalk comes from the Tesouro Nacional SIAFI municipality list
+(`tools/municipios_ibge.R`), plus Boa Esperança do Norte (MT, `5101837`),
+which the list lacks. It maps every RFB municipality code in `2026-09` except
+`9707` (EXTERIOR, 173,012 establishments), which has no IBGE code. Every
+establishment matched a company. The joined table has 51 more rows than
+`estabelecimentos` because of the duplicated `cnpj_basico` `08314885` in
+`empresas`. A count over the full joined month took about 7 seconds locally.
+Fixed-code labels cover `situacao_cadastral`, `matriz_filial` and
+`porte_empresa`; codes absent from a lookup table get `NA`.
 
 ## Phase 6 — Distribution
 
@@ -134,8 +173,6 @@ Done when: a new month publishes without manual steps.
 - **Package name.** `cnpjr` is a working title.
 - **Host.** Hugging Face Datasets (recommended: free, native Parquet,
   DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
-- **Partitioning.** One Parquet file per source zip, or `estabelecimentos`
-  partitioned by `uf`.
 - **History.** Latest month only, or several months for panel analysis.
 - **`socios` and LGPD.** Mirror as published, with no enrichment.
 
@@ -144,5 +181,6 @@ Done when: a new month publishes without manual steps.
 - RFB changes the URL, share token, or file layout (last change: January
   2026).
 - CI runners may lack disk space (~14 GB guaranteed) or be blocked by the
-  source.
+  source. A local month build peaked at 16.9 GB with all ZIPs kept, so
+  the monthly workflow must delete each ZIP after converting it.
 - Data bugs that only appear on the full dataset.

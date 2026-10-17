@@ -1,0 +1,70 @@
+fixture_archives <- c(
+  empresas = "Empresas0.zip",
+  estabelecimentos = "Estabelecimentos0.zip",
+  socios = "Socios0.zip",
+  cnaes = "Cnaes.zip",
+  motivos = "Motivos.zip",
+  municipios = "Municipios.zip",
+  naturezas = "Naturezas.zip",
+  paises = "Paises.zip",
+  qualificacoes = "Qualificacoes.zip"
+)
+
+# Builds a download directory for one month from the CSV fixtures: one ZIP per
+# table plus the files.csv listing that cnpj_download() writes.
+local_month_dir <- function(
+  month = "2026-09",
+  extra = character(),
+  env = parent.frame()
+) {
+  testthat::skip_if_not(nzchar(Sys.which("zip")), "zip is not installed")
+  testthat::skip_if_not(nzchar(Sys.which("unzip")), "unzip is not installed")
+  dir <- withr::local_tempdir(.local_envir = env)
+  month_dir <- file.path(dir, month)
+  dir.create(month_dir)
+  archives <- c(fixture_archives, extra)
+  tables <- names(archives)
+  for (i in seq_along(archives)) {
+    csv <- file.path(tempdir(), paste0("K3241.", toupper(tables[[i]])))
+    file.copy(
+      test_path("fixtures", paste0(tables[[i]], ".csv")),
+      csv,
+      overwrite = TRUE
+    )
+    utils::zip(file.path(month_dir, archives[[i]]), csv, flags = "-jq0")
+    unlink(csv)
+  }
+  listing <- data.frame(
+    table = c(tables, NA),
+    file = c(unname(archives), "Simples.zip"),
+    size = c(file.size(file.path(month_dir, archives)), 100)
+  )
+  utils::write.csv(
+    listing,
+    file.path(month_dir, "files.csv"),
+    row.names = FALSE
+  )
+  return(dir)
+}
+
+hide_dir <- function(dir) {
+  normalized <- gsub("\\", "/", dir, fixed = TRUE)
+  return(function(x) {
+    x <- gsub(dir, "<dir>", x, fixed = TRUE)
+    return(gsub(normalized, "<dir>", x, fixed = TRUE))
+  })
+}
+
+replace_month_archive <- function(dir, archive, text) {
+  month_dir <- file.path(dir, "2026-09")
+  csv <- file.path(withr::local_tempdir(), "fixture.csv")
+  writeBin(charToRaw(text), csv)
+  zip <- file.path(month_dir, archive)
+  unlink(zip)
+  utils::zip(zip, csv, flags = "-jq0")
+  path <- file.path(month_dir, "files.csv")
+  listing <- utils::read.csv(path)
+  listing$size[listing$file == archive] <- file.size(zip)
+  utils::write.csv(listing, path, row.names = FALSE)
+  return(invisible(zip))
+}

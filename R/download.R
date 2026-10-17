@@ -88,26 +88,8 @@ cnpj_download <- function(
   dir = NULL,
   max_tries = 10L
 ) {
-  all_tables <- names(cnpj_source$file_patterns)
-  if (is.null(tables)) {
-    tables <- all_tables
-  }
-  if (
-    !is.character(tables) ||
-      length(tables) == 0L ||
-      !all(tables %in% all_tables)
-  ) {
-    cli::cli_abort(c(
-      "{.arg tables} must contain CNPJ table names.",
-      i = "Valid tables: {.val {all_tables}}."
-    ))
-  }
-  if (is.null(dir)) {
-    dir <- cnpj_cache_dir()
-  }
-  if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
-    cli::cli_abort("{.arg dir} must be a single directory path.")
-  }
+  tables <- cnpj_check_tables(tables)
+  dir <- cnpj_check_dir(dir)
   if (
     !is.numeric(max_tries) ||
       length(max_tries) != 1L ||
@@ -119,6 +101,15 @@ cnpj_download <- function(
 
   files <- cnpj_files(month)
   month <- files$month[[1L]]
+  month_dir <- file.path(dir, month)
+  dir.create(month_dir, recursive = TRUE, showWarnings = FALSE)
+  # cnpj_build() checks the downloads against this listing without a network
+  # call.
+  utils::write.csv(
+    files[, c("table", "file", "size")],
+    file.path(month_dir, "files.csv"),
+    row.names = FALSE
+  )
   files <- files[files$table %in% tables, , drop = FALSE]
   missing <- setdiff(tables, files$table)
   if (length(missing) > 0L) {
@@ -130,8 +121,6 @@ cnpj_download <- function(
     cli::cli_abort("The {month} listing has files without a valid size.")
   }
 
-  month_dir <- file.path(dir, month)
-  dir.create(month_dir, recursive = TRUE, showWarnings = FALSE)
   files$path <- file.path(month_dir, files$file)
   rownames(files) <- NULL
   cnpj_fetch(files, max_tries = max_tries)
@@ -140,6 +129,37 @@ cnpj_download <- function(
 
 cnpj_cache_dir <- function() {
   return(tools::R_user_dir("cnpjr", which = "cache"))
+}
+
+cnpj_check_tables <- function(tables, call = parent.frame()) {
+  all_tables <- names(cnpj_source$file_patterns)
+  if (is.null(tables)) {
+    return(all_tables)
+  }
+  if (
+    !is.character(tables) ||
+      length(tables) == 0L ||
+      !all(tables %in% all_tables)
+  ) {
+    cli::cli_abort(
+      c(
+        "{.arg tables} must contain CNPJ table names.",
+        i = "Valid tables: {.val {all_tables}}."
+      ),
+      call = call
+    )
+  }
+  return(unique(tables))
+}
+
+cnpj_check_dir <- function(dir, call = parent.frame()) {
+  if (is.null(dir)) {
+    return(cnpj_cache_dir())
+  }
+  if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
+    cli::cli_abort("{.arg dir} must be a single directory path.", call = call)
+  }
+  return(dir)
 }
 
 cnpj_resolve_month <- function(month, call = parent.frame()) {
