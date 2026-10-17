@@ -11,9 +11,15 @@
 #' commas, and it drops NUL bytes, which some text fields use as padding.
 #' Identifiers stay as character.
 #'
+#' Within each source file, rows that share a key lose two kinds of duplicate:
+#' exact copies, and blank rows when the key also has a complete row. A row is
+#' blank when every column outside the key is empty, zero or `NA`. Rows with
+#' the same key and different values are kept. `socios` has no key, so only
+#' its exact copies are dropped.
+#'
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 #' `manifest.csv` with the source file, row count, number of invalid dates
-#' and NUL bytes, and the MD5 checksum of each Parquet file. Files already in
+#' and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file. Files already in
 #' the manifest are skipped when their size and checksum match and their
 #' source metadata is unchanged. Rebuilds keep the previous Parquet file
 #' until its replacement is ready. After the build, the function reports
@@ -31,7 +37,8 @@
 #' @return Invisibly, the manifest rows for the selected tables: a data frame
 #'   with the columns `month`, `table`, `source_file`, `source_bytes`,
 #'   `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
-#'   `rows`, `invalid_dates`, `nul_bytes` and `md5`.
+#'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`
+#'   and `md5`.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -78,7 +85,9 @@ cnpj_build <- function(
     recorded$source_file == files$file &
     recorded$source_bytes == files$size &
     file.exists(paths) &
-    recorded$parquet_bytes == cnpj_file_size(paths)
+    recorded$parquet_bytes == cnpj_file_size(paths) &
+    !is.na(recorded$duplicate_rows) &
+    !is.na(recorded$blank_rows)
   built[is.na(built)] <- FALSE
   built[built] <- !is.na(recorded$md5[built]) &
     unname(tools::md5sum(paths[built])) == recorded$md5[built]
@@ -128,6 +137,8 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     rows = metrics$rows,
     invalid_dates = metrics$invalid_dates,
     nul_bytes = metrics$nul_bytes,
+    duplicate_rows = metrics$duplicate_rows,
+    blank_rows = metrics$blank_rows,
     md5 = md5
   ))
 }
@@ -209,6 +220,8 @@ cnpj_manifest_columns <- c(
   rows = "numeric",
   invalid_dates = "numeric",
   nul_bytes = "numeric",
+  duplicate_rows = "numeric",
+  blank_rows = "numeric",
   md5 = "character"
 )
 
@@ -218,7 +231,21 @@ cnpj_read_manifest <- function(parquet_dir) {
     empty <- lapply(cnpj_manifest_columns, vector)
     return(as.data.frame(empty))
   }
-  return(utils::read.csv(path, colClasses = cnpj_manifest_columns))
+  manifest <- utils::read.csv(path, colClasses = "character")
+  # Manifests from older builds lack some columns. Their files get NA counts
+  # and are rebuilt.
+  for (column in names(cnpj_manifest_columns)) {
+    value <- manifest[[column]]
+    if (is.null(value)) {
+      value <- rep(NA, nrow(manifest))
+    }
+    manifest[[column]] <- if (cnpj_manifest_columns[[column]] == "numeric") {
+      as.numeric(value)
+    } else {
+      as.character(value)
+    }
+  }
+  return(manifest[, names(cnpj_manifest_columns), drop = FALSE])
 }
 
 cnpj_write_manifest <- function(manifest, parquet_dir, month_dir) {
@@ -275,6 +302,21 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
     cli::cli_alert_info(
       "Dropped {sum(result$nul_bytes)} NUL byte{?s} from {.file {result$source_file[nul]}}."
     )
+  }
+  dropped <- c(
+    if (sum(result$duplicate_rows) > 0) {
+      cnpj_count(sum(result$duplicate_rows), "exact duplicate row")
+    },
+    if (sum(result$blank_rows) > 0) {
+      paste(
+        cnpj_count(sum(result$blank_rows), "blank row"),
+        "with a duplicated key"
+      )
+    }
+  )
+  if (length(dropped) > 0L) {
+    files <- result$source_file[result$duplicate_rows + result$blank_rows > 0]
+    cli::cli_alert_info("Dropped {dropped} from {.file {files}}.")
   }
   empty <- result$source_file[result$rows == 0]
   if (length(empty) > 0L) {

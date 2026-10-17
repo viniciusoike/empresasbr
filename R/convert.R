@@ -107,6 +107,8 @@ cnpj_convert_csv <- function(
     )$n
   }
   query <- paste("SELECT", paste(select, collapse = ", "), "FROM", reader)
+  dedupe <- cnpj_dedupe(query, reader, table, schema, con)
+  query <- dedupe$query
   DBI::dbExecute(
     con,
     paste0(
@@ -127,6 +129,8 @@ cnpj_convert_csv <- function(
     rows = as.numeric(rows),
     invalid_dates = as.numeric(invalid_dates),
     nul_bytes = transcoded$nul_bytes,
+    duplicate_rows = dedupe$duplicate_rows,
+    blank_rows = dedupe$blank_rows,
     csv_bytes = transcoded$bytes,
     utf8_bytes = file.info(utf8)$size,
     parquet_bytes = file.info(partial)$size,
@@ -137,4 +141,106 @@ cnpj_convert_csv <- function(
     cli::cli_abort("Could not publish the Parquet file: {.path {output}}.")
   }
   return(metrics)
+}
+
+# Drops two objective defects among rows that share a key: exact duplicate
+# rows, and blank rows when the key also has a complete row. A row is blank
+# when every non-key column is empty, zero or NULL. Conflicting rows are kept.
+# Tables without a key compare every column, so only exact duplicates go.
+cnpj_dedupe <- function(query, reader, table, schema, con) {
+  keys <- cnpj_keys[[table]]
+  if (length(keys) == 0L) {
+    keys <- schema$column
+  }
+  none <- list(query = query, duplicate_rows = 0, blank_rows = 0)
+  quoted <- as.character(DBI::dbQuoteIdentifier(con, keys))
+  # Cleaned columns can be NULL, and NULL keys must match each other.
+  matches <- paste0(
+    "(",
+    paste0(
+      "src.",
+      quoted,
+      " IS NOT DISTINCT FROM dup.",
+      quoted,
+      collapse = " AND "
+    ),
+    ")"
+  )
+  key_list <- paste(DBI::dbQuoteIdentifier(con, keys), collapse = ", ")
+  duplicated_keys <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "SELECT count(*) AS n FROM (SELECT 1 FROM ",
+      reader,
+      " GROUP BY ",
+      key_list,
+      " HAVING count(*) > 1)"
+    )
+  )$n
+  if (duplicated_keys == 0) {
+    return(none)
+  }
+
+  values <- schema[!schema$column %in% keys, , drop = FALSE]
+  blank <- vapply(
+    seq_len(nrow(values)),
+    function(i) {
+      column <- as.character(DBI::dbQuoteIdentifier(con, values$column[i]))
+      if (values$cleaning[i] == "invalid_date_to_null") {
+        return(paste(column, "IS NULL"))
+      }
+      if (values$cleaning[i] == "decimal_comma") {
+        return(paste0("coalesce(", column, " = 0, true)"))
+      }
+      return(paste0("coalesce(regexp_full_match(", column, ", '0*'), true)"))
+    },
+    character(1)
+  )
+  blank <- if (length(blank) == 0L) {
+    "false"
+  } else {
+    paste0("(", paste(blank, collapse = " AND "), ")")
+  }
+  ctes <- paste0(
+    "WITH src AS (",
+    query,
+    "), ",
+    "dup AS (SELECT ",
+    key_list,
+    " FROM src GROUP BY ",
+    key_list,
+    " HAVING count(*) > 1), ",
+    "grp AS (SELECT * FROM src SEMI JOIN dup ON ",
+    matches,
+    "), ",
+    "uniq AS (SELECT DISTINCT * FROM grp), ",
+    "flagged AS (SELECT *, ",
+    blank,
+    " AS blank_row, bool_and(",
+    blank,
+    ") OVER (PARTITION BY ",
+    key_list,
+    ") AS all_blank FROM uniq) "
+  )
+  counts <- DBI::dbGetQuery(
+    con,
+    paste0(
+      ctes,
+      "SELECT (SELECT count(*) FROM grp) - (SELECT count(*) FROM uniq) ",
+      "AS duplicate_rows, (SELECT count(*) FROM flagged ",
+      "WHERE blank_row AND NOT all_blank) AS blank_rows"
+    )
+  )
+  query <- paste0(
+    ctes,
+    "SELECT * FROM src ANTI JOIN dup ON ",
+    matches,
+    " UNION ALL SELECT * EXCLUDE (blank_row, all_blank) FROM flagged ",
+    "WHERE NOT blank_row OR all_blank"
+  )
+  return(list(
+    query = query,
+    duplicate_rows = as.numeric(counts$duplicate_rows),
+    blank_rows = as.numeric(counts$blank_rows)
+  ))
 }

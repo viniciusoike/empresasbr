@@ -9,3 +9,17 @@ cnpj_schema <- function(table) {
   rownames(schema) <- NULL
   return(schema)
 }
+
+# Columns that identify a row. socios has no key, so only its exact duplicate
+# rows are dropped.
+cnpj_keys <- list(
+  empresas = "cnpj_basico",
+  estabelecimentos = c("cnpj_basico", "cnpj_ordem", "cnpj_dv"),
+  socios = character(),
+  cnaes = "codigo",
+  motivos = "codigo",
+  municipios = "codigo",
+  naturezas = "codigo",
+  paises = "codigo",
+  qualificacoes = "codigo"
+)

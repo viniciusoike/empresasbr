@@ -22,7 +22,8 @@ default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 Invisibly, the manifest rows for the selected tables: a data frame
 with the columns \code{month}, \code{table}, \code{source_file}, \code{source_bytes},
 \code{parquet_file} (relative to the Parquet directory), \code{parquet_bytes},
-\code{rows}, \code{invalid_dates}, \code{nul_bytes} and \code{md5}.
+\code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows}
+and \code{md5}.
 }
 \description{
 Converts the downloaded ZIP files of one month to Zstandard Parquet, one
@@ -37,9 +38,15 @@ encoding, column types, invalid dates (which become \code{NA}) and decimal
 commas, and it drops NUL bytes, which some text fields use as padding.
 Identifiers stay as character.
 
+Within each source file, rows that share a key lose two kinds of duplicate:
+exact copies, and blank rows when the key also has a complete row. A row is
+blank when every column outside the key is empty, zero or \code{NA}. Rows with
+the same key and different values are kept. \code{socios} has no key, so only
+its exact copies are dropped.
+
 Parquet files are written to \verb{<dir>/<month>/parquet/<table>/}, next to a
 \code{manifest.csv} with the source file, row count, number of invalid dates
-and NUL bytes, and the MD5 checksum of each Parquet file. Files already in
+and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file. Files already in
 the manifest are skipped when their size and checksum match and their
 source metadata is unchanged. Rebuilds keep the previous Parquet file
 until its replacement is ready. After the build, the function reports

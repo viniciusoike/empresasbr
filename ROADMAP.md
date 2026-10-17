@@ -30,8 +30,8 @@ Reference implementation in Python: https://github.com/msperlin/fetch-rf-data
   (bronze) are not mirrored; the manifest records their names, sizes and
   checksums.
 - Objective defects include encoding, types, sentinel dates, decimal
-  commas and NUL bytes. They also include exact duplicate rows in tables
-  with a key, and blank rows that duplicate a key held by a complete row.
+  commas and NUL bytes. They also include exact duplicate rows in any
+  table, and blank rows that duplicate a key held by a complete row.
   The build drops both kinds of row and records the counts.
 - Key duplicates with conflicting values are not objective defects. The
   build keeps every row, reports the keys and exposes them through a
@@ -108,7 +108,7 @@ listing, and the sixth call resumed and finished. A separately interrupted
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
 - [x] Keep one Parquet file per source ZIP.
-- [ ] Drop exact duplicate rows and blank rows that duplicate a key, and
+- [x] Drop exact duplicate rows and blank rows that duplicate a key, and
       record the counts per file in the manifest.
 - [ ] Report key duplicates with conflicting values and add a helper that
       returns them.
@@ -131,6 +131,18 @@ policy that fits that budget must be implemented and measured before this
 acceptance condition is met. Removing ZIPs also needs a resume policy,
 because the current build requires every selected source archive to remain
 available.
+
+Deduplication was verified on 2026-10-17 with the `2026-09` `empresas`
+files. The build dropped the blank `08314885` row from `Empresas2.zip` and
+kept the complete one, leaving 70,085,591 rows and no duplicated
+`cnpj_basico`. A row is blank when every non-key column is empty, zero or
+`NULL`; that row held `0000`, `00` and empty strings. Duplicates are
+resolved within each source file, matching the one-Parquet-per-ZIP layout.
+`estabelecimentos` and the lookup tables had no duplicated keys, and the key
+check added no measurable time to `Estabelecimentos1.zip` (23.6 seconds).
+`socios` has no key, so only exact copies are dropped: 292 rows in 120
+groups, all within single files and mostly partner companies, leaving
+28,340,800 rows.
 
 The build keeps one Parquet file per source ZIP, including for
 `estabelecimentos`. This layout was verified on a full month, preserves a
