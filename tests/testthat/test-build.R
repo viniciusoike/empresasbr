@@ -434,6 +434,34 @@ test_that("exact duplicate rows in socios are dropped", {
   expect_setequal(socios$qualificacao_socio, c("49", "49", "22"))
 })
 
+test_that("deduplication compares raw rows before lossy cleaning", {
+  dir <- local_month_dir()
+  row <- function(date) {
+    paste0(
+      '"00012345";"2";"Socio";"00000000191";"49";"',
+      date,
+      '";"";"0";"";"";"4"'
+    )
+  }
+  replace_month_archive(
+    dir,
+    "Socios0.zip",
+    paste(row("20260230"), row("20260230"), row("20260231"), sep = "\n")
+  )
+
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "socios", dir = dir)
+  )
+
+  expect_equal(manifest$rows, 2)
+  expect_equal(manifest$duplicate_rows, 1)
+  expect_equal(manifest$invalid_dates, 3)
+  path <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
+  socios <- read_parquet(path)
+  expect_equal(nrow(socios), 2)
+  expect_true(all(is.na(socios$data_entrada_sociedade)))
+})
+
 test_that("manifests without duplicate counts are rebuilt", {
   dir <- local_month_dir()
   suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))

@@ -60,6 +60,17 @@ cnpj_convert_csv <- function(
     paste(quote(schema$column), collapse = ", "),
     "], strict_mode = true)"
   )
+  source_reader <- reader
+  duplicate_rows <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "SELECT count(*) - (SELECT count(*) FROM (SELECT DISTINCT * FROM ",
+      source_reader,
+      ")) AS n FROM ",
+      source_reader
+    )
+  )$n
+  reader <- paste0("(SELECT DISTINCT * FROM ", reader, ")")
   select <- vapply(
     seq_len(nrow(schema)),
     function(i) {
@@ -103,11 +114,16 @@ cnpj_convert_csv <- function(
     )
     invalid_dates <- DBI::dbGetQuery(
       con,
-      paste("SELECT", paste(invalid, collapse = " + "), "AS n FROM", reader)
+      paste(
+        "SELECT",
+        paste(invalid, collapse = " + "),
+        "AS n FROM",
+        source_reader
+      )
     )$n
   }
   query <- paste("SELECT", paste(select, collapse = ", "), "FROM", reader)
-  dedupe <- cnpj_dedupe(query, reader, table, schema, con)
+  dedupe <- cnpj_dedupe(query, reader, table, schema, con, duplicate_rows)
   query <- dedupe$query
   DBI::dbExecute(
     con,
@@ -147,12 +163,16 @@ cnpj_convert_csv <- function(
 # rows, and blank rows when the key also has a complete row. A row is blank
 # when every non-key column is empty, zero or NULL. Conflicting rows are kept.
 # Tables without a key compare every column, so only exact duplicates go.
-cnpj_dedupe <- function(query, reader, table, schema, con) {
+cnpj_dedupe <- function(query, reader, table, schema, con, duplicate_rows) {
   keys <- cnpj_keys[[table]]
   if (length(keys) == 0L) {
     keys <- schema$column
   }
-  none <- list(query = query, duplicate_rows = 0, blank_rows = 0)
+  none <- list(
+    query = query,
+    duplicate_rows = as.numeric(duplicate_rows),
+    blank_rows = 0
+  )
   quoted <- as.character(DBI::dbQuoteIdentifier(con, keys))
   # Cleaned columns can be NULL, and NULL keys must match each other.
   matches <- paste0(
@@ -213,21 +233,19 @@ cnpj_dedupe <- function(query, reader, table, schema, con) {
     "grp AS (SELECT * FROM src SEMI JOIN dup ON ",
     matches,
     "), ",
-    "uniq AS (SELECT DISTINCT * FROM grp), ",
     "flagged AS (SELECT *, ",
     blank,
     " AS blank_row, bool_and(",
     blank,
     ") OVER (PARTITION BY ",
     key_list,
-    ") AS all_blank FROM uniq) "
+    ") AS all_blank FROM grp) "
   )
   counts <- DBI::dbGetQuery(
     con,
     paste0(
       ctes,
-      "SELECT (SELECT count(*) FROM grp) - (SELECT count(*) FROM uniq) ",
-      "AS duplicate_rows, (SELECT count(*) FROM flagged ",
+      "SELECT (SELECT count(*) FROM flagged ",
       "WHERE blank_row AND NOT all_blank) AS blank_rows"
     )
   )
@@ -240,7 +258,7 @@ cnpj_dedupe <- function(query, reader, table, schema, con) {
   )
   return(list(
     query = query,
-    duplicate_rows = as.numeric(counts$duplicate_rows),
+    duplicate_rows = as.numeric(duplicate_rows),
     blank_rows = as.numeric(counts$blank_rows)
   ))
 }
