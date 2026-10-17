@@ -125,12 +125,14 @@ has no invalid dates. It has five NUL bytes used as padding in
 duplicated `cnpj_basico` (`08314885`, a complete row and a blank row in
 `Empresas2.zip`); the build keeps both and warns.
 
-Phase 3 remains incomplete for the runner disk budget: the measured 16.9 GB
-peak exceeds the approximately 14 GB available on GitHub runners. A build
-policy that fits that budget must be implemented and measured before this
-acceptance condition is met. Removing ZIPs also needs a resume policy,
-because the current build requires every selected source archive to remain
-available.
+The runner disk budget is met by the runner setup, not by the build. The
+`Build CNPJ month` workflow frees preinstalled toolchains before building
+and stops if less than 25 GB is free. Deleting each ZIP after conversion
+would not fit the build into the default 14 GB, because the largest shard
+alone needs about 11 GB: `Estabelecimentos0.zip` (2.24 GB) holds a 7.15 GB
+CSV that the build transcodes to a temporary file before writing 1.57 GB of
+Parquet. A rebuild of `2026-09` with deduplication on 2026-10-17 peaked at
+16.4 GB, starting from 7.3 GB of ZIPs, and took 11 minutes.
 
 Deduplication was verified on 2026-10-17 with the `2026-09` `empresas`
 files. The build dropped the blank `08314885` row from `Empresas2.zip` and
@@ -237,6 +239,7 @@ Done when: a new month publishes without manual steps.
 - RFB changes the URL, share token, or file layout (last change: January
   2026).
 - CI runners may lack disk space (~14 GB guaranteed) or be blocked by the
-  source. A local month build peaked at 16.9 GB with all ZIPs kept, so
-  the monthly workflow must delete each ZIP after converting it.
+  source. A month build peaks at about 16.4 GB, so the workflow depends on
+  freeing preinstalled toolchains; a change to GitHub's runner image could
+  shrink that margin.
 - Data bugs that only appear on the full dataset.
