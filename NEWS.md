@@ -1,5 +1,9 @@
 # empresasbr 0.0.0.9000
 
+* Changed `cnpj_download()` and `cnpj_build()` to require `tables`; calling
+  them without a selection now errors and lists the nine tables.
+* Added the `empresasbr.cache_dir` option to set the default download and
+  build directory.
 * Added `cnpj_add_cnpj()`, `cnpj_add_ibge()`, `cnpj_add_labels()` and
   `cnpj_cnaes_secundarias()` for lazy derived columns and tables, and
   `cnpj_estabelecimentos_full()` to join establishments with companies,

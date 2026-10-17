@@ -10,10 +10,11 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
 month downloaded to \code{dir}.}
 
-\item{tables}{Tables to build. \code{NULL} builds all nine.}
+\item{tables}{One or more tables to build. See \code{\link[=cnpj_download]{cnpj_download()}} for the
+table names.}
 
-\item{dir}{Root directory used by \code{\link[=cnpj_download]{cnpj_download()}}. \code{NULL} uses the user
-cache directory.}
+\item{dir}{Root directory used by \code{\link[=cnpj_download]{cnpj_download()}}. \code{NULL} uses the same
+default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 
 \item{overwrite}{If \code{TRUE}, rebuild Parquet files that already exist.}
 }

@@ -10,13 +10,15 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
 release.}
 
-\item{tables}{Tables to download. \code{NULL} downloads all nine: \code{empresas},
+\item{tables}{One or more tables to download: \code{empresas},
 \code{estabelecimentos}, \code{socios}, \code{cnaes}, \code{motivos}, \code{municipios},
-\code{naturezas}, \code{paises} and \code{qualificacoes}.}
+\code{naturezas}, \code{paises} or \code{qualificacoes}. There is no default, because
+a full month takes several gigabytes.}
 
 \item{dir}{Root directory for downloads. Files are stored in a
-subdirectory named after the month. \code{NULL} uses the user cache directory
-given by \code{\link[tools:userdir]{tools::R_user_dir()}}.}
+subdirectory named after the month. \code{NULL} uses the
+\code{empresasbr.cache_dir} option or, when the option is unset, the user
+cache directory given by \code{\link[tools:userdir]{tools::R_user_dir()}}.}
 
 \item{max_tries}{Maximum download attempts per call. Waits between
 attempts grow from 2 seconds to 5 minutes.}

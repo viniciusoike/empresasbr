@@ -1,7 +1,7 @@
 # cnpj_build() reports rows and validation results
 
     Code
-      invisible(cnpj_build("2026-09", dir = dir))
+      invisible(cnpj_build("2026-09", tables = all_tables, dir = dir))
     Message
       i Converting 'Empresas0.zip' (1 of 9).
       i Converting 'Estabelecimentos0.zip' (2 of 9).
@@ -26,16 +26,16 @@
 # cnpj_build() stops when downloads are missing or incomplete
 
     Code
-      cnpj_build("2026-08", dir = dir)
+      cnpj_build("2026-08", tables = all_tables, dir = dir)
     Condition
       Error in `cnpj_build()`:
       ! Month "2026-08" has not been downloaded to '<dir>'.
-      i Run `cnpj_download(month = "2026-08")` first.
+      i Run `cnpj_download(month = "2026-08", tables = c("empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes"))` first.
 
 ---
 
     Code
-      cnpj_build("2026-09", dir = dir)
+      cnpj_build("2026-09", tables = all_tables, dir = dir)
     Condition
       Error in `cnpj_build()`:
       ! 2 files are missing or incomplete: 'Cnaes.zip' and 'Paises.zip'.
@@ -44,7 +44,16 @@
 # cnpj_build() validates its arguments
 
     Code
-      cnpj_build("2026-9", dir = dir)
+      cnpj_build(dir = dir)
+    Condition
+      Error in `cnpj_build()`:
+      ! `tables` is required.
+      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", or "qualificacoes".
+
+---
+
+    Code
+      cnpj_build("2026-9", tables = "cnaes", dir = dir)
     Condition
       Error in `cnpj_build()`:
       ! `month` must be "latest" or a single month in "YYYY-MM" format.
@@ -61,7 +70,7 @@
 ---
 
     Code
-      cnpj_build(dir = empty)
+      cnpj_build(tables = "cnaes", dir = empty)
     Condition
       Error in `cnpj_build()`:
       ! No downloaded months in '<dir>'.

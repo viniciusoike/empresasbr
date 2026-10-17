@@ -135,6 +135,7 @@ test_that("cnpj_files() validates the month", {
 
 test_that("cnpj_download() validates tables before network calls", {
   paths <- mock_source()
+  expect_snapshot(error = TRUE, cnpj_download())
   expect_snapshot(error = TRUE, cnpj_download(tables = "simples"))
   expect_snapshot(error = TRUE, cnpj_download(tables = character()))
   expect_length(paths(), 0)
@@ -199,6 +200,7 @@ test_that("cnpj_download() does not call curl when the month is complete", {
 })
 
 test_that("cnpj_download() uses the user cache directory by default", {
+  withr::local_options(empresasbr.cache_dir = NULL)
   expect_identical(
     cnpj_cache_dir(),
     tools::R_user_dir("empresasbr", which = "cache")
@@ -209,6 +211,21 @@ test_that("cnpj_download() uses the user cache directory by default", {
   local_mocked_bindings(cnpj_cache_dir = function() dir)
   files <- suppressMessages(cnpj_download(tables = "cnaes"))
   expect_identical(files$path, file.path(dir, "2026-09", "Cnaes.zip"))
+})
+
+test_that("the empresasbr.cache_dir option sets the default directory", {
+  dir <- withr::local_tempdir()
+  withr::local_options(empresasbr.cache_dir = dir)
+  expect_identical(cnpj_cache_dir(), dir)
+  mock_source()
+  mock_curl(full_size)
+  files <- suppressMessages(cnpj_download(tables = "cnaes"))
+  expect_identical(files$path, file.path(dir, "2026-09", "Cnaes.zip"))
+})
+
+test_that("an invalid empresasbr.cache_dir option is rejected", {
+  withr::local_options(empresasbr.cache_dir = c("a", "b"))
+  expect_snapshot(error = TRUE, cnpj_cache_dir())
 })
 
 test_that("incomplete files resume on the next attempt", {

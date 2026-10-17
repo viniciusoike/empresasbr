@@ -9,7 +9,11 @@ read_parquet <- function(path) {
 
 test_that("cnpj_build() converts every table and writes a manifest", {
   dir <- local_month_dir()
-  manifest <- suppressMessages(cnpj_build("2026-09", dir = dir))
+  manifest <- suppressMessages(cnpj_build(
+    "2026-09",
+    tables = all_tables,
+    dir = dir
+  ))
   parquet_dir <- file.path(dir, "2026-09", "parquet")
 
   expect_named(
@@ -69,7 +73,7 @@ test_that("cnpj_build() converts every table and writes a manifest", {
 test_that("cnpj_build() reports rows and validation results", {
   dir <- local_month_dir()
   expect_snapshot(
-    invisible(cnpj_build("2026-09", dir = dir)),
+    invisible(cnpj_build("2026-09", tables = all_tables, dir = dir)),
     transform = hide_dir(dir)
   )
 })
@@ -271,25 +275,32 @@ test_that("cnpj_build() stops when downloads are missing or incomplete", {
   dir <- local_month_dir()
   expect_snapshot(
     error = TRUE,
-    cnpj_build("2026-08", dir = dir),
+    cnpj_build("2026-08", tables = all_tables, dir = dir),
     transform = hide_dir(dir)
   )
   unlink(file.path(dir, "2026-09", "Paises.zip"))
   con <- file(file.path(dir, "2026-09", "Cnaes.zip"), "ab")
   writeBin(raw(1), con)
   close(con)
-  expect_snapshot(error = TRUE, cnpj_build("2026-09", dir = dir))
+  expect_snapshot(
+    error = TRUE,
+    cnpj_build("2026-09", tables = all_tables, dir = dir)
+  )
   expect_false(dir.exists(file.path(dir, "2026-09", "parquet")))
 })
 
 test_that("cnpj_build() validates its arguments", {
   dir <- local_month_dir()
-  expect_snapshot(error = TRUE, cnpj_build("2026-9", dir = dir))
+  expect_snapshot(error = TRUE, cnpj_build(dir = dir))
+  expect_snapshot(
+    error = TRUE,
+    cnpj_build("2026-9", tables = "cnaes", dir = dir)
+  )
   expect_snapshot(error = TRUE, cnpj_build(tables = "simples", dir = dir))
   empty <- withr::local_tempdir()
   expect_snapshot(
     error = TRUE,
-    cnpj_build(dir = empty),
+    cnpj_build(tables = "cnaes", dir = empty),
     transform = hide_dir(empty)
   )
 })

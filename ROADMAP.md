@@ -85,9 +85,10 @@ for provenance, measurements and remaining Phase 0 evidence.
 
 - [x] `cnpj_months()`: list available months.
 - [x] `cnpj_files(month)`: list files with sizes.
-- [x] `cnpj_download(month = "latest", tables = NULL, dir = NULL)`:
+- [x] `cnpj_download(month = "latest", tables, dir = NULL)`:
       parallel download, resume, retry, size check against the listing.
-- [x] Cache under `tools::R_user_dir()` by default, organized by month.
+- [x] Cache under `tools::R_user_dir()` by default, organized by month;
+      the `empresasbr.cache_dir` option overrides it.
 - [x] `cli` progress and messages.
 
 Done when: a full month downloads, and an interrupted download resumes.
@@ -100,7 +101,7 @@ listing, and the sixth call resumed and finished. A separately interrupted
 
 ## Phase 3 — Build layer (faithful Parquet)
 
-- [x] `cnpj_build(month)`: zip → CSV → Parquet, one file at a time,
+- [x] `cnpj_build(month, tables)`: zip → CSV → Parquet, one file at a time,
       deleting intermediates as it goes.
 - [x] Apply the encoding fix and the type rules from Phase 1.
 - [x] Validation checks: row counts per file, `cnpj_basico` uniqueness in

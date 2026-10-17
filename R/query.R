@@ -12,7 +12,8 @@
 #'
 #' @param month A month in `YYYY-MM` format. `"latest"` selects the most recent
 #'   locally built month; remote reads require an explicit month.
-#' @param dir Root directory used by [cnpj_build()]. `NULL` uses the user cache.
+#' @param dir Root directory used by [cnpj_build()]. `NULL` uses the same
+#'   default as [cnpj_download()].
 #' @param base_url Optional HTTP(S) URL of a published build root. When given,
 #'   `dir` is not used.
 #'

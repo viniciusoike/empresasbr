@@ -34,6 +34,15 @@
 # cnpj_download() validates tables before network calls
 
     Code
+      cnpj_download()
+    Condition
+      Error in `cnpj_download()`:
+      ! `tables` is required.
+      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", or "qualificacoes".
+
+---
+
+    Code
       cnpj_download(tables = "simples")
     Condition
       Error in `cnpj_download()`:
@@ -72,6 +81,14 @@
       cnpj_download(month = "2026-09", tables = "cnaes", dir = dir)
     Message
       v 1 file already complete in '<dir>/2026-09'.
+
+# an invalid empresasbr.cache_dir option is rejected
+
+    Code
+      cnpj_cache_dir()
+    Condition
+      Error in `cnpj_cache_dir()`:
+      ! The `empresasbr.cache_dir` option must be a single directory path.
 
 # incomplete files resume on the next attempt
 

@@ -68,3 +68,5 @@ replace_month_archive <- function(dir, archive, text) {
   utils::write.csv(listing, path, row.names = FALSE)
   return(invisible(zip))
 }
+
+all_tables <- names(cnpj_source$file_patterns)
