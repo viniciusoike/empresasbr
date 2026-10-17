@@ -7,14 +7,37 @@ to Parquet with DuckDB, and exposes it as lazy dplyr tables. A monthly
 pipeline also publishes the Parquet files so users can query them without
 running the build themselves.
 
+## Scope
+
+The package covers the Brazilian firm registry and the Receita Federal
+datasets keyed by CNPJ that are listed below.
+
+- The CNPJ registry: the nine tables of each monthly release.
+- Simples Nacional and MEI status (`Simples.zip`, in each monthly release).
+- Tax regime: lucro real, lucro presumido, lucro arbitrado, and immune or
+  exempt entities, from the ECF files.
+
+Other Receita Federal and Fazenda datasets, such as CNO, CAFIR, PGFN debt
+and tax collection, are out of scope. CNO is served by `realestatebr`.
+
 Reference implementation in Python: https://github.com/msperlin/fetch-rf-data
 
 ## Design principles
 
-- Two data layers. The **faithful layer** keeps the source columns and
-  values and fixes only objective errors: encoding, types, invalid dates,
-  decimal comma. The **derived layer** adds conveniences through package
-  functions and never modifies the faithful files.
+- Two data layers. The **faithful layer** (silver) is the published
+  Parquet. It keeps the source columns and fixes only objective defects:
+  fixes that are mechanical, have one correct answer, and are counted in
+  the manifest. The **derived layer** (gold) adds conveniences through
+  package functions and never modifies the faithful files. Raw source files
+  (bronze) are not mirrored; the manifest records their names, sizes and
+  checksums.
+- Objective defects include encoding, types, sentinel dates, decimal
+  commas and NUL bytes. They also include exact duplicate rows in tables
+  with a key, and blank rows that duplicate a key held by a complete row.
+  The build drops both kinds of row and records the counts.
+- Key duplicates with conflicting values are not objective defects. The
+  build keeps every row, reports the keys and exposes them through a
+  helper; it never picks a winner.
 - Identifiers (`cnpj_basico`, `cnpj_ordem`, `cnpj_dv`, CEP, codes) stay as
   character.
 - Free-text fields (phone, email, names) are not cleaned.
@@ -86,6 +109,10 @@ listing, and the sixth call resumed and finished. A separately interrupted
       `empresas`, share of invalid dates. Report with `cli`, write a
       manifest (month, files, rows, checksums).
 - [x] Keep one Parquet file per source ZIP.
+- [ ] Drop exact duplicate rows and blank rows that duplicate a key, and
+      record the counts per file in the manifest.
+- [ ] Report key duplicates with conflicting values and add a helper that
+      returns them.
 
 Done when: a full month builds within the disk budget and passes the
 validation checks.
@@ -150,7 +177,26 @@ establishment matched a company. The joined table has 51 more rows than
 Fixed-code labels cover `situacao_cadastral`, `matriz_filial` and
 `porte_empresa`; codes absent from a lookup table get `NA`.
 
-## Phase 6 — Distribution
+## Phase 6 — Simples Nacional and tax regime
+
+Both sources sit on the same WebDAV share and token as the CNPJ registry.
+
+- [ ] Simples Nacional and MEI: add `Simples.zip` from each monthly folder
+      as a tenth table. Encode its layout, build fixtures and include it in
+      `cnpj_download()`, `cnpj_build()` and `cnpj_tbl()`.
+- [ ] Tax regime: download, build and query
+      `Dados/Obrigacoes_Acessorias/ECF/entidades-*.zip`. These files are not
+      monthly; check whether they hold one row per CNPJ and year. Encode the
+      layouts from `entidades-regime-tributario-dicionarios/`.
+- [ ] Derived helpers that add Simples/MEI status and the tax regime to
+      `estabelecimentos` or `empresas`.
+- [ ] Move source paths and file patterns into one configuration that
+      covers all three sources.
+
+Done when: both sources build from a full download, pass validation checks,
+and join to `empresas` by `cnpj_basico`.
+
+## Phase 7 — Distribution
 
 - [ ] Choose a host and set it up.
 - [ ] Monthly GitHub Actions workflow: detect new month, build, validate,
@@ -160,7 +206,7 @@ Fixed-code labels cover `situacao_cadastral`, `matriz_filial` and
 
 Done when: a new month publishes without manual steps.
 
-## Phase 7 — Documentation and release
+## Phase 8 — Documentation and release
 
 - [ ] README with installation and a minimal example.
 - [ ] Vignettes: getting started, data dictionary, municipal analysis
@@ -170,7 +216,8 @@ Done when: a new month publishes without manual steps.
 
 ## Open decisions
 
-- **Package name.** `cnpjr` is a working title.
+- **Package name.** `cnpjr` is a working title. The scope now goes beyond
+  the CNPJ registry; candidates are `empresas` and `empresasbr`.
 - **Host.** Hugging Face Datasets (recommended: free, native Parquet,
   DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
 - **History.** Latest month only, or several months for panel analysis.
