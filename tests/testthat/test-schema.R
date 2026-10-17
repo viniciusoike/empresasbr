@@ -156,7 +156,11 @@ test_that("source fixtures retain problematic bytes and fields", {
       fileEncoding = "latin1",
       na.strings = character()
     )
-    expect_equal(ncol(fields), nrow(empresasbr:::cnpj_schema(table)), info = table)
+    expect_equal(
+      ncol(fields),
+      nrow(empresasbr:::cnpj_schema(table)),
+      info = table
+    )
   }
 
   empresas <- utils::read.csv(

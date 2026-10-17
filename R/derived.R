@@ -64,7 +64,11 @@ cnpj_add_ibge <- function(x) {
 }
 
 cnpj_municipios_ibge <- function() {
-  path <- system.file("municipios_ibge.csv", package = "empresasbr", mustWork = TRUE)
+  path <- system.file(
+    "municipios_ibge.csv",
+    package = "empresasbr",
+    mustWork = TRUE
+  )
   crosswalk <- utils::read.csv(path, colClasses = "character")
   return(crosswalk[, c("codigo", "municipio_ibge")])
 }
