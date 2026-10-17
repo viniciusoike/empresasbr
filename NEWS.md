@@ -1,5 +1,8 @@
 # empresasbr 0.0.0.9000
 
+* Added `cnpj_duplicates()` to return the rows whose key repeats in a month.
+* Changed `cnpj_build()` to warn about duplicated keys in every table with a
+  key, not only `empresas`.
 * Changed `cnpj_build()` to drop exact duplicate rows, and blank rows that
   duplicate a key, within each source file. The manifest records the counts
   in `duplicate_rows` and `blank_rows`; files built without these columns

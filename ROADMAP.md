@@ -110,8 +110,8 @@ listing, and the sixth call resumed and finished. A separately interrupted
 - [x] Keep one Parquet file per source ZIP.
 - [x] Drop exact duplicate rows and blank rows that duplicate a key, and
       record the counts per file in the manifest.
-- [ ] Report key duplicates with conflicting values and add a helper that
-      returns them.
+- [x] Report key duplicates with conflicting values and add a helper that
+      returns them: `cnpj_duplicates()`.
 
 Done when: a full month builds within the disk budget and passes the
 validation checks.

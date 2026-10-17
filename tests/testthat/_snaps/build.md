@@ -97,5 +97,6 @@
       i Dropped 2 exact duplicate rows and 2 blank rows with a duplicated key from 'Empresas0.zip'.
     Condition
       Warning:
-      "empresas" has 1 duplicated cnpj_basico value.
+      "empresas" has 1 duplicated key (cnpj_basico).
+      i Run `cnpj_duplicates("empresas")` to see the rows.
 
