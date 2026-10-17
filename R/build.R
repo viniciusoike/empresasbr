@@ -64,16 +64,32 @@ cnpj_build <- function(
   )
 
   parquet_dir <- file.path(month_dir, "parquet")
-  tmp_dir <- file.path(parquet_dir, ".tmp")
-  dir.create(tmp_dir, recursive = TRUE, showWarnings = FALSE)
-  on.exit(unlink(tmp_dir, recursive = TRUE))
+  tmp_root <- file.path(parquet_dir, ".tmp")
+  dir.create(tmp_root, recursive = TRUE, showWarnings = FALSE)
+  tmp_dir <- tempfile(tmpdir = tmp_root)
+  dir.create(tmp_dir, showWarnings = FALSE)
+  keep_tmp <- FALSE
+  con <- NULL
+  on.exit({
+    if (!is.null(con)) {
+      DBI::dbDisconnect(con, shutdown = TRUE)
+    }
+    if (!keep_tmp) {
+      unlink(tmp_dir, recursive = TRUE)
+    }
+    if (
+      dir.exists(tmp_root) &&
+        !length(list.files(tmp_root, all.files = TRUE, no.. = TRUE))
+    ) {
+      unlink(tmp_root, recursive = TRUE)
+    }
+  })
   # The build uses no extensions or secrets, so DuckDB's notice about where
   # it stores them does not apply.
   con <- DBI::dbConnect(
     suppressMessages(duckdb::duckdb()),
     config = list(temp_directory = file.path(tmp_dir, "duckdb"))
   )
-  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE, after = FALSE)
 
   manifest <- cnpj_read_manifest(parquet_dir)
   recorded <- manifest[match(files$parquet_file, manifest$parquet_file), ]
@@ -101,12 +117,63 @@ cnpj_build <- function(
     cli::cli_alert_info(
       "Converting {.file {file$file}} ({k} of {length(todo)})."
     )
-    row <- cnpj_build_file(file, month, month_dir, parquet_dir, tmp_dir, con)
+    built_file <- cnpj_build_file(
+      file,
+      month,
+      month_dir,
+      parquet_dir,
+      tmp_dir,
+      con
+    )
+    row <- built_file$row
+    output <- file.path(parquet_dir, row$parquet_file)
+    previous <- tempfile(tmpdir = tmp_dir, fileext = ".parquet")
+    has_previous <- file.exists(output)
+    restore_previous <- function() {
+      if (!has_previous) {
+        return(TRUE)
+      }
+      return(file.rename(previous, output) || file.copy(previous, output))
+    }
+    if (has_previous && !file.rename(output, previous)) {
+      cli::cli_abort(
+        "Could not preserve the existing Parquet file: {.path {output}}."
+      )
+    }
+    if (!file.rename(built_file$path, output)) {
+      if (!restore_previous()) {
+        keep_tmp <- TRUE
+        cli::cli_abort(
+          c(
+            "Could not publish the Parquet file or restore its previous version.",
+            i = "The previous file remains at {.path {previous}}."
+          )
+        )
+      }
+      cli::cli_abort("Could not publish the Parquet file: {.path {output}}.")
+    }
     manifest <- rbind(
       manifest[manifest$parquet_file != row$parquet_file, , drop = FALSE],
       row
     )
-    cnpj_write_manifest(manifest, parquet_dir, month_dir)
+    tryCatch(
+      cnpj_write_manifest(manifest, parquet_dir, month_dir),
+      error = function(error) {
+        unlink(output)
+        if (!restore_previous()) {
+          keep_tmp <<- TRUE
+          cli::cli_abort(
+            c(
+              "Could not publish the manifest or restore the previous Parquet file.",
+              i = "The previous file remains at {.path {previous}}."
+            ),
+            parent = error
+          )
+        }
+        stop(error)
+      }
+    )
+    unlink(previous)
   }
 
   manifest <- manifest[
@@ -126,15 +193,13 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   output <- file.path(parquet_dir, file$parquet_file)
   dir.create(dirname(output), showWarnings = FALSE)
   partial <- tempfile(tmpdir = tmp_dir, fileext = ".parquet")
-  on.exit(unlink(partial))
+  ready <- FALSE
+  on.exit(if (!ready) unlink(partial))
   zip <- file.path(month_dir, file$file)
   csv <- unz(zip, cnpj_zip_entry(zip))
   metrics <- cnpj_convert_csv(csv, partial, file$table, con, tmpdir = tmp_dir)
   md5 <- unname(tools::md5sum(partial))
-  if (!file.rename(partial, output)) {
-    cli::cli_abort("Could not publish the Parquet file: {.path {output}}.")
-  }
-  return(data.frame(
+  row <- data.frame(
     month = month,
     table = file$table,
     source_file = file$file,
@@ -147,7 +212,9 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     duplicate_rows = metrics$duplicate_rows,
     blank_rows = metrics$blank_rows,
     md5 = md5
-  ))
+  )
+  ready <- TRUE
+  return(list(row = row, path = partial))
 }
 
 cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {

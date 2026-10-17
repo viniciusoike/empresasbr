@@ -246,6 +246,128 @@ test_that("manifest publication failures stop the build and keep the old manifes
   }
   expect_identical(unname(tools::md5sum(path)), saved)
   expect_false(file.exists(paste0(path, ".partial")))
+  expect_false(file.exists(file.path(
+    parquet_dir,
+    "motivos",
+    "motivos.parquet"
+  )))
+})
+
+test_that("a failed manifest publication preserves the previous build", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  parquet_path <- file.path(parquet_dir, original$parquet_file)
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  original_data <- read_parquet(parquet_path)
+  replace_month_archive(dir, "Cnaes.zip", "0000001;Updated activity\n")
+
+  rename <- base::file.rename
+  local_mocked_bindings(
+    file.rename = function(from, to) {
+      if (identical(to, manifest_path)) {
+        return(FALSE)
+      }
+      return(rename(from, to))
+    },
+    .package = "base"
+  )
+  expect_error(
+    suppressMessages(cnpj_build(
+      "2026-09",
+      tables = "cnaes",
+      dir = dir,
+      overwrite = TRUE
+    )),
+    "Could not publish the manifest"
+  )
+
+  saved_manifest <- utils::read.csv(manifest_path)
+  expect_identical(unname(tools::md5sum(parquet_path)), saved_manifest$md5)
+  expect_equal(read_parquet(parquet_path), original_data)
+
+  query <- cnpj_tbl("cnaes", month = "2026-09", dir = dir)
+  on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  expect_equal(as.data.frame(dplyr::collect(query)), original_data)
+  expect_false(dir.exists(file.path(parquet_dir, ".tmp")))
+})
+
+test_that("a failed retry preserves an earlier Parquet recovery backup", {
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  parquet_path <- file.path(parquet_dir, original$parquet_file)
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  manifest_bytes <- readBin(manifest_path, "raw", file.size(manifest_path))
+  replace_month_archive(dir, "Cnaes.zip", '"0000001";"Updated activity"\n')
+
+  fail_rollback <- function() {
+    rename <- base::file.rename
+    copy <- base::file.copy
+    manifest_failed <- FALSE
+    local_mocked_bindings(
+      file.rename = function(from, to) {
+        if (identical(to, manifest_path)) {
+          manifest_failed <<- TRUE
+          return(FALSE)
+        }
+        if (manifest_failed && identical(to, parquet_path)) {
+          return(FALSE)
+        }
+        return(rename(from, to))
+      },
+      file.copy = function(from, to, ...) {
+        if (manifest_failed && identical(to, parquet_path)) {
+          return(FALSE)
+        }
+        return(copy(from, to, ...))
+      },
+      .package = "base"
+    )
+    return(tryCatch(
+      suppressMessages(cnpj_build(
+        "2026-09",
+        tables = "cnaes",
+        dir = dir,
+        overwrite = TRUE
+      )),
+      error = identity
+    ))
+  }
+  first_error <- fail_rollback()
+  expect_s3_class(first_error, "error")
+  expect_match(conditionMessage(first_error), "restore the previous Parquet")
+
+  recovery_files <- list.files(
+    file.path(parquet_dir, ".tmp"),
+    pattern = "[.]parquet$",
+    recursive = TRUE,
+    full.names = TRUE
+  )
+  expect_length(recovery_files, 1L)
+  expect_identical(unname(tools::md5sum(recovery_files)), original$md5)
+
+  replace_month_archive(dir, "Cnaes.zip", '"0000001";"bad";"extra"\n')
+  retry_error <- tryCatch(
+    suppressMessages(cnpj_build(
+      "2026-09",
+      tables = "cnaes",
+      dir = dir,
+      overwrite = TRUE
+    )),
+    error = identity
+  )
+  expect_s3_class(retry_error, "error")
+  expect_true(file.exists(recovery_files))
+  expect_identical(unname(tools::md5sum(recovery_files)), original$md5)
+  expect_identical(
+    readBin(manifest_path, "raw", length(manifest_bytes)),
+    manifest_bytes
+  )
 })
 
 test_that("building more tables keeps earlier manifest rows", {
