@@ -1,11 +1,11 @@
-# cnpjr
+# empresasbr
 
-cnpjr downloads the open CNPJ company registry published by the Receita
+empresasbr downloads the open CNPJ company registry published by the Receita
 Federal, converts it to Parquet with DuckDB, and exposes it as lazy dplyr
 tables.
 
-`cnpjr` is a working title. The package is in early development; see
-[ROADMAP.md](ROADMAP.md) for the plan.
+The package is in early development; see [ROADMAP.md](ROADMAP.md) for the
+plan.
 
 Downloading, converting to Parquet, lazy local queries and derived columns
 work. A remote query can read the same published layout over HTTP(S); no

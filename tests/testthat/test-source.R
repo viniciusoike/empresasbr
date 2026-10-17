@@ -97,6 +97,6 @@ test_that("a missing folder stops without retrying", {
     cnpj_source_listing("2020-01/", backoff = function(n) 0),
     error = identity
   )
-  expect_s3_class(err, "cnpjr_source_not_found")
+  expect_s3_class(err, "empresasbr_source_not_found")
   expect_match(conditionMessage(err), "2020-01")
 })

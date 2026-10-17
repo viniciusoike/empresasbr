@@ -51,7 +51,7 @@ cnpj_add_cnpj <- function(x) {
 cnpj_add_ibge <- function(x) {
   cnpj_check_lazy(x, "municipio")
   con <- dbplyr::remote_con(x)
-  name <- "cnpjr_municipios_ibge"
+  name <- "empresasbr_municipios_ibge"
   if (!DBI::dbExistsTable(con, name)) {
     DBI::dbWriteTable(con, name, cnpj_municipios_ibge(), temporary = TRUE)
   }
@@ -64,7 +64,7 @@ cnpj_add_ibge <- function(x) {
 }
 
 cnpj_municipios_ibge <- function() {
-  path <- system.file("municipios_ibge.csv", package = "cnpjr", mustWork = TRUE)
+  path <- system.file("municipios_ibge.csv", package = "empresasbr", mustWork = TRUE)
   crosswalk <- utils::read.csv(path, colClasses = "character")
   return(crosswalk[, c("codigo", "municipio_ibge")])
 }
@@ -115,9 +115,9 @@ cnpj_add_labels <- function(x) {
       i = "Use {.fn cnpj_tbl} or {.fn cnpj_connect} to create {.arg x}."
     ))
   }
-  codes_name <- "cnpjr_codes"
+  codes_name <- "empresasbr_codes"
   if (!DBI::dbExistsTable(con, codes_name)) {
-    path <- system.file("codes.csv", package = "cnpjr", mustWork = TRUE)
+    path <- system.file("codes.csv", package = "empresasbr", mustWork = TRUE)
     codes <- utils::read.csv(path, colClasses = "character", encoding = "UTF-8")
     DBI::dbWriteTable(con, codes_name, codes, temporary = TRUE)
   }

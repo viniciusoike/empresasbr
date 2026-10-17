@@ -21,7 +21,7 @@ if (!grepl("^[a-z_]+$", table)) {
   cli::cli_abort("{.arg table} must be a schema table name.")
 }
 
-source <- getFromNamespace("cnpj_source", "cnpjr")
+source <- getFromNamespace("cnpj_source", "empresasbr")
 if (!table %in% names(source$file_patterns)) {
   cli::cli_abort("{.arg table} is not a CNPJ source table.")
 }
@@ -30,11 +30,11 @@ if (!grepl(source$file_patterns[[table]], filename)) {
     "{.arg filename} does not match the {.val {table}} source files."
   )
 }
-list_source <- getFromNamespace("cnpj_source_listing", "cnpjr")
-check_download <- getFromNamespace("cnpj_check_download", "cnpjr")
-check_archive <- getFromNamespace("cnpj_check_archive", "cnpjr")
-convert_csv <- getFromNamespace("cnpj_convert_csv", "cnpjr")
-get_schema <- getFromNamespace("cnpj_schema", "cnpjr")
+list_source <- getFromNamespace("cnpj_source_listing", "empresasbr")
+check_download <- getFromNamespace("cnpj_check_download", "empresasbr")
+check_archive <- getFromNamespace("cnpj_check_archive", "empresasbr")
+convert_csv <- getFromNamespace("cnpj_convert_csv", "empresasbr")
+get_schema <- getFromNamespace("cnpj_schema", "empresasbr")
 invisible(get_schema(table))
 
 months <- list_source()
@@ -92,7 +92,7 @@ download_once <- function(stage, timeout) {
       low_speed_time = 120,
       low_speed_limit = 1024,
       userpwd = paste0(source$share_token, ":"),
-      useragent = "cnpjr phase-0 source spike"
+      useragent = "empresasbr phase-0 source spike"
     ),
     error = function(err) {
       data.frame(

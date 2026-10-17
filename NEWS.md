@@ -1,4 +1,4 @@
-# cnpjr 0.0.0.9000
+# empresasbr 0.0.0.9000
 
 * Added `cnpj_add_cnpj()`, `cnpj_add_ibge()`, `cnpj_add_labels()` and
   `cnpj_cnaes_secundarias()` for lazy derived columns and tables, and
