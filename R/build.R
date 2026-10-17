@@ -24,7 +24,7 @@
 #' source metadata is unchanged. Rebuilds keep the previous Parquet file
 #' until its replacement is ready. After the build, the function reports
 #' rows per table and the share of invalid dates, and warns about empty
-#' files and duplicated `cnpj_basico` values in `empresas`.
+#' files and duplicated keys. [cnpj_duplicates()] returns those rows.
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
 #'   month downloaded to `dir`.
@@ -324,26 +324,33 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
       "{length(empty)} file{?s} {?has/have} no rows: {.file {empty}}."
     )
   }
-  if ("empresas" %in% result$table) {
-    # Check every empresas file of the month, including earlier builds.
+  for (table in unique(result$table)) {
+    keys <- cnpj_keys[[table]]
+    if (length(keys) == 0L) {
+      next
+    }
+    # Check every file of the table for the month, including earlier builds.
     paths <- file.path(
       parquet_dir,
-      manifest$parquet_file[manifest$table == "empresas"]
+      manifest$parquet_file[manifest$table == table]
     )
     sources <- paste(DBI::dbQuoteString(con, paths), collapse = ", ")
+    key_list <- paste(DBI::dbQuoteIdentifier(con, keys), collapse = ", ")
     duplicated <- DBI::dbGetQuery(
       con,
       paste0(
-        "SELECT count(*) - count(DISTINCT cnpj_basico) AS n ",
-        "FROM read_parquet([",
+        "SELECT count(*) AS n FROM (SELECT 1 FROM read_parquet([",
         sources,
-        "])"
+        "]) GROUP BY ",
+        key_list,
+        " HAVING count(*) > 1)"
       )
     )$n
     if (duplicated > 0) {
-      cli::cli_warn(
-        "{.val empresas} has {duplicated} duplicated {.field cnpj_basico} value{?s}."
-      )
+      cli::cli_warn(c(
+        "{.val {table}} has {duplicated} duplicated key{?s} ({.field {keys}}).",
+        i = "Run {.code cnpj_duplicates(\"{table}\")} to see the rows."
+      ))
     }
   }
   return(invisible(result))

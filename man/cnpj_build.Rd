@@ -51,7 +51,7 @@ the manifest are skipped when their size and checksum match and their
 source metadata is unchanged. Rebuilds keep the previous Parquet file
 until its replacement is ready. After the build, the function reports
 rows per table and the share of invalid dates, and warns about empty
-files and duplicated \code{cnpj_basico} values in \code{empresas}.
+files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns those rows.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
