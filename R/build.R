@@ -22,9 +22,10 @@
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
 #'   month downloaded to `dir`.
-#' @param tables Tables to build. `NULL` builds all nine.
-#' @param dir Root directory used by [cnpj_download()]. `NULL` uses the user
-#'   cache directory.
+#' @param tables One or more tables to build. See [cnpj_download()] for the
+#'   table names.
+#' @param dir Root directory used by [cnpj_download()]. `NULL` uses the same
+#'   default as [cnpj_download()].
 #' @param overwrite If `TRUE`, rebuild Parquet files that already exist.
 #'
 #' @return Invisibly, the manifest rows for the selected tables: a data frame
@@ -41,12 +42,13 @@ cnpj_build <- function(
   dir = NULL,
   overwrite = FALSE
 ) {
+  cnpj_require_tables(tables)
   tables <- cnpj_check_tables(tables)
   dir <- cnpj_check_dir(dir)
   if (!isTRUE(overwrite) && !isFALSE(overwrite)) {
     cli::cli_abort("{.arg overwrite} must be {.code TRUE} or {.code FALSE}.")
   }
-  month <- cnpj_local_month(month, dir)
+  month <- cnpj_local_month(month, dir, tables)
   month_dir <- file.path(dir, month)
   files <- cnpj_local_files(month_dir, tables)
   files$parquet_file <- file.path(
@@ -130,7 +132,7 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   ))
 }
 
-cnpj_local_month <- function(month, dir, call = parent.frame()) {
+cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {
   if (
     !is.character(month) ||
       length(month) != 1L ||
@@ -160,7 +162,7 @@ cnpj_local_month <- function(month, dir, call = parent.frame()) {
     cli::cli_abort(
       c(
         "Month {.val {month}} has not been downloaded to {.path {dir}}.",
-        i = "Run {.code cnpj_download(month = \"{month}\")} first."
+        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(tables)})} first."
       ),
       call = call
     )
@@ -188,7 +190,7 @@ cnpj_local_files <- function(month_dir, tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "{sum(incomplete)} file{?s} {?is/are} missing or incomplete: {.file {files$file[incomplete]}}.",
-        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse(retry)})} to finish the download."
+        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(retry)})} to finish the download."
       ),
       call = call
     )

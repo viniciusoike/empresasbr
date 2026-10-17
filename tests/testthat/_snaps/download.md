@@ -82,6 +82,14 @@
     Message
       v 1 file already complete in '<dir>/2026-09'.
 
+# an invalid empresasbr.cache_dir option is rejected
+
+    Code
+      cnpj_cache_dir()
+    Condition
+      Error in `cnpj_cache_dir()`:
+      ! The `empresasbr.cache_dir` option must be a single directory path.
+
 # incomplete files resume on the next attempt
 
     Code

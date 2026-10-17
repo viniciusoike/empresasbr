@@ -12,7 +12,8 @@ cnpj_tbl(table, month = "latest", dir = NULL, base_url = NULL)
 \item{month}{A month in \code{YYYY-MM} format. \code{"latest"} selects the most recent
 locally built month; remote reads require an explicit month.}
 
-\item{dir}{Root directory used by \code{\link[=cnpj_build]{cnpj_build()}}. \code{NULL} uses the user cache.}
+\item{dir}{Root directory used by \code{\link[=cnpj_build]{cnpj_build()}}. \code{NULL} uses the same
+default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 
 \item{base_url}{Optional HTTP(S) URL of a published build root. When given,
 \code{dir} is not used.}

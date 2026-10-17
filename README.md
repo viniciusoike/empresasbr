@@ -34,7 +34,8 @@ DBI::dbDisconnect(dbplyr::remote_con(full))
 ```
 
 `cnpj_download()` stores the ZIP files in a user cache directory, one
-subdirectory per month. Running it again skips complete files and resumes
+subdirectory per month. Set `options(empresasbr.cache_dir = "path")` to use
+another directory. Running it again skips complete files and resumes
 partial ones. `cnpj_build()` writes one Parquet file per ZIP under
 `parquet/<table>/` in the same month directory, with a `manifest.csv`.
 Queries need only the Parquet files and manifest; the source ZIPs can be

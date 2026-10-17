@@ -73,8 +73,9 @@ cnpj_files <- function(month = "latest") {
 #'   `naturezas`, `paises` or `qualificacoes`. There is no default, because
 #'   a full month takes several gigabytes.
 #' @param dir Root directory for downloads. Files are stored in a
-#'   subdirectory named after the month. `NULL` uses the user cache directory
-#'   given by [tools::R_user_dir()].
+#'   subdirectory named after the month. `NULL` uses the
+#'   `empresasbr.cache_dir` option or, when the option is unset, the user
+#'   cache directory given by [tools::R_user_dir()].
 #' @param max_tries Maximum download attempts per call. Waits between
 #'   attempts grow from 2 seconds to 5 minutes.
 #'
@@ -89,12 +90,7 @@ cnpj_download <- function(
   dir = NULL,
   max_tries = 10L
 ) {
-  if (is.null(tables)) {
-    cli::cli_abort(c(
-      "{.arg tables} is required.",
-      i = "Choose one or more of {.or {.val {names(cnpj_source$file_patterns)}}}."
-    ))
-  }
+  cnpj_require_tables(tables)
   tables <- cnpj_check_tables(tables)
   dir <- cnpj_check_dir(dir)
   if (
@@ -135,7 +131,29 @@ cnpj_download <- function(
 }
 
 cnpj_cache_dir <- function() {
-  return(tools::R_user_dir("empresasbr", which = "cache"))
+  dir <- getOption("empresasbr.cache_dir")
+  if (is.null(dir)) {
+    return(tools::R_user_dir("empresasbr", which = "cache"))
+  }
+  if (!is.character(dir) || length(dir) != 1L || is.na(dir) || !nzchar(dir)) {
+    cli::cli_abort(
+      "The {.code empresasbr.cache_dir} option must be a single directory path."
+    )
+  }
+  return(dir)
+}
+
+cnpj_require_tables <- function(tables, call = parent.frame()) {
+  if (is.null(tables)) {
+    cli::cli_abort(
+      c(
+        "{.arg tables} is required.",
+        i = "Choose one or more of {.or {.val {names(cnpj_source$file_patterns)}}}."
+      ),
+      call = call
+    )
+  }
+  return(invisible(tables))
 }
 
 cnpj_check_tables <- function(tables, call = parent.frame()) {

@@ -200,7 +200,7 @@ test_that("derived helpers validate their input", {
 
 test_that("cnpj_tbl() connections include lookup tables for labels", {
   dir <- local_month_dir()
-  suppressMessages(cnpj_build("2026-09", dir = dir))
+  suppressMessages(cnpj_build("2026-09", tables = all_tables, dir = dir))
   query <- cnpj_tbl("estabelecimentos", dir = dir)
   on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
   result <- dplyr::collect(cnpj_add_labels(query))
@@ -210,7 +210,7 @@ test_that("cnpj_tbl() connections include lookup tables for labels", {
 
 test_that("cnpj_estabelecimentos_full() joins companies, codes and labels", {
   dir <- local_month_dir()
-  suppressMessages(cnpj_build("2026-09", dir = dir))
+  suppressMessages(cnpj_build("2026-09", tables = all_tables, dir = dir))
   query <- cnpj_estabelecimentos_full(month = "2026-09", dir = dir)
   on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
   expect_s3_class(query, "tbl_sql")
