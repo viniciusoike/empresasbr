@@ -35,7 +35,7 @@ test_that("every fixture converts with the schema and preserves source text", {
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
   tables <- unique(
-    utils::read.csv(system.file("schema.csv", package = "cnpjr"))$table
+    utils::read.csv(system.file("schema.csv", package = "empresasbr"))$table
   )
   for (table in tables) {
     path <- tempfile(fileext = ".parquet")

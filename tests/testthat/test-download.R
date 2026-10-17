@@ -25,7 +25,7 @@ mock_source <- function(env = parent.frame()) {
         return(root_listing)
       }
       if (!sub("/$", "", path) %in% root_listing$name) {
-        cli::cli_abort("HTTP 404", class = "cnpjr_source_not_found")
+        cli::cli_abort("HTTP 404", class = "empresasbr_source_not_found")
       }
       return(month_listing)
     },
@@ -201,7 +201,7 @@ test_that("cnpj_download() does not call curl when the month is complete", {
 test_that("cnpj_download() uses the user cache directory by default", {
   expect_identical(
     cnpj_cache_dir(),
-    tools::R_user_dir("cnpjr", which = "cache")
+    tools::R_user_dir("empresasbr", which = "cache")
   )
   mock_source()
   mock_curl(full_size)

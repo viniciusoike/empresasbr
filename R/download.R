@@ -36,7 +36,7 @@ cnpj_files <- function(month = "latest") {
   month <- cnpj_resolve_month(month, call = environment())
   listing <- tryCatch(
     cnpj_source_listing(paste0(month, "/")),
-    cnpjr_source_not_found = function(err) {
+    empresasbr_source_not_found = function(err) {
       cli::cli_abort(
         c(
           "Month {.val {month}} is not available.",
@@ -128,7 +128,7 @@ cnpj_download <- function(
 }
 
 cnpj_cache_dir <- function() {
-  return(tools::R_user_dir("cnpjr", which = "cache"))
+  return(tools::R_user_dir("empresasbr", which = "cache"))
 }
 
 cnpj_check_tables <- function(tables, call = parent.frame()) {
@@ -214,7 +214,7 @@ cnpj_fetch <- function(files, max_tries = 10L, backoff = \(n) min(2^n, 300)) {
       # Fail on HTTP errors instead of writing error pages into the ZIPs.
       failonerror = TRUE,
       userpwd = paste0(cnpj_source$share_token, ":"),
-      useragent = "cnpjr (https://github.com/viniciusoike/cnpjr)"
+      useragent = "empresasbr (https://github.com/viniciusoike/empresasbr)"
     )
     cnpj_check_sizes(files[todo, , drop = FALSE])
     done[todo] <- cnpj_file_size(files$path[todo]) == files$size[todo]

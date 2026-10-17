@@ -7,6 +7,6 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 library(testthat)
-library(cnpjr)
+library(empresasbr)
 
-test_check("cnpjr")
+test_check("empresasbr")

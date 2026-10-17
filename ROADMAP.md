@@ -1,6 +1,4 @@
-# cnpjr — roadmap
-
-`cnpjr` is a working title; the final package name is still open.
+# empresasbr — roadmap
 
 An R package that downloads the Receita Federal open CNPJ data, converts it
 to Parquet with DuckDB, and exposes it as lazy dplyr tables. A monthly
@@ -216,8 +214,6 @@ Done when: a new month publishes without manual steps.
 
 ## Open decisions
 
-- **Package name.** `cnpjr` is a working title. The scope now goes beyond
-  the CNPJ registry; candidates are `empresas` and `empresasbr`.
 - **Host.** Hugging Face Datasets (recommended: free, native Parquet,
   DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
 - **History.** Latest month only, or several months for panel analysis.

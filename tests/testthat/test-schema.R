@@ -12,7 +12,7 @@ test_that("RFB schemas cover all nine source tables in source order", {
   )
 
   for (table in names(tables)) {
-    schema <- cnpjr:::cnpj_schema(table)
+    schema <- empresasbr:::cnpj_schema(table)
     expect_named(schema, c("column", "type", "cleaning"))
     expect_equal(nrow(schema), unname(tables[[table]]), info = table)
     expect_equal(length(unique(schema$column)), nrow(schema), info = table)
@@ -37,9 +37,9 @@ test_that("RFB schemas cover all nine source tables in source order", {
 })
 
 test_that("identifiers, dates, and capital have faithful types and cleaning", {
-  empresas <- cnpjr:::cnpj_schema("empresas")
-  estabelecimentos <- cnpjr:::cnpj_schema("estabelecimentos")
-  socios <- cnpjr:::cnpj_schema("socios")
+  empresas <- empresasbr:::cnpj_schema("empresas")
+  estabelecimentos <- empresasbr:::cnpj_schema("estabelecimentos")
+  socios <- empresasbr:::cnpj_schema("socios")
 
   expect_equal(
     empresas$column,
@@ -156,7 +156,11 @@ test_that("source fixtures retain problematic bytes and fields", {
       fileEncoding = "latin1",
       na.strings = character()
     )
-    expect_equal(ncol(fields), nrow(cnpjr:::cnpj_schema(table)), info = table)
+    expect_equal(
+      ncol(fields),
+      nrow(empresasbr:::cnpj_schema(table)),
+      info = table
+    )
   }
 
   empresas <- utils::read.csv(
@@ -187,5 +191,5 @@ test_that("source fixtures retain problematic bytes and fields", {
 })
 
 test_that("unknown schemas fail before source access", {
-  expect_snapshot(error = TRUE, cnpjr:::cnpj_schema("nonsense"))
+  expect_snapshot(error = TRUE, empresasbr:::cnpj_schema("nonsense"))
 })

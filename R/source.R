@@ -45,7 +45,7 @@ cnpj_source_listing <- function(
     httr2::req_auth_basic(cnpj_source$share_token, "") |>
     httr2::req_method("PROPFIND") |>
     httr2::req_headers(Depth = "1", `Cache-Control` = "no-cache") |>
-    httr2::req_user_agent("Mozilla/5.0 cnpjr source spike") |>
+    httr2::req_user_agent("Mozilla/5.0 empresasbr source spike") |>
     httr2::req_body_raw(
       '<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:allprop/></d:propfind>',
       type = "application/xml; charset=UTF-8"
@@ -57,7 +57,7 @@ cnpj_source_listing <- function(
     # A new query on each attempt avoids reusing an empty cached response.
     nonce <- format(as.numeric(Sys.time()), scientific = FALSE, digits = 16)
     resp <- tryCatch(
-      httr2::req_perform(httr2::req_url_query(req, cnpjr_probe = nonce)),
+      httr2::req_perform(httr2::req_url_query(req, empresasbr_probe = nonce)),
       error = identity
     )
     if (
@@ -68,7 +68,7 @@ cnpj_source_listing <- function(
     if (!inherits(resp, "error") && httr2::resp_status(resp) == 404L) {
       cli::cli_abort(
         "The CNPJ source has no folder {.val {path}} (HTTP 404).",
-        class = "cnpjr_source_not_found"
+        class = "empresasbr_source_not_found"
       )
     }
     if (attempt < max_tries) Sys.sleep(backoff(attempt))
