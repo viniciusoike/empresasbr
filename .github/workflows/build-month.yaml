@@ -4,11 +4,6 @@ name: Build CNPJ month
 # the runner disk. It uploads build evidence only; it does not publish data.
 
 on:
-  # Temporary: proves the runner budget on this PR. Remove before merging.
-  pull_request:
-    paths:
-      - .github/workflows/build-month.yaml
-      - tools/build-month.R
   workflow_dispatch:
     inputs:
       month:
