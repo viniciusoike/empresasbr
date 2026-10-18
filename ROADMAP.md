@@ -134,6 +134,14 @@ CSV that the build transcodes to a temporary file before writing 1.57 GB of
 Parquet. A rebuild of `2026-09` with deduplication on 2026-10-17 peaked at
 16.4 GB, starting from 7.3 GB of ZIPs, and took 11 minutes.
 
+The workflow met the budget on a hosted runner on 2026-10-17
+([run](https://github.com/viniciusoike/empresasbr/actions/runs/39073968664)).
+Freeing disk took under 3 minutes and left about 41.5 GB available. The
+`2026-10` month (7.50 GB of ZIPs) downloaded in one call in 68 minutes and
+built in 22 minutes into 5.48 GB of Parquet and 172,829,893 rows, after
+dropping 293 exact duplicates and 1 blank row. Disk use rose by 17.4 GB at
+the peak, which left 24.1 GB free.
+
 Deduplication was verified on 2026-10-17 with the `2026-09` `empresas`
 files. The build dropped the blank `08314885` row from `Empresas2.zip` and
 kept the complete one, leaving 70,085,591 rows and no duplicated
