@@ -116,7 +116,11 @@ test_that("cnpj_files() resolves the latest month and maps tables", {
   expect_equal(files$size, c(10, 20, 5, 7))
   expect_identical(
     files$url[[1]],
-    paste0(cnpj_source$base_url, "2026-09/Empresas0.zip")
+    paste0(
+      empresasbr_source$root,
+      empresasbr_source$sources$cnpj$path,
+      "2026-09/Empresas0.zip"
+    )
   )
 })
 
@@ -179,11 +183,19 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
   expect_identical(basename(call$destfiles), c("Empresas1.zip", "Cnaes.zip"))
   expect_identical(
     call$urls,
-    paste0(cnpj_source$base_url, "2026-09/", c("Empresas1.zip", "Cnaes.zip"))
+    paste0(
+      empresasbr_source$root,
+      empresasbr_source$sources$cnpj$path,
+      "2026-09/",
+      c("Empresas1.zip", "Cnaes.zip")
+    )
   )
   expect_true(call$options$resume)
   expect_true(call$options$failonerror)
-  expect_identical(call$options$userpwd, paste0(cnpj_source$share_token, ":"))
+  expect_identical(
+    call$options$userpwd,
+    paste0(empresasbr_source$share_token, ":")
+  )
 })
 
 test_that("cnpj_download() does not call curl when the month is complete", {

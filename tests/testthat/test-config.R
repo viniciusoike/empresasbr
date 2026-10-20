@@ -1,0 +1,193 @@
+cnpj_root <- "https://arquivos.receitafederal.gov.br/public.php/webdav/"
+cnpj_tables <- c(
+  "empresas",
+  "estabelecimentos",
+  "socios",
+  "cnaes",
+  "motivos",
+  "municipios",
+  "naturezas",
+  "paises",
+  "qualificacoes"
+)
+
+is_string <- function(x) {
+  return(is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x))
+}
+
+# A non-monthly source, used to test the URL builder without a month segment.
+local_static_source <- function(env = parent.frame()) {
+  entry <- list(
+    path = "Dados/Outros/",
+    monthly = FALSE,
+    file_patterns = c(outros = "^Outros[.]zip$"),
+    encoding = "UTF-8",
+    delimiter = ";",
+    layout_url = "https://example.com/layout.pdf"
+  )
+  local_mocked_bindings(
+    cnpj_source_config = function(source = "cnpj") {
+      if (identical(source, "outros")) {
+        return(entry)
+      }
+      cli::cli_abort("Unknown source.", class = "empresasbr_unknown_source")
+    },
+    .env = env
+  )
+  return(entry)
+}
+
+test_that("the source configuration holds the shared root and token", {
+  expect_type(empresasbr_source, "list")
+  expect_true(all(
+    c("root", "share_token", "month_pattern", "sources") %in%
+      names(empresasbr_source)
+  ))
+  expect_true(is_string(empresasbr_source$root))
+  expect_match(empresasbr_source$root, "^https://.*/$")
+  expect_identical(empresasbr_source$root, cnpj_root)
+  expect_true(is_string(empresasbr_source$share_token))
+  expect_identical(empresasbr_source$month_pattern, "^[0-9]{4}-[0-9]{2}$")
+})
+
+test_that("every source entry has the required fields and types", {
+  sources <- empresasbr_source$sources
+  expect_type(sources, "list")
+  expect_gt(length(sources), 0L)
+  expect_false(is.null(names(sources)))
+  expect_true(all(nzchar(names(sources))))
+  expect_false(anyDuplicated(names(sources)) > 0L)
+
+  required <- c(
+    "path",
+    "monthly",
+    "file_patterns",
+    "encoding",
+    "delimiter",
+    "layout_url"
+  )
+  for (name in names(sources)) {
+    entry <- sources[[name]]
+    info <- paste("source", name)
+    expect_type(entry, "list")
+    expect_true(all(required %in% names(entry)), info = info)
+
+    expect_true(is_string(entry$path), info = info)
+    expect_match(entry$path, "/$", info = info)
+    expect_false(startsWith(entry$path, "/"), info = info)
+
+    expect_true(is.logical(entry$monthly), info = info)
+    expect_length(entry$monthly, 1L)
+    expect_false(is.na(entry$monthly), info = info)
+
+    expect_type(entry$file_patterns, "character")
+    expect_gt(length(entry$file_patterns), 0L)
+    expect_false(is.null(names(entry$file_patterns)), info = info)
+    expect_true(all(nzchar(names(entry$file_patterns))), info = info)
+    expect_false(anyDuplicated(names(entry$file_patterns)) > 0L, info = info)
+    expect_false(anyNA(entry$file_patterns), info = info)
+
+    expect_true(is_string(entry$encoding), info = info)
+    expect_true(is_string(entry$delimiter), info = info)
+    expect_identical(nchar(entry$delimiter), 1L, info = info)
+    expect_true(is_string(entry$layout_url), info = info)
+    expect_match(entry$layout_url, "^https://", info = info)
+  }
+})
+
+test_that("the cnpj entry describes the monthly CNPJ folder", {
+  cnpj <- empresasbr_source$sources$cnpj
+  expect_identical(cnpj$path, "Dados/Cadastros/CNPJ/")
+  expect_true(cnpj$monthly)
+  expect_named(cnpj$file_patterns, cnpj_tables)
+  expect_identical(cnpj$encoding, "ISO-8859-1")
+  expect_identical(cnpj$delimiter, ";")
+  expect_identical(
+    cnpj$layout_url,
+    "https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf"
+  )
+})
+
+test_that("each cnpj file pattern matches only its own archives", {
+  patterns <- empresasbr_source$sources$cnpj$file_patterns
+  files <- c(fixture_archives, simples = "Simples.zip", outro = "Empresas.zip")
+  for (table in names(patterns)) {
+    expect_identical(
+      names(files)[grepl(patterns[[table]], files)],
+      table,
+      info = table
+    )
+  }
+  expect_true(grepl(patterns[["empresas"]], "Empresas12.zip"))
+  expect_false(grepl(patterns[["empresas"]], "Empresas0.zip.part"))
+})
+
+test_that("the month pattern accepts YYYY-MM only", {
+  pattern <- empresasbr_source$month_pattern
+  expect_true(grepl(pattern, "2026-09"))
+  expect_false(any(grepl(
+    pattern,
+    c("2026-9", "202609", "2026-09/", "x2026-09")
+  )))
+})
+
+test_that("cnpj_source_config() returns a source entry by name", {
+  expect_identical(cnpj_source_config(), empresasbr_source$sources$cnpj)
+  expect_identical(cnpj_source_config("cnpj"), empresasbr_source$sources$cnpj)
+})
+
+test_that("cnpj_source_config() rejects an unknown source", {
+  expect_error(
+    cnpj_source_config("simples"),
+    class = "empresasbr_unknown_source"
+  )
+  expect_error(cnpj_source_config("CNPJ"), class = "empresasbr_unknown_source")
+  expect_error(cnpj_source_config(""), class = "empresasbr_unknown_source")
+})
+
+test_that("cnpj_source_url() adds the month for a monthly source", {
+  folder <- paste0(cnpj_root, "Dados/Cadastros/CNPJ/")
+  expect_identical(
+    cnpj_source_url("cnpj", "2026-09", "Empresas0.zip"),
+    paste0(folder, "2026-09/Empresas0.zip")
+  )
+  expect_identical(
+    cnpj_source_url(month = "2026-09", file = "Cnaes.zip"),
+    paste0(folder, "2026-09/Cnaes.zip")
+  )
+  expect_identical(
+    cnpj_source_url("cnpj", "2026-09"),
+    paste0(folder, "2026-09/")
+  )
+  expect_identical(
+    cnpj_source_url("cnpj", "2026-09", c("Empresas1.zip", "Cnaes.zip")),
+    paste0(folder, "2026-09/", c("Empresas1.zip", "Cnaes.zip"))
+  )
+})
+
+test_that("cnpj_source_url() without a month points to the source folder", {
+  expect_identical(
+    cnpj_source_url("cnpj"),
+    paste0(cnpj_root, "Dados/Cadastros/CNPJ/")
+  )
+  expect_identical(cnpj_source_url(), cnpj_source_url("cnpj"))
+})
+
+test_that("cnpj_source_url() has no month segment for a non-monthly source", {
+  local_static_source()
+  expect_identical(
+    cnpj_source_url("outros", file = "Outros.zip"),
+    paste0(cnpj_root, "Dados/Outros/Outros.zip")
+  )
+  expect_identical(
+    cnpj_source_url("outros"),
+    paste0(cnpj_root, "Dados/Outros/")
+  )
+})
+
+test_that("cnpj_source_url() rejects an unknown source", {
+  expect_error(
+    cnpj_source_url("simples", "2026-09", "Simples.zip"),
+    class = "empresasbr_unknown_source"
+  )
+})
