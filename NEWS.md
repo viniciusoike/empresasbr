@@ -1,5 +1,7 @@
 # empresasbr 0.0.0.9000
 
+* Moved the source URL, share token, file patterns and month format into one
+  configuration that can describe several sources (#21).
 * Added `cnpj_duplicates()` to return the rows whose key repeats in a month.
 * Changed `cnpj_build()` to warn about duplicated keys in every table with a
   key, not only `empresas`.
