@@ -23,3 +23,11 @@ This is an agreed design, not evidence of deployed infrastructure. Endpoint
 tests, archive verification and automation are required before claiming that
 distribution is operational. A change to this policy requires discussion
 with the user.
+
+## Agent workflow
+
+Automated work on this package follows
+[docs/agent-workflow.md](docs/agent-workflow.md): roles and models, the
+stages of an issue, the definition of done, hard limits and stop rules.
+Read it before starting any issue. The backlog is in
+[docs/agent-backlog.md](docs/agent-backlog.md).
