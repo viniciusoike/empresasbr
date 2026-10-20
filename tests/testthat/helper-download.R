@@ -6,7 +6,12 @@ fetch_fixture <- function(env = parent.frame()) {
     table = c("empresas", "empresas", "cnaes"),
     file = file,
     size = c(10, 20, 5),
-    url = paste0(cnpj_source$base_url, "2026-09/", file),
+    url = paste0(
+      empresasbr_source$root,
+      empresasbr_source$sources$cnpj$path,
+      "2026-09/",
+      file
+    ),
     path = file.path(dir, file)
   ))
 }

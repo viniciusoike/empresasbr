@@ -1,8 +1,8 @@
 # Agent backlog
 
 The remaining roadmap (phases 6 to 8), split into issues for the workflow in
-[agent-workflow.md](agent-workflow.md). Each entry becomes a GitHub issue
-once approved. Entries labeled `needs-vinicius` need an account, a
+[agent-workflow.md](agent-workflow.md). Each entry is a GitHub issue; its
+number follows the title. Entries labeled `needs-vinicius` need an account, a
 credential, real downloads or a decision, and agents skip them until the
 label is removed.
 
@@ -11,7 +11,7 @@ acceptance criteria below are a starting point.
 
 ## Phase 6: Simples Nacional and tax regime
 
-### 1. Describe every source in one configuration
+### 1. Describe every source in one configuration (#21)
 
 Label: `agent-ready`. Depends on: none.
 
@@ -29,7 +29,7 @@ its file patterns, encoding and delimiter.
   fields.
 - Out of scope: adding Simples or ECF entries, or any new download.
 
-### 2. Spike: inspect Simples and ECF files
+### 2. Spike: inspect Simples and ECF files (#22)
 
 Label: `needs-vinicius` (real downloads). Depends on: none.
 
@@ -44,7 +44,7 @@ Read the layouts in `entidades-regime-tributario-dicionarios/`.
   duplicates), so the next issues can build fixtures from them.
 - Out of scope: package code.
 
-### 3. Encode the Simples layout and build fixtures
+### 3. Encode the Simples layout and build fixtures (#23)
 
 Label: `agent-ready` after issue 2. Depends on: 1, 2.
 
@@ -54,7 +54,7 @@ Label: `agent-ready` after issue 2. Depends on: 1, 2.
   `docs/phase-6.md`, and schema tests run against it.
 - Out of scope: download and build changes.
 
-### 4. Download, build and query Simples
+### 4. Download, build and query Simples (#24)
 
 Label: `agent-ready`. Depends on: 3.
 
@@ -63,7 +63,7 @@ Label: `agent-ready`. Depends on: 3.
 - Acceptance: the manifest records Simples like the other tables.
 - Out of scope: derived helpers.
 
-### 5. Encode the ECF layouts and build fixtures
+### 5. Encode the ECF layouts and build fixtures (#25)
 
 Label: `agent-ready` after issue 2. Depends on: 1, 2.
 
@@ -73,7 +73,7 @@ Label: `agent-ready` after issue 2. Depends on: 1, 2.
   spike found).
 - Out of scope: download and build changes.
 
-### 6. Download, build and query ECF tax regime files
+### 6. Download, build and query ECF tax regime files (#26)
 
 Label: `agent-ready`. Depends on: 5.
 
@@ -86,7 +86,7 @@ approves it before the tests are written.
   documented in the function help.
 - Out of scope: derived helpers.
 
-### 7. Add Simples, MEI and tax regime helpers
+### 7. Add Simples, MEI and tax regime helpers (#27)
 
 Label: `agent-ready`. Depends on: 4, 6.
 
@@ -98,7 +98,7 @@ Label: `agent-ready`. Depends on: 4, 6.
 
 ## Phase 7: distribution
 
-### 8. Set up R2, the custom domain and credentials
+### 8. Set up R2, the custom domain and credentials (#28)
 
 Label: `needs-vinicius`. Depends on: none.
 
@@ -106,7 +106,7 @@ Create the Cloudflare R2 bucket, the custom domain and API credentials, and
 store the credentials as GitHub secrets. See
 [storage-and-retention.md](storage-and-retention.md).
 
-### 9. Upload a built month to an S3-compatible host
+### 9. Upload a built month to an S3-compatible host (#29)
 
 Label: `agent-ready`. Depends on: 4, 6.
 
@@ -116,7 +116,7 @@ Label: `agent-ready`. Depends on: 4, 6.
   from environment variables.
 - Out of scope: running it against R2.
 
-### 10. Monthly publication workflow
+### 10. Monthly publication workflow (#30)
 
 Label: `agent-ready`, first run by Vinicius. Depends on: 8, 9.
 
@@ -125,7 +125,7 @@ Label: `agent-ready`, first run by Vinicius. Depends on: 8, 9.
 - Acceptance: a failed step leaves the previous public month untouched.
 - Out of scope: retention.
 
-### 11. Retention of public months
+### 11. Retention of public months (#31)
 
 Label: `needs-vinicius` (where the OneDrive archive runs). Depends on: 10.
 
@@ -133,7 +133,7 @@ Label: `needs-vinicius` (where the OneDrive archive runs). Depends on: 10.
   the archive of that month is verified.
 - Acceptance: the manifest records which snapshots remain available.
 
-### 12. Alert when the source layout changes
+### 12. Alert when the source layout changes (#32)
 
 Label: `agent-ready`. Depends on: 10.
 
@@ -145,11 +145,11 @@ Label: `agent-ready`. Depends on: 10.
 
 ## Phase 8: documentation and release
 
-### 13. README with installation and a minimal example
+### 13. README with installation and a minimal example (#33)
 
 Label: `agent-ready`. Depends on: 7.
 
-### 14. Vignettes
+### 14. Vignettes (#34)
 
 Label: `agent-ready`. Depends on: 7. Visual review by Sonnet 5.5.
 
@@ -157,13 +157,13 @@ Three vignettes: getting started, data dictionary (generated from
 `inst/schema.csv`), and municipal analysis with IBGE codes. The vignettes
 must build without network access.
 
-### 15. pkgdown site
+### 15. pkgdown site (#35)
 
 Label: `agent-ready`. Depends on: 13, 14. Visual review by Sonnet 5.5.
 
 The repo's `docs/` already holds project notes, so the site builds to
 another destination and deploys from GitHub Actions.
 
-### 16. Decide on CRAN or r-universe
+### 16. Decide on CRAN or r-universe (#36)
 
 Label: `needs-vinicius`. Depends on: 15.

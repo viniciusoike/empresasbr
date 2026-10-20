@@ -69,4 +69,4 @@ replace_month_archive <- function(dir, archive, text) {
   return(invisible(zip))
 }
 
-all_tables <- names(cnpj_source$file_patterns)
+all_tables <- names(empresasbr_source$sources$cnpj$file_patterns)

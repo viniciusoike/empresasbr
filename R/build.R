@@ -222,7 +222,7 @@ cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {
     !is.character(month) ||
       length(month) != 1L ||
       is.na(month) ||
-      !(month == "latest" || grepl("^[0-9]{4}-[0-9]{2}$", month))
+      !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
   ) {
     cli::cli_abort(
       "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format.",
@@ -230,7 +230,7 @@ cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {
     )
   }
   if (month == "latest") {
-    months <- list.files(dir, pattern = "^[0-9]{4}-[0-9]{2}$")
+    months <- list.files(dir, pattern = empresasbr_source$month_pattern)
     months <- months[file.exists(file.path(dir, months, "files.csv"))]
     if (length(months) == 0L) {
       cli::cli_abort(

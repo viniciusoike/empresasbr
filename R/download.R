@@ -10,7 +10,7 @@
 cnpj_months <- function() {
   listing <- cnpj_source_listing()
   months <- listing$name[
-    listing$directory & grepl("^[0-9]{4}-[0-9]{2}$", listing$name)
+    listing$directory & grepl(empresasbr_source$month_pattern, listing$name)
   ]
   if (length(months) == 0L) {
     cli::cli_abort("The CNPJ source listing contains no monthly folders.")
@@ -48,15 +48,16 @@ cnpj_files <- function(month = "latest") {
   )
   listing <- listing[!listing$directory, , drop = FALSE]
   table <- rep(NA_character_, nrow(listing))
-  for (name in names(cnpj_source$file_patterns)) {
-    table[grepl(cnpj_source$file_patterns[[name]], listing$name)] <- name
+  patterns <- cnpj_source_config()$file_patterns
+  for (name in names(patterns)) {
+    table[grepl(patterns[[name]], listing$name)] <- name
   }
   return(data.frame(
     month = rep(month, nrow(listing)),
     table = table,
     file = listing$name,
     size = listing$size,
-    url = paste0(cnpj_source$base_url, month, "/", listing$name)
+    url = cnpj_source_url("cnpj", month, listing$name)
   ))
 }
 
@@ -148,7 +149,7 @@ cnpj_require_tables <- function(tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "{.arg tables} is required.",
-        i = "Choose one or more of {.or {.val {names(cnpj_source$file_patterns)}}}."
+        i = "Choose one or more of {.or {.val {names(cnpj_source_config()$file_patterns)}}}."
       ),
       call = call
     )
@@ -157,7 +158,7 @@ cnpj_require_tables <- function(tables, call = parent.frame()) {
 }
 
 cnpj_check_tables <- function(tables, call = parent.frame()) {
-  all_tables <- names(cnpj_source$file_patterns)
+  all_tables <- names(cnpj_source_config()$file_patterns)
   if (is.null(tables)) {
     return(all_tables)
   }
@@ -192,7 +193,7 @@ cnpj_resolve_month <- function(month, call = parent.frame()) {
     !is.character(month) ||
       length(month) != 1L ||
       is.na(month) ||
-      !(month == "latest" || grepl("^[0-9]{4}-[0-9]{2}$", month))
+      !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
   ) {
     cli::cli_abort(
       "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format.",
@@ -238,7 +239,7 @@ cnpj_fetch <- function(files, max_tries = 10L, backoff = \(n) min(2^n, 300)) {
       low_speed_limit = 1024,
       # Fail on HTTP errors instead of writing error pages into the ZIPs.
       failonerror = TRUE,
-      userpwd = paste0(cnpj_source$share_token, ":"),
+      userpwd = paste0(empresasbr_source$share_token, ":"),
       useragent = "empresasbr (https://github.com/viniciusoike/empresasbr)"
     )
     cnpj_check_sizes(files[todo, , drop = FALSE])

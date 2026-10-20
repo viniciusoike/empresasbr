@@ -21,7 +21,11 @@ cnpj_transcode <- function(input, output, chunk_size = 1024L * 1024L) {
       bytes <- bytes[!nul]
     }
     # Latin-1 is single-byte, so chunk boundaries cannot split a character.
-    text <- iconv(rawToChar(bytes), from = cnpj_source$encoding, to = "UTF-8")
+    text <- iconv(
+      rawToChar(bytes),
+      from = cnpj_source_config()$encoding,
+      to = "UTF-8"
+    )
     writeBin(charToRaw(text), dest)
   }
   return(invisible(list(bytes = total, nul_bytes = nul_bytes)))
@@ -52,7 +56,7 @@ cnpj_convert_csv <- function(
     quote(utf8),
     ", header = false, auto_detect = false, ",
     "delim = ",
-    quote(cnpj_source$delimiter),
+    quote(cnpj_source_config()$delimiter),
     ", quote = '\"', escape = '\"', ",
     "columns = {",
     columns,
