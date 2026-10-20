@@ -1,21 +1,62 @@
-cnpj_source <- list(
-  base_url = "https://arquivos.receitafederal.gov.br/public.php/webdav/Dados/Cadastros/CNPJ/",
+empresasbr_source <- list(
+  root = "https://arquivos.receitafederal.gov.br/public.php/webdav/",
   share_token = "gn672Ad4CF8N6TK",
-  layout_url = "https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf",
-  file_patterns = c(
-    empresas = "^Empresas[0-9]+[.]zip$",
-    estabelecimentos = "^Estabelecimentos[0-9]+[.]zip$",
-    socios = "^Socios[0-9]+[.]zip$",
-    cnaes = "^Cnaes[.]zip$",
-    motivos = "^Motivos[.]zip$",
-    municipios = "^Municipios[.]zip$",
-    naturezas = "^Naturezas[.]zip$",
-    paises = "^Paises[.]zip$",
-    qualificacoes = "^Qualificacoes[.]zip$"
-  ),
-  encoding = "ISO-8859-1",
-  delimiter = ";"
+  month_pattern = "^[0-9]{4}-[0-9]{2}$",
+  sources = list(
+    cnpj = list(
+      path = "Dados/Cadastros/CNPJ/",
+      monthly = TRUE,
+      file_patterns = c(
+        empresas = "^Empresas[0-9]+[.]zip$",
+        estabelecimentos = "^Estabelecimentos[0-9]+[.]zip$",
+        socios = "^Socios[0-9]+[.]zip$",
+        cnaes = "^Cnaes[.]zip$",
+        motivos = "^Motivos[.]zip$",
+        municipios = "^Municipios[.]zip$",
+        naturezas = "^Naturezas[.]zip$",
+        paises = "^Paises[.]zip$",
+        qualificacoes = "^Qualificacoes[.]zip$"
+      ),
+      encoding = "ISO-8859-1",
+      delimiter = ";",
+      layout_url = "https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf"
+    )
+  )
 )
+
+cnpj_source_config <- function(source = "cnpj") {
+  sources <- empresasbr_source$sources
+  if (
+    !is.character(source) ||
+      length(source) != 1L ||
+      is.na(source) ||
+      !source %in% names(sources)
+  ) {
+    cli::cli_abort(
+      c(
+        "Unknown source {.val {source}}.",
+        i = "Choose one of {.or {.val {names(sources)}}}."
+      ),
+      class = "empresasbr_unknown_source"
+    )
+  }
+  return(sources[[source]])
+}
+
+cnpj_source_url <- function(source = "cnpj", month = NULL, file = "") {
+  entry <- cnpj_source_config(source)
+  folder <- paste0(empresasbr_source$root, entry$path)
+  if (!is.null(month)) {
+    if (!entry$monthly) {
+      cli::cli_abort(
+        "Source {.val {source}} is not published by month.",
+        class = "empresasbr_invalid_month"
+      )
+    }
+    folder <- paste0(folder, month, "/")
+  }
+  return(paste0(folder, file))
+}
 
 cnpj_listing_valid <- function(resp) {
   if (httr2::resp_status(resp) != 207L || length(resp$body) == 0L) {
@@ -41,8 +82,8 @@ cnpj_source_listing <- function(
   max_tries = 10L,
   backoff = function(n) min(2^n, 60)
 ) {
-  req <- httr2::request(paste0(cnpj_source$base_url, path)) |>
-    httr2::req_auth_basic(cnpj_source$share_token, "") |>
+  req <- httr2::request(paste0(cnpj_source_url(), path)) |>
+    httr2::req_auth_basic(empresasbr_source$share_token, "") |>
     httr2::req_method("PROPFIND") |>
     httr2::req_headers(Depth = "1", `Cache-Control` = "no-cache") |>
     httr2::req_user_agent("Mozilla/5.0 empresasbr source spike") |>

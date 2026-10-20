@@ -115,7 +115,7 @@ cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {
     !is.character(month) ||
       length(month) != 1L ||
       is.na(month) ||
-      !(month == "latest" || grepl("^[0-9]{4}-[0-9]{2}$", month))
+      !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
   ) {
     cli::cli_abort(
       "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format."
@@ -140,7 +140,7 @@ cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {
   } else {
     dir <- cnpj_check_dir(dir)
     if (month == "latest") {
-      months <- list.files(dir, pattern = "^[0-9]{4}-[0-9]{2}$")
+      months <- list.files(dir, pattern = empresasbr_source$month_pattern)
       months <- months[file.exists(file.path(
         dir,
         months,

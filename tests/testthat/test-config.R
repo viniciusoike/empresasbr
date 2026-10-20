@@ -191,3 +191,11 @@ test_that("cnpj_source_url() rejects an unknown source", {
     class = "empresasbr_unknown_source"
   )
 })
+
+test_that("cnpj_source_url() rejects a month for a non-monthly source", {
+  local_static_source()
+  expect_error(
+    cnpj_source_url("outros", "2026-09", "Outros.zip"),
+    class = "empresasbr_invalid_month"
+  )
+})
