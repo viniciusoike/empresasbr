@@ -82,7 +82,7 @@ cnpj_source_listing <- function(
   max_tries = 10L,
   backoff = function(n) min(2^n, 60)
 ) {
-  req <- httr2::request(paste0(cnpj_source_url(), path)) |>
+  req <- httr2::request(cnpj_source_url(file = path)) |>
     httr2::req_auth_basic(empresasbr_source$share_token, "") |>
     httr2::req_method("PROPFIND") |>
     httr2::req_headers(Depth = "1", `Cache-Control` = "no-cache") |>

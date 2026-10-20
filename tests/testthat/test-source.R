@@ -100,3 +100,21 @@ test_that("a missing folder stops without retrying", {
   expect_s3_class(err, "empresasbr_source_not_found")
   expect_match(conditionMessage(err), "2020-01")
 })
+
+test_that("the listing request URL comes from cnpj_source_url()", {
+  urls <- character()
+  local_mocked_bindings(
+    req_perform1 = function(req, ...) {
+      urls <<- c(urls, req$url)
+      return(listing_response())
+    },
+    .package = "httr2"
+  )
+  cnpj_source_listing("2026-09/", backoff = function(n) 0)
+  cnpj_source_listing(backoff = function(n) 0)
+  expect_length(urls, 2L)
+  expect_identical(
+    sub("[?].*$", "", urls),
+    c(cnpj_source_url(file = "2026-09/"), cnpj_source_url())
+  )
+})

@@ -199,3 +199,24 @@ test_that("cnpj_source_url() rejects a month for a non-monthly source", {
     class = "empresasbr_invalid_month"
   )
 })
+
+test_that("cnpj_source_config() rejects malformed source arguments", {
+  invalid <- list(
+    null = NULL,
+    na = NA_character_,
+    empty = character(0),
+    two = c("cnpj", "cnpj"),
+    number = 1
+  )
+  for (name in names(invalid)) {
+    expect_error(
+      cnpj_source_config(invalid[[name]]),
+      class = "empresasbr_unknown_source",
+      info = name
+    )
+  }
+})
+
+test_that("cnpj_source_url() treats an empty file as the folder itself", {
+  expect_identical(cnpj_source_url("cnpj", file = ""), cnpj_source_url("cnpj"))
+})
