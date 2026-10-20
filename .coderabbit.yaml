@@ -1,0 +1,43 @@
+# CodeRabbit configuration. The review checklist mirrors docs/agent-workflow.md.
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "R/**/*.R"
+      instructions: |
+        Check the change against the linked issue's acceptance criteria and
+        flag anything outside its scope. Project rules:
+        - Identifiers (cnpj_basico, cnpj_ordem, cnpj_dv, CEP, codes) stay
+          character.
+        - Free-text fields (phone, email, names) are never cleaned.
+        - Key duplicates with conflicting values are kept and reported; the
+          build never picks a winner.
+        - The faithful Parquet layer changes only for objective defects
+          (encoding, types, sentinel dates, decimal commas, NUL bytes, exact
+          duplicates, blank key duplicates), and each fix is counted in the
+          manifest.
+        - Source configuration (URLs, share token, file patterns, layouts)
+          stays in one place.
+        - User messages use cli; code uses the native pipe and tidyverse
+          style.
+    - path: "tests/**/*.R"
+      instructions: |
+        Tests must not touch the network or the user cache; network calls
+        are mocked and data comes from fixtures. Check that tests cover the
+        failure cases, not only the happy path. Flag any removed or weakened
+        assertion.
+    - path: ".github/workflows/**"
+      instructions: |
+        Workflows must not expose credentials in logs and must keep
+        least-privilege permissions. Publication steps must verify uploads
+        before retiring an old public snapshot.
+    - path: "docs/storage-and-retention.md"
+      instructions: |
+        This file records an agreed policy. Flag any change to it for
+        explicit approval by the maintainer.
