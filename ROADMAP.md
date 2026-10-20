@@ -237,9 +237,10 @@ Done when: a new month publishes without manual steps.
 
 ## Open decisions
 
-- **Host.** Hugging Face Datasets (recommended: free, native Parquet,
-  DuckDB reads `hf://`) or Cloudflare R2 (free egress, ~US$0.015/GB-month).
-- **History.** Latest month only, or several months for panel analysis.
+- **Host and history (decided 2026-10-18).** Cloudflare R2 Standard on a
+  custom domain, with the latest three months public and older completed
+  builds archived privately in OneDrive. Implementation and endpoint
+  validation remain pending. See [storage and retention](docs/storage-and-retention.md).
 - **`socios` and LGPD.** Mirror as published, with no enrichment.
 
 ## Risks

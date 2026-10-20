@@ -2,6 +2,7 @@
 ^\.Rproj\.user$
 ^LICENSE\.md$
 ^ROADMAP\.md$
+^AGENTS\.md$
 ^\.github$
 ^\.omx$
 ^air\.toml$
