@@ -1,0 +1,6 @@
+Campo;Nome do Campo;Unidade de Medida;Valores Permitidos;Descrição
+Ano da escrituração;ano;Numérico;2019-2024;Ano a que a escrituração se refere.
+Inscrição no CNPJ;cnpj;Alfanumérico;00.000.000 - zz.zzz.zzz;Identificador da empresa declarante inscrita no Cadastro Nacional de Pessoas Jurídicas.
+Inscrição no CNPJ da SCP;cnpj_da_scp ;Alfanumérico;00.000.000 - zz.zzz.zzz;Identificador da SCP declarante inscrita no Cadastro Nacional de Pessoas Jurídicas.
+Forma de Tributação;forma_de_tributacao ;Texto;LUCRO PRESUMIDO, LUCRO PRESUMIDO/ARBITRADO, LUCRO PRESUMIDO/REAL ou LUCRO PRESUMIDO/REAL/ARBITRADO;Forma de tributação a que a escrituração se refere. Nos poucos casos de tributação de formas mistas, a informação do CNPJ aparece em todos os arquivos correspondentes às formas de tributação abrangidas.
+Quantidade de escriturações;quantidade_de_escrituracoes ;Numérico;Inteiro;Indica o número de ECF entregues no ano com a forma de tributação.
