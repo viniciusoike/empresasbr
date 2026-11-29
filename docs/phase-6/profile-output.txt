@@ -1,0 +1,268 @@
+[1] 51328896
+
+-- SELECT count(*) n, count(DISTINCT cnpj_basico) n_key FROM s 
+        n    n_key
+ 51328896 51328896
+
+-- SELECT count(*) n_exact_dup FROM (SELECT * FROM s GROUP BY ALL HAVING count(*) > 1) 
+ n_exact_dup
+           0
+
+-- SELECT count(*) bad_key FROM s WHERE NOT regexp_full_match(cnpj_basico, '[0-9]{8}') 
+ bad_key
+       0
+
+-- SELECT count(*) alnum_key FROM s WHERE regexp_full_match(cnpj_basico, '[0-9A-Z]{8}') AND NOT regexp_full_match(cnpj_basico, '[0-9]{8}') 
+ alnum_key
+         0
+
+-- SELECT opcao_simples, opcao_mei, count(*) n FROM s GROUP BY ALL ORDER BY ALL 
+ opcao_simples opcao_mei        n
+             N         N 24995035
+             N         S      464
+             S         N  8487337
+             S         S 17846060
+
+-- SELECT 'data_opcao_simples' col, count(*) FILTER (WHERE data_opcao_simples IS NULL) n_null, count(*) FILTER (WHERE data_opcao_simples = '00000000') n_zero, count(*) FILTER (WHERE data_opcao_simples <> '00000000' AND try_strptime(data_opcao_simples, '%Y%m%d') IS NULL) n_invalid, min(data_opcao_simples) FILTER (WHERE data_opcao_simples <> '00000000') min_val, max(data_opcao_simples) FILTER (WHERE data_opcao_simples <> '00000000') max_val FROM s 
+                col n_null n_zero n_invalid  min_val  max_val
+ data_opcao_simples      0      2         0 20070701 20270101
+
+-- SELECT data_opcao_simples, count(*) n FROM s WHERE data_opcao_simples <> '00000000' AND try_strptime(data_opcao_simples, '%Y%m%d') IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+[1] data_opcao_simples n                 
+<0 rows> (or 0-length row.names)
+
+-- SELECT 'data_exclusao_simples' col, count(*) FILTER (WHERE data_exclusao_simples IS NULL) n_null, count(*) FILTER (WHERE data_exclusao_simples = '00000000') n_zero, count(*) FILTER (WHERE data_exclusao_simples <> '00000000' AND try_strptime(data_exclusao_simples, '%Y%m%d') IS NULL) n_invalid, min(data_exclusao_simples) FILTER (WHERE data_exclusao_simples <> '00000000') min_val, max(data_exclusao_simples) FILTER (WHERE data_exclusao_simples <> '00000000') max_val FROM s 
+                   col n_null   n_zero n_invalid  min_val  max_val
+ data_exclusao_simples      0 25501029         0 20070701 20261231
+
+-- SELECT data_exclusao_simples, count(*) n FROM s WHERE data_exclusao_simples <> '00000000' AND try_strptime(data_exclusao_simples, '%Y%m%d') IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+[1] data_exclusao_simples n                    
+<0 rows> (or 0-length row.names)
+
+-- SELECT 'data_opcao_mei' col, count(*) FILTER (WHERE data_opcao_mei IS NULL) n_null, count(*) FILTER (WHERE data_opcao_mei = '00000000') n_zero, count(*) FILTER (WHERE data_opcao_mei <> '00000000' AND try_strptime(data_opcao_mei, '%Y%m%d') IS NULL) n_invalid, min(data_opcao_mei) FILTER (WHERE data_opcao_mei <> '00000000') min_val, max(data_opcao_mei) FILTER (WHERE data_opcao_mei <> '00000000') max_val FROM s 
+            col n_null   n_zero n_invalid  min_val  max_val
+ data_opcao_mei      0 13485485         0 20090701 20261115
+
+-- SELECT data_opcao_mei, count(*) n FROM s WHERE data_opcao_mei <> '00000000' AND try_strptime(data_opcao_mei, '%Y%m%d') IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+[1] data_opcao_mei n             
+<0 rows> (or 0-length row.names)
+
+-- SELECT 'data_exclusao_mei' col, count(*) FILTER (WHERE data_exclusao_mei IS NULL) n_null, count(*) FILTER (WHERE data_exclusao_mei = '00000000') n_zero, count(*) FILTER (WHERE data_exclusao_mei <> '00000000' AND try_strptime(data_exclusao_mei, '%Y%m%d') IS NULL) n_invalid, min(data_exclusao_mei) FILTER (WHERE data_exclusao_mei <> '00000000') min_val, max(data_exclusao_mei) FILTER (WHERE data_exclusao_mei <> '00000000') max_val FROM s 
+               col n_null   n_zero n_invalid  min_val  max_val
+ data_exclusao_mei      0 30983866         0 20090701 20261231
+
+-- SELECT data_exclusao_mei, count(*) n FROM s WHERE data_exclusao_mei <> '00000000' AND try_strptime(data_exclusao_mei, '%Y%m%d') IS NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+[1] data_exclusao_mei n                
+<0 rows> (or 0-length row.names)
+
+-- SELECT count(*) n_excl_before_opt FROM s WHERE data_exclusao_simples <> '00000000' AND data_exclusao_simples < data_opcao_simples 
+ n_excl_before_opt
+                 3
+
+-- SELECT count(*) mei_not_simples FROM s WHERE opcao_mei = 'S' AND opcao_simples <> 'S' 
+ mei_not_simples
+             464
+
+-- SELECT count(*) s_with_excl FROM s WHERE opcao_simples = 'S' AND data_exclusao_simples <> '00000000' 
+ s_with_excl
+      832370
+
+-- SELECT count(*) n_without_opt_date FROM s WHERE opcao_simples = 'S' AND data_opcao_simples = '00000000' 
+ n_without_opt_date
+                  0
+[1] 10604550
+[1] 10604550
+
+-- DESCRIBE e 
+                 column_name column_type null  key default extra
+                         ano     VARCHAR  YES <NA>    <NA>  <NA>
+                        cnpj     VARCHAR  YES <NA>    <NA>  <NA>
+                 cnpj_da_scp     VARCHAR  YES <NA>    <NA>  <NA>
+         forma_de_tributacao     VARCHAR  YES <NA>    <NA>  <NA>
+ quantidade_de_escrituracoes     VARCHAR  YES <NA>    <NA>  <NA>
+                    filename     VARCHAR  YES <NA>    <NA>  <NA>
+                        file     VARCHAR  YES <NA>    <NA>  <NA>
+
+-- SELECT file, count(*) n, min(ano) min_ano, max(ano) max_ano FROM e GROUP BY 1 ORDER BY 1 
+                     file       n min_ano max_ano
+     Imunes e Isentas.csv 1846324    2018    2024
+      Lucro Arbitrado.csv    8284    2016    2024
+ Lucro Presumido 2019.csv 1005192    2019    2019
+ Lucro Presumido 2020.csv 1064632    2020    2020
+ Lucro Presumido 2021.csv 1090477    2021    2021
+ Lucro Presumido 2022.csv 1160809    2022    2022
+ Lucro Presumido 2023.csv 1216983    2023    2023
+ Lucro Presumido 2024.csv 1364896    2024    2024
+           Lucro Real.csv 1846953    2016    2024
+
+-- SELECT file, ano, count(*) n FROM e GROUP BY ALL ORDER BY ALL 
+                     file  ano       n
+     Imunes e Isentas.csv 2018  249861
+     Imunes e Isentas.csv 2019  253292
+     Imunes e Isentas.csv 2020  260496
+     Imunes e Isentas.csv 2021  267167
+     Imunes e Isentas.csv 2022  271876
+     Imunes e Isentas.csv 2023  270778
+     Imunes e Isentas.csv 2024  272854
+      Lucro Arbitrado.csv 2016     928
+      Lucro Arbitrado.csv 2017     944
+      Lucro Arbitrado.csv 2018     937
+      Lucro Arbitrado.csv 2019    1030
+      Lucro Arbitrado.csv 2020     973
+      Lucro Arbitrado.csv 2021     885
+      Lucro Arbitrado.csv 2022     946
+      Lucro Arbitrado.csv 2023     840
+      Lucro Arbitrado.csv 2024     801
+ Lucro Presumido 2019.csv 2019 1005192
+ Lucro Presumido 2020.csv 2020 1064632
+ Lucro Presumido 2021.csv 2021 1090477
+ Lucro Presumido 2022.csv 2022 1160809
+ Lucro Presumido 2023.csv 2023 1216983
+ Lucro Presumido 2024.csv 2024 1364896
+           Lucro Real.csv 2016  157014
+           Lucro Real.csv 2017  164891
+           Lucro Real.csv 2018  173417
+           Lucro Real.csv 2019  185440
+           Lucro Real.csv 2020  198458
+           Lucro Real.csv 2021  212738
+           Lucro Real.csv 2022  233027
+           Lucro Real.csv 2023  251671
+           Lucro Real.csv 2024  270297
+
+-- SELECT file, forma_de_tributacao, count(*) n FROM e GROUP BY ALL ORDER BY ALL 
+                     file            forma_de_tributacao       n
+     Imunes e Isentas.csv                  IMUNE DE IRPJ  797934
+     Imunes e Isentas.csv                 ISENTO DO IRPJ 1048390
+      Lucro Arbitrado.csv                LUCRO ARBITRADO    7480
+      Lucro Arbitrado.csv      LUCRO PRESUMIDO/ARBITRADO     508
+      Lucro Arbitrado.csv LUCRO PRESUMIDO/REAL/ARBITRADO      18
+      Lucro Arbitrado.csv           LUCRO REAL/ARBITRADO     278
+ Lucro Presumido 2019.csv                LUCRO PRESUMIDO 1005026
+ Lucro Presumido 2019.csv      LUCRO PRESUMIDO/ARBITRADO      94
+ Lucro Presumido 2019.csv           LUCRO PRESUMIDO/REAL      68
+ Lucro Presumido 2019.csv LUCRO PRESUMIDO/REAL/ARBITRADO       4
+ Lucro Presumido 2020.csv                LUCRO PRESUMIDO 1064443
+ Lucro Presumido 2020.csv      LUCRO PRESUMIDO/ARBITRADO      61
+ Lucro Presumido 2020.csv           LUCRO PRESUMIDO/REAL     125
+ Lucro Presumido 2020.csv LUCRO PRESUMIDO/REAL/ARBITRADO       3
+ Lucro Presumido 2021.csv                LUCRO PRESUMIDO 1090340
+ Lucro Presumido 2021.csv      LUCRO PRESUMIDO/ARBITRADO      50
+ Lucro Presumido 2021.csv           LUCRO PRESUMIDO/REAL      83
+ Lucro Presumido 2021.csv LUCRO PRESUMIDO/REAL/ARBITRADO       4
+ Lucro Presumido 2022.csv                LUCRO PRESUMIDO 1160614
+ Lucro Presumido 2022.csv      LUCRO PRESUMIDO/ARBITRADO      51
+ Lucro Presumido 2022.csv           LUCRO PRESUMIDO/REAL     144
+ Lucro Presumido 2023.csv                LUCRO PRESUMIDO 1216716
+ Lucro Presumido 2023.csv      LUCRO PRESUMIDO/ARBITRADO      40
+ Lucro Presumido 2023.csv           LUCRO PRESUMIDO/REAL     227
+ Lucro Presumido 2024.csv                LUCRO PRESUMIDO 1364567
+ Lucro Presumido 2024.csv      LUCRO PRESUMIDO/ARBITRADO      44
+ Lucro Presumido 2024.csv           LUCRO PRESUMIDO/REAL     285
+           Lucro Real.csv           LUCRO PRESUMIDO/REAL    1101
+           Lucro Real.csv LUCRO PRESUMIDO/REAL/ARBITRADO      18
+           Lucro Real.csv                     LUCRO REAL 1845556
+           Lucro Real.csv           LUCRO REAL/ARBITRADO     278
+
+-- SELECT count(*) bad_cnpj FROM e WHERE NOT regexp_full_match(cnpj, '[0-9]{2}[.][0-9]{3}[.][0-9]{3}/[0-9]{4}-[0-9]{2}') 
+ bad_cnpj
+        0
+
+-- SELECT cnpj, count(*) n FROM e WHERE NOT regexp_full_match(cnpj, '[0-9]{2}[.][0-9]{3}[.][0-9]{3}/[0-9]{4}-[0-9]{2}') GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+[1] cnpj n   
+<0 rows> (or 0-length row.names)
+
+-- SELECT substr(cnpj, 12, 4) = '0001' is_matriz, count(*) n FROM e GROUP BY 1 
+ is_matriz        n
+     FALSE    10388
+      TRUE 10594162
+
+-- SELECT cnpj_da_scp = '0' no_scp, count(*) n FROM e GROUP BY 1 
+ no_scp        n
+  FALSE   100472
+   TRUE 10504078
+
+-- SELECT cnpj_da_scp, count(*) n FROM e WHERE cnpj_da_scp <> '0' GROUP BY 1 ORDER BY 2 DESC LIMIT 5 
+    cnpj_da_scp   n
+ 17241864000106 117
+ 31043625000164  75
+   596093000169  52
+ 25453024000127  47
+ 31634695000197  44
+
+-- SELECT quantidade_de_escrituracoes q, count(*) n FROM e GROUP BY 1 ORDER BY 1 
+ q        n
+ 1 10595392
+ 2     8867
+ 3      255
+ 4       28
+ 5        4
+ 7        1
+ 8        2
+ 9        1
+
+-- SELECT count(*) n_exact_dup FROM (SELECT ano, cnpj, cnpj_da_scp, forma_de_tributacao, quantidade_de_escrituracoes FROM e GROUP BY ALL HAVING count(*) > 1) 
+ n_exact_dup
+        1568
+
+-- SELECT file, count(*) n_dup_key_in_file FROM (SELECT file, ano, cnpj, cnpj_da_scp FROM e GROUP BY ALL HAVING count(*) > 1) GROUP BY 1 
+                     file n_dup_key_in_file
+ Lucro Presumido 2024.csv                 1
+ Lucro Presumido 2020.csv                 1
+     Imunes e Isentas.csv                18
+
+-- SELECT count(*) n_dup_ano_cnpj_scp_across_files FROM (SELECT ano, cnpj, cnpj_da_scp FROM e GROUP BY ALL HAVING count(DISTINCT file) > 1) 
+ n_dup_ano_cnpj_scp_across_files
+                            1705
+
+-- SELECT count(*) n_rows, count(DISTINCT (ano, cnpj, cnpj_da_scp)) n_ano_cnpj_scp, count(DISTINCT (ano, cnpj)) n_ano_cnpj, count(DISTINCT (ano, cnpj, forma_de_tributacao)) n_ano_cnpj_forma FROM e 
+   n_rows n_ano_cnpj_scp n_ano_cnpj n_ano_cnpj_forma
+ 10604550       10602814   10506646         10510027
+
+-- SELECT count(*) n_ano_cnpj_scp_dup_same_forma FROM (SELECT ano, cnpj, cnpj_da_scp, forma_de_tributacao FROM e GROUP BY ALL HAVING count(*) > 1) 
+ n_ano_cnpj_scp_dup_same_forma
+                          1568
+
+-- SELECT * FROM e WHERE (ano, cnpj, cnpj_da_scp) IN (SELECT (ano, cnpj, cnpj_da_scp) FROM e GROUP BY ALL HAVING count(*) > 1) ORDER BY cnpj, ano LIMIT 12 
+  ano               cnpj cnpj_da_scp       forma_de_tributacao
+ 2021 00.071.760/0001-90           0 LUCRO PRESUMIDO/ARBITRADO
+ 2021 00.071.760/0001-90           0 LUCRO PRESUMIDO/ARBITRADO
+ 2021 00.091.817/0001-12           0             IMUNE DE IRPJ
+ 2021 00.091.817/0001-12           0           LUCRO PRESUMIDO
+ 2023 00.247.299/0001-83           0      LUCRO PRESUMIDO/REAL
+ 2023 00.247.299/0001-83           0      LUCRO PRESUMIDO/REAL
+ 2018 00.294.414/0001-70           0      LUCRO REAL/ARBITRADO
+ 2018 00.294.414/0001-70           0      LUCRO REAL/ARBITRADO
+ 2020 00.408.715/0001-88           0 LUCRO PRESUMIDO/ARBITRADO
+ 2020 00.408.715/0001-88           0 LUCRO PRESUMIDO/ARBITRADO
+ 2022 00.408.715/0001-88           0 LUCRO PRESUMIDO/ARBITRADO
+ 2022 00.408.715/0001-88           0 LUCRO PRESUMIDO/ARBITRADO
+ quantidade_de_escrituracoes                     filename
+                           1      csv/Lucro Arbitrado.csv
+                           1 csv/Lucro Presumido 2021.csv
+                           1     csv/Imunes e Isentas.csv
+                           1 csv/Lucro Presumido 2021.csv
+                           1           csv/Lucro Real.csv
+                           1 csv/Lucro Presumido 2023.csv
+                           1      csv/Lucro Arbitrado.csv
+                           1           csv/Lucro Real.csv
+                           1      csv/Lucro Arbitrado.csv
+                           1 csv/Lucro Presumido 2020.csv
+                           1 csv/Lucro Presumido 2022.csv
+                           1      csv/Lucro Arbitrado.csv
+                     file
+      Lucro Arbitrado.csv
+ Lucro Presumido 2021.csv
+     Imunes e Isentas.csv
+ Lucro Presumido 2021.csv
+           Lucro Real.csv
+ Lucro Presumido 2023.csv
+      Lucro Arbitrado.csv
+           Lucro Real.csv
+      Lucro Arbitrado.csv
+ Lucro Presumido 2020.csv
+ Lucro Presumido 2022.csv
+      Lucro Arbitrado.csv
+
+-- SELECT count(DISTINCT substr(replace(replace(replace(cnpj,'.',''),'/',''),'-',''),1,8)) n_basico, count(DISTINCT substr(replace(replace(replace(cnpj,'.',''),'/',''),'-',''),1,8)) FILTER (WHERE s.cnpj_basico IS NOT NULL) n_in_simples FROM e LEFT JOIN s ON s.cnpj_basico = substr(replace(replace(replace(cnpj,'.',''),'/',''),'-',''),1,8) 
+ n_basico n_in_simples
+  2827911      1137169
