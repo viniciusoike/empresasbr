@@ -12,7 +12,9 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
 This page counts active establishments by municipality in November 2026.
-The query runs on a local build and collects one row per municipality.
+The query below needs a local build, so it is shown but not run. Its result
+ships with this vignette as `municipal-2026-11.csv`, one row per
+municipality, and the table and chart read that file.
 
 ## The query
 
@@ -114,7 +116,7 @@ knitr::kable(
 )
 ```
 
-```{r chart, echo = FALSE, fig.width = 7, fig.height = 5.5, fig.alt = "Horizontal bar chart of the 20 municipalities with the most active establishments in November 2026."}
+```{r chart, echo = FALSE, fig.width = 7, fig.height = 5.5, out.width = "100%", fig.alt = "Horizontal bar chart of the 20 municipalities with the most active establishments in November 2026."}
 # Title case that keeps Portuguese prepositions in lower case. The source
 # names carry no accents.
 title_case <- function(x) {
@@ -139,7 +141,7 @@ ggplot2::ggplot(top, ggplot2::aes(x = ativos / 1e3, y = label)) +
       leader,
       100 * share
     ),
-    subtitle = "Top 20 municipalities by active establishments, November 2026",
+    subtitle = "Top 20 municipalities, November 2026",
     x = "Active establishments (thousands)",
     y = NULL
   ) +

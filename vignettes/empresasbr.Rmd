@@ -18,17 +18,22 @@ so the page shows the code without running it.
 
 ## Install
 
-Install the released version from r-universe, or the development version
-from GitHub with pak.
+Install the released version from r-universe.
 
 ```{r}
 install.packages(
   "empresasbr",
   repos = c("https://viniciusoike.r-universe.dev", "https://cloud.r-project.org")
 )
+```
 
+Or install the development version from GitHub with pak.
+
+```{r}
 pak::pak("viniciusoike/empresasbr")
 ```
+
+Then load the package.
 
 ```{r}
 library(empresasbr)
