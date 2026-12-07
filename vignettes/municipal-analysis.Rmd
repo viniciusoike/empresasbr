@@ -33,10 +33,10 @@ establishments <- cnpj_tbl("estabelecimentos", month = month)
 
 municipal <- establishments |>
   dplyr::filter(situacao_cadastral == "02") |>
-  dplyr::select(uf, municipio, matriz_filial, data_inicio_atividades) |>
+  dplyr::select(municipio, matriz_filial, data_inicio_atividades) |>
   cnpj_add_ibge() |>
   cnpj_add_labels() |>
-  dplyr::group_by(uf, municipio_ibge, municipio_descricao) |>
+  dplyr::group_by(municipio_ibge, municipio_descricao) |>
   dplyr::summarise(
     ativos = dplyr::n(),
     matrizes_ativas = sum(as.integer(matriz_filial == "1"), na.rm = TRUE),
@@ -55,14 +55,27 @@ municipal <- establishments |>
   dplyr::rename(municipio = municipio_descricao)
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
+
+states <- utils::read.csv(
+  system.file("municipios_ibge.csv", package = "empresasbr"),
+  colClasses = "character"
+)
+municipal <- dplyr::left_join(
+  municipal,
+  unique(states[c("municipio_ibge", "uf")]),
+  by = "municipio_ibge"
+)
 ```
+
+The state comes from the IBGE code, because a few establishments carry a
+`uf` that disagrees with their municipality code.
 
 `ativos` counts establishments with `situacao_cadastral == "02"` (active).
 `matrizes_ativas` counts the head offices among them, and `abertos_12m`
 counts those that started activity in the 12 months before November 2026.
 
 Code `9707` stands for establishments abroad. It has no IBGE equivalent, so
-its rows keep `municipio_ibge = NA`.
+its row keeps `municipio_ibge = NA` and has no state.
 
 ## Municipalities with the most active establishments
 
@@ -102,19 +115,31 @@ knitr::kable(
 ```
 
 ```{r chart, echo = FALSE, fig.width = 7, fig.height = 5.5, fig.alt = "Horizontal bar chart of the 20 municipalities with the most active establishments in November 2026."}
-top$label <- paste0(tools::toTitleCase(tolower(top$municipio)), " (", top$uf, ")")
+# Title case that keeps Portuguese prepositions in lower case. The source
+# names carry no accents.
+title_case <- function(x) {
+  x <- tools::toTitleCase(tolower(x))
+  gsub("\\b(D[aeo]s?|E)\\b", "\\L\\1", x, perl = TRUE)
+}
+top$label <- paste0(title_case(top$municipio), " (", top$uf, ")")
 top$label <- factor(top$label, levels = rev(top$label))
-leader <- as.character(top$label[[1]])
+leader <- title_case(top$municipio[[1]])
+share <- top$ativos[[1]] / sum(municipal$ativos)
 
 ggplot2::ggplot(top, ggplot2::aes(x = ativos / 1e3, y = label)) +
   ggplot2::geom_col(fill = "#3B6E8F", width = 0.7) +
   ggplot2::scale_x_continuous(
+    breaks = seq(0, 3000, by = 500),
     labels = function(x) format(x, big.mark = ","),
     expand = ggplot2::expansion(mult = c(0, 0.05))
   ) +
   ggplot2::labs(
-    title = paste(leader, "has the most active establishments"),
-    subtitle = "Top 20 municipalities, November 2026",
+    title = sprintf(
+      "%s holds %.0f%% of Brazil's active establishments",
+      leader,
+      100 * share
+    ),
+    subtitle = "Top 20 municipalities by active establishments, November 2026",
     x = "Active establishments (thousands)",
     y = NULL
   ) +

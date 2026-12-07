@@ -19,12 +19,12 @@ establishments <- empresasbr::cnpj_tbl("estabelecimentos", month = month)
 
 active <- establishments |>
   dplyr::filter(situacao_cadastral == "02") |>
-  dplyr::select(uf, municipio, matriz_filial, data_inicio_atividades) |>
+  dplyr::select(municipio, matriz_filial, data_inicio_atividades) |>
   empresasbr::cnpj_add_ibge() |>
   empresasbr::cnpj_add_labels()
 
 municipal <- active |>
-  dplyr::group_by(uf, municipio_ibge, municipio_descricao) |>
+  dplyr::group_by(municipio_ibge, municipio_descricao) |>
   dplyr::summarise(
     ativos = dplyr::n(),
     matrizes_ativas = sum(as.integer(matriz_filial == "1"), na.rm = TRUE),
@@ -43,9 +43,18 @@ municipal <- active |>
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
 
+# The state comes from the IBGE code. A few establishments carry a `uf` that
+# disagrees with their municipality code, which would split a municipality.
+states <- utils::read.csv(
+  system.file("municipios_ibge.csv", package = "empresasbr", mustWork = TRUE),
+  colClasses = "character"
+)
+states <- unique(states[c("municipio_ibge", "uf")])
+
 # Write -------------------------------------------------------------------
 
 municipal <- municipal |>
+  dplyr::left_join(states, by = "municipio_ibge") |>
   dplyr::rename(municipio = municipio_descricao) |>
   dplyr::mutate(dplyr::across(
     c(ativos, matrizes_ativas, abertos_12m),
