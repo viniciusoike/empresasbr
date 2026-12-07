@@ -6,6 +6,13 @@ number follows the title. Entries labeled `needs-vinicius` need an account, a
 credential, real downloads or a decision, and agents skip them until the
 label is removed.
 
+## Releases
+
+Release 0.1.0 covers the CNPJ registry and ships on r-universe: entries 13
+to 17, in the `0.1.0` milestone. Release 0.2.0 adds Simples, the ECF tax
+regime and public Parquet hosting, then goes to CRAN: entries 3 to 12, in
+the `0.2.0` milestone. Decided on 2026-12-07.
+
 The spec stage refines each entry against `main` on the day of work, so the
 acceptance criteria below are a starting point.
 
@@ -147,15 +154,21 @@ Label: `agent-ready`. Depends on: 10.
 
 ### 13. README with installation and a minimal example (#33)
 
-Label: `agent-ready`. Depends on: 7.
+Label: `agent-ready`. Depends on: none.
+
+The README documents the CNPJ registry only. A public host for remote
+queries arrives in 0.2.0.
 
 ### 14. Vignettes (#34)
 
-Label: `agent-ready`. Depends on: 7. Visual review by Sonnet 5.5.
+Label: `agent-ready`. Depends on: none. Visual review by Sonnet 5.5.
 
-Three vignettes: getting started, data dictionary (generated from
-`inst/schema.csv`), and municipal analysis with IBGE codes. The vignettes
-must build without network access.
+Three vignettes for the CNPJ registry: getting started, data dictionary
+(generated from `inst/schema.csv`), and municipal analysis with IBGE codes.
+The vignettes must build without network access. The municipal analysis
+reads a small aggregate that a `data-raw/` script produces from a local
+month build. Agents write and test the script on fixtures; Vinicius runs it
+against the `2026-09` build on the T7 drive.
 
 ### 15. pkgdown site (#35)
 
@@ -164,6 +177,20 @@ Label: `agent-ready`. Depends on: 13, 14. Visual review by Sonnet 5.5.
 The repo's `docs/` already holds project notes, so the site builds to
 another destination and deploys from GitHub Actions.
 
-### 16. Decide on CRAN or r-universe (#36)
+### 16. Publish 0.1.0 on r-universe (#36)
 
-Label: `needs-vinicius`. Depends on: 15.
+Label: `needs-vinicius`. Depends on: 17.
+
+Decided on 2026-12-07: r-universe for 0.1.0, CRAN with 0.2.0. Vinicius tags
+`v0.1.0`, creates the GitHub release and registers the package on
+r-universe.
+
+### 17. Prepare the 0.1.0 release (#39)
+
+Label: `agent-ready`. Depends on: 13, 14, 15.
+
+- Acceptance: version `0.1.0` in `DESCRIPTION` and as the `NEWS.md`
+  heading; the README no longer calls the package early development.
+- Acceptance: `urlchecker::url_check()` is clean, and
+  `devtools::check(cran = TRUE)` returns 0 errors and 0 warnings.
+- Out of scope: the tag, the GitHub release and r-universe.

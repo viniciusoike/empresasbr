@@ -234,9 +234,13 @@ Done when: a new month publishes without manual steps.
 - [ ] Vignettes: getting started, data dictionary, municipal analysis
       with IBGE codes.
 - [ ] pkgdown site.
-- [ ] Decide on CRAN vs. GitHub / r-universe.
+- [ ] Publish 0.1.0 on r-universe; submit 0.2.0 to CRAN.
 
 ## Open decisions
+
+- **Release order (decided 2026-12-07).** Release 0.1.0 covers the CNPJ
+  registry (phases 0 to 5 and the phase 8 docs) and ships on r-universe.
+  Release 0.2.0 adds phases 6 and 7 and goes to CRAN.
 
 - **Host and history (decided 2026-10-18).** Cloudflare R2 Standard on a
   custom domain, with the latest three months public and older completed
