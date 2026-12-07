@@ -12,3 +12,4 @@
 ^\._
 (^|/)\._
 ^\.coderabbit\.yaml$
+^\.Rprofile$

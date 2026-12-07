@@ -130,8 +130,12 @@ The run skips the day when two PRs already wait for review, so the review
 queue never grows faster than Vinicius can read it. The first three issues
 run by hand; the schedule starts after the first retrospective.
 
-The repository lives on an external drive. The run checks that the drive is
-mounted and stops with a log entry if it is not.
+Real data lives on the external drive, under
+`/Volumes/T7 Touch/bases-de-dados/empresasbr/`; the repository lives on the
+internal disk. A local `.Rprofile`, kept out of git, points
+`empresasbr.cache_dir` there when the drive is mounted. Any step that reads
+real data checks that the drive is mounted and stops with a log entry if it
+is not.
 
 ## Learning log
 

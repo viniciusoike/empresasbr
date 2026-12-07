@@ -4,3 +4,4 @@
 .DS_Store
 spike-output/
 ._*
+.Rprofile
