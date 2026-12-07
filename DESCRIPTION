@@ -8,6 +8,9 @@ Description: Downloads the open CNPJ company registry published by the
     Brazilian Federal Revenue Service, converts it to Parquet with DuckDB,
     and exposes it as lazy dplyr tables.
 License: MIT + file LICENSE
+URL: https://viniciusoike.github.io/empresasbr/,
+    https://github.com/viniciusoike/empresasbr
+BugReports: https://github.com/viniciusoike/empresasbr/issues
 Encoding: UTF-8
 Language: en-US
 SystemRequirements: unzip

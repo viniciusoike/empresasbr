@@ -14,4 +14,7 @@
 ^\.coderabbit\.yaml$
 ^\.Rprofile$
 ^data-raw$
+^_pkgdown\.yml$
+^site$
+^pkgdown$
 ^\.playwright-mcp$

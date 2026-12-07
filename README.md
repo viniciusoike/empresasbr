@@ -30,7 +30,9 @@ about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about
 ## Example
 
 Download and build two tables, then query them lazily. `cnpj_tbl()` returns
-a lazy table, and `dplyr::collect()` brings the result into R.
+a lazy table, and `dplyr::collect()` brings the result into R. The
+[Get started](https://viniciusoike.github.io/empresasbr/articles/empresasbr.html)
+article walks through the full workflow.
 
 ```r
 library(empresasbr)
@@ -69,6 +71,8 @@ DBI::dbDisconnect(dbplyr::remote_con(full))
 ## Tables
 
 `cnpj_download()` and `cnpj_build()` accept these table names in `tables`.
+The [data dictionary](https://viniciusoike.github.io/empresasbr/articles/data-dictionary.html)
+describes their columns.
 
 - `empresas`
 - `estabelecimentos`

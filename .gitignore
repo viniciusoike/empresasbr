@@ -8,4 +8,5 @@ spike-output/
 inst/doc
 /doc/
 /Meta/
+site/
 .playwright-mcp/
