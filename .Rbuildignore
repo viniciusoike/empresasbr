@@ -13,3 +13,4 @@
 (^|/)\._
 ^\.coderabbit\.yaml$
 ^\.Rprofile$
+^data-raw$

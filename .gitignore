@@ -5,3 +5,6 @@
 spike-output/
 ._*
 .Rprofile
+inst/doc
+/doc/
+/Meta/
