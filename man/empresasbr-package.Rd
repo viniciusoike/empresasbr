@@ -8,6 +8,15 @@
 \description{
 Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://viniciusoike.github.io/empresasbr/}
+  \item \url{https://github.com/viniciusoike/empresasbr}
+  \item Report bugs at \url{https://github.com/viniciusoike/empresasbr/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Vinicius Oike \email{viniciusoike@gmail.com} (\href{https://orcid.org/0009-0005-8015-9189}{ORCID}) [copyright holder]
 

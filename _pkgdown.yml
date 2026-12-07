@@ -1,0 +1,39 @@
+url: https://viniciusoike.github.io/empresasbr/
+destination: site
+
+template:
+  bootstrap: 5
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [search, github]
+
+reference:
+  - title: List and download
+    contents:
+      - cnpj_months
+      - cnpj_files
+      - cnpj_download
+  - title: Build
+    contents:
+      - cnpj_build
+      - cnpj_duplicates
+  - title: Query
+    contents:
+      - cnpj_connect
+      - cnpj_tbl
+      - cnpj_estabelecimentos_full
+  - title: Derived columns
+    contents:
+      - cnpj_add_cnpj
+      - cnpj_add_ibge
+      - cnpj_add_labels
+      - cnpj_cnaes_secundarias
+
+articles:
+  - title: Articles
+    navbar: ~
+    contents:
+      - data-dictionary
+      - municipal-analysis
