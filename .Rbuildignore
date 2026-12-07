@@ -17,3 +17,4 @@
 ^_pkgdown\.yml$
 ^site$
 ^pkgdown$
+^\.playwright-mcp$

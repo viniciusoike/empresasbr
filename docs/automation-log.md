@@ -38,3 +38,27 @@ and macOS jobs were cancelled for lack of runner capacity, so CI looked
 broken for about an hour.
 Protocol change: for documentation issues, the verification stage runs every
 shown example on a fixture month in place of the test stage.
+
+## #34 Vignettes (2026-12-07)
+
+Stages: spec by the orchestrator (Opus 5.5); no test stage, because the
+issue adds no package code; implementer Opus 5.5 medium, about two minutes;
+orchestrator fixes and verification; Vinicius built `2026-11` on the T7
+drive and ran the `data-raw` script (about an hour); visual review Sonnet
+5.5; code review Sonnet 5.5. PR #42 merged the same evening.
+Review rounds: visual review 1 (four fixes, the rest left as nits); code
+review 1, no P0 or P1 findings; CodeRabbit skipped.
+Vinicius touches: the real-data build and script run; merged the PR.
+Went well: running the `data-raw` script on a fixture month showed that
+`abertos_12m` came out `NA` when every start date was missing. Checking the
+real CSV against direct counts on the Parquet found a municipality split in
+two, because one establishment carries a `uf` that disagrees with its
+municipality code; the state now comes from the IBGE code.
+Went wrong: the spec named a column that does not exist
+(`data_inicio_atividade`, not `data_inicio_atividades`); the implementer
+caught it. GPT 6.2 Sol cannot be reached from a plain Claude Code session,
+so the code review used the Sonnet fallback. The visual reviewer's browser
+tool left a `.playwright-mcp/` folder in the repo, which raised a check
+note.
+Protocol change: before a real-data output is committed, compare its totals
+with a direct count on the build. `.playwright-mcp/` is now ignored.
