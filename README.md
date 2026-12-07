@@ -1,21 +1,44 @@
 # empresasbr
 
+[![R-CMD-check](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml)
+
 empresasbr downloads the open CNPJ company registry published by the Receita
 Federal, converts it to Parquet with DuckDB, and exposes it as lazy dplyr
 tables.
 
-The package is in early development; see [ROADMAP.md](ROADMAP.md) for the
-plan.
+## Installation
 
-Downloading, converting to Parquet, lazy local queries and derived columns
-work. A remote query can read the same published layout over HTTP(S); no
-public host has been chosen yet.
+Install the released version from r-universe.
 
 ```r
+install.packages(
+  "empresasbr",
+  repos = c("https://viniciusoike.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+Install the development version from GitHub with pak.
+
+```r
+pak::pak("viniciusoike/empresasbr")
+```
+
+The package needs the `unzip` command on your system. A full month takes
+about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about
+17 GB during the build.
+
+## Example
+
+Download and build two tables, then query them lazily. `cnpj_tbl()` returns
+a lazy table, and `dplyr::collect()` brings the result into R.
+
+```r
+library(empresasbr)
+
 cnpj_months()
 cnpj_files("2026-09")
-cnpj_download(tables = c("empresas", "estabelecimentos"))
-cnpj_build(tables = c("empresas", "estabelecimentos"))
+cnpj_download(month = "2026-09", tables = c("empresas", "estabelecimentos"))
+cnpj_build(month = "2026-09", tables = c("empresas", "estabelecimentos"))
 
 establishments <- cnpj_tbl("estabelecimentos", month = "2026-09")
 result <- establishments |>
@@ -24,6 +47,16 @@ result <- establishments |>
   utils::head(10) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
+```
+
+`cnpj_estabelecimentos_full()` joins establishments with companies and adds
+the derived columns. The labels come from the six lookup tables, which are
+small, so build them first.
+
+```r
+lookups <- c("cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes")
+cnpj_download(month = "2026-09", tables = lookups)
+cnpj_build(month = "2026-09", tables = lookups)
 
 full <- cnpj_estabelecimentos_full(month = "2026-09")
 result <- full |>
@@ -33,16 +66,37 @@ result <- full |>
 DBI::dbDisconnect(dbplyr::remote_con(full))
 ```
 
-`cnpj_download()` stores the ZIP files in a user cache directory, one
-subdirectory per month. Set `options(empresasbr.cache_dir = "path")` to use
-another directory. Running it again skips complete files and resumes
-partial ones. `cnpj_build()` writes one Parquet file per ZIP under
-`parquet/<table>/` in the same month directory, with a `manifest.csv`.
-Queries need only the Parquet files and manifest; the source ZIPs can be
-removed after a completed build. Rebuilding still requires the ZIPs. For
-several lazy tables on one connection, use
-`con <- cnpj_connect(month = "2026-09")`, then
-`dplyr::tbl(con, "empresas")`, and disconnect `con` when finished.
+## Tables
+
+`cnpj_download()` and `cnpj_build()` accept these table names in `tables`.
+
+- `empresas`
+- `estabelecimentos`
+- `socios`
+- `cnaes`
+- `motivos`
+- `municipios`
+- `naturezas`
+- `paises`
+- `qualificacoes`
+
+## Cache
+
+`cnpj_download()` stores the ZIP files in the user cache directory given by
+`tools::R_user_dir("empresasbr", "cache")`, one subdirectory per month. Set
+`options(empresasbr.cache_dir = "path")` to use another directory. Running
+the download again skips complete files and resumes partial ones.
+
+`cnpj_build()` writes one Parquet file per ZIP under `parquet/<table>/` in
+the same month directory, with a `manifest.csv`. Queries need only the
+Parquet files and the manifest, so you can remove the ZIPs after a completed
+build. Rebuilding still requires the ZIPs.
+
+To query several tables on one connection, call
+`con <- cnpj_connect(month = "2026-09")`, use `dplyr::tbl(con, "empresas")`,
+and disconnect `con` when finished.
+
+## Derived helpers
 
 Derived helpers add columns to lazy tables without changing the Parquet
 files. `cnpj_add_cnpj()` adds the 14-digit CNPJ, `cnpj_add_ibge()` adds the
@@ -51,11 +105,17 @@ columns. `cnpj_cnaes_secundarias()` returns one row per secondary CNAE.
 `cnpj_estabelecimentos_full()` combines them over establishments joined with
 companies.
 
-For remote reads, publish the month directory under a public HTTP(S) base
-URL and pass it as `base_url` to `cnpj_tbl()` or `cnpj_connect()`. Remote
-reads require an explicit month and a server that supports byte-range
-requests. They fetch the manifest and the Parquet bytes needed by DuckDB;
-they do not require downloading the source ZIPs.
+## Remote queries
 
-See [source spike notes](docs/phase-0.md) for commands, source provenance and
-measurement limits. Tests and package checks run without source network calls.
+`cnpj_tbl()`, `cnpj_connect()` and `cnpj_estabelecimentos_full()` can read a
+month from any HTTP(S) host that serves the published layout and supports
+byte-range requests. Pass the base URL as `base_url` and an explicit
+`month`. DuckDB then fetches the manifest and only the Parquet bytes the
+query needs. A public host arrives in version 0.2.0.
+
+## Data source
+
+The data come from the CNPJ open data portal of the Receita Federal
+(`https://arquivos.receitafederal.gov.br/`). The Receita Federal documents
+the file layout in
+[cnpj-metadados.pdf](https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf).
