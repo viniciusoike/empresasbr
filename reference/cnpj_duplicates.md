@@ -1,0 +1,59 @@
+# Rows that share a key
+
+Returns the rows whose key appears more than once in the selected month.
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/reference/cnpj_build.md)
+drops exact copies and blank rows with a duplicated key, so the
+remaining duplicates have conflicting values or come from different
+source files. The build keeps every such row and warns about them; this
+function shows them.
+
+## Usage
+
+``` r
+cnpj_duplicates(table, month = "latest", dir = NULL, base_url = NULL)
+```
+
+## Arguments
+
+- table:
+
+  One CNPJ table with a key: any table except `socios`.
+
+- month:
+
+  A month in `YYYY-MM` format. `"latest"` selects the most recent
+  locally built month; remote reads require an explicit month.
+
+- dir:
+
+  Root directory used by
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/reference/cnpj_build.md).
+  `NULL` uses the same default as
+  [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/reference/cnpj_download.md).
+
+- base_url:
+
+  Optional HTTP(S) URL of a published build root. When given, `dir` is
+  not used.
+
+## Value
+
+A lazy `tbl_sql` with the table's columns. Disconnect it after
+collecting the results with
+`DBI::dbDisconnect(dbplyr::remote_con(query))`.
+
+## Details
+
+The keys are `cnpj_basico` for `empresas`; `cnpj_basico`, `cnpj_ordem`
+and `cnpj_dv` for `estabelecimentos`; and `codigo` for the lookup
+tables. `socios` has no key.
+
+## Examples
+
+``` r
+if (FALSE) { # interactive()
+query <- cnpj_duplicates("empresas")
+dplyr::collect(query)
+DBI::dbDisconnect(dbplyr::remote_con(query))
+}
+```

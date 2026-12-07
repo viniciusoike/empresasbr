@@ -1,0 +1,44 @@
+# Add IBGE municipality codes
+
+Adds a `municipio_ibge` column with the 7-digit IBGE code of the RFB
+municipality code in `municipio`, placed after `municipio`. Codes
+without an IBGE equivalent, such as `9707` (abroad), get `NA`.
+
+## Usage
+
+``` r
+cnpj_add_ibge(x)
+```
+
+## Arguments
+
+- x:
+
+  A lazy table from
+  [`cnpj_tbl()`](https://viniciusoike.github.io/empresasbr/reference/cnpj_tbl.md)
+  or
+  [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/reference/cnpj_connect.md)
+  with a `municipio` column.
+
+## Value
+
+A lazy table with the added column.
+
+## Details
+
+The crosswalk ships with the package. It comes from the Tesouro Nacional
+list of SIAFI municipalities, whose codes the RFB uses, plus
+municipalities created after that list was last updated.
+
+## Examples
+
+``` r
+if (FALSE) { # interactive()
+query <- cnpj_tbl("estabelecimentos")
+query |>
+  cnpj_add_ibge() |>
+  dplyr::count(municipio_ibge) |>
+  dplyr::collect()
+DBI::dbDisconnect(dbplyr::remote_con(query))
+}
+```
