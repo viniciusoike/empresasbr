@@ -1,0 +1,132 @@
+---
+title: "Data dictionary"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Data dictionary}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE)
+
+schema <- utils::read.csv(
+  system.file("schema.csv", package = "empresasbr", mustWork = TRUE),
+  colClasses = "character",
+  encoding = "UTF-8"
+)
+codes <- utils::read.csv(
+  system.file("codes.csv", package = "empresasbr", mustWork = TRUE),
+  colClasses = "character",
+  encoding = "UTF-8"
+)
+
+show_table <- function(table) {
+  rows <- schema[schema$table == table, ]
+  rows <- rows[order(as.integer(rows$position)), c("column", "type", "cleaning")]
+  names(rows) <- c("Column", "Type", "Cleaning")
+  knitr::kable(rows, row.names = FALSE)
+}
+```
+
+The Receita Federal publishes nine CNPJ tables each month. This page lists
+the columns of each table as `cnpj_build()` writes them to Parquet. The
+cleaning rule is the only change the build makes to a column. `none` keeps
+the source value, `decimal_comma` reads numbers written with a decimal comma,
+and `invalid_date_to_null` turns invalid dates into `NA`.
+
+## empresas
+
+One row per company, identified by the 8-digit `cnpj_basico`.
+
+```{r}
+show_table("empresas")
+```
+
+## estabelecimentos
+
+One row per establishment, head office or branch, identified by
+`cnpj_basico`, `cnpj_ordem` and `cnpj_dv`.
+
+```{r}
+show_table("estabelecimentos")
+```
+
+## socios
+
+One row per partner or shareholder of a company.
+
+```{r}
+show_table("socios")
+```
+
+## cnaes
+
+One row per CNAE economic activity code.
+
+```{r}
+show_table("cnaes")
+```
+
+## motivos
+
+One row per reason for a registration status.
+
+```{r}
+show_table("motivos")
+```
+
+## municipios
+
+One row per municipality code used by the Receita Federal.
+
+```{r}
+show_table("municipios")
+```
+
+## naturezas
+
+One row per legal nature code.
+
+```{r}
+show_table("naturezas")
+```
+
+## paises
+
+One row per country code.
+
+```{r}
+show_table("paises")
+```
+
+## qualificacoes
+
+One row per qualification code for partners and legal representatives.
+
+```{r}
+show_table("qualificacoes")
+```
+
+## Fixed codes
+
+Three coded columns have no lookup table in the source. Their labels come
+from the Receita Federal layout and ship with the package.
+
+```{r}
+fixed <- codes
+names(fixed) <- c("Column", "Code", "Label")
+knitr::kable(fixed, row.names = FALSE)
+```
+
+## Derived columns
+
+The derived helpers add columns to lazy tables and leave the Parquet files
+unchanged. `cnpj_add_cnpj()` adds `cnpj`, the 14-digit CNPJ.
+`cnpj_add_ibge()` adds `municipio_ibge`, the 7-digit IBGE municipality code,
+which is `NA` for codes without an IBGE equivalent, such as `9707` (abroad).
+`cnpj_add_labels()` adds a `<column>_descricao` label after each coded
+column.
+
+Identifiers stay character in the Parquet files and in every derived column.
+This keeps the leading zeros of `cnpj_basico`, CEP and the codes.

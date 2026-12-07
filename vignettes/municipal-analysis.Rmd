@@ -1,0 +1,127 @@
+---
+title: "Municipal analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Municipal analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+This page counts active establishments by municipality in November 2026.
+The query runs on a local build and collects one row per municipality.
+
+## The query
+
+`cnpj_add_ibge()` adds `municipio_ibge`, the 7-digit IBGE code of each
+municipality. The Receita Federal uses its own 4-digit municipality codes,
+taken from SIAFI, in the `municipio` column. The IBGE code lets you join the
+result with census and other official data. `cnpj_add_labels()` adds the
+municipality name as `municipio_descricao`.
+
+```{r query, eval = FALSE}
+library(empresasbr)
+
+month <- "2026-11"
+to <- as.Date(paste0(month, "-01"))
+from <- seq(to, by = "-12 months", length.out = 2)[2]
+
+establishments <- cnpj_tbl("estabelecimentos", month = month)
+
+municipal <- establishments |>
+  dplyr::filter(situacao_cadastral == "02") |>
+  dplyr::select(uf, municipio, matriz_filial, data_inicio_atividades) |>
+  cnpj_add_ibge() |>
+  cnpj_add_labels() |>
+  dplyr::group_by(uf, municipio_ibge, municipio_descricao) |>
+  dplyr::summarise(
+    ativos = dplyr::n(),
+    matrizes_ativas = sum(as.integer(matriz_filial == "1"), na.rm = TRUE),
+    abertos_12m = sum(
+      dplyr::coalesce(
+        as.integer(
+          data_inicio_atividades >= !!from & data_inicio_atividades < !!to
+        ),
+        0L
+      ),
+      na.rm = TRUE
+    ),
+    .groups = "drop"
+  ) |>
+  dplyr::collect() |>
+  dplyr::rename(municipio = municipio_descricao)
+
+DBI::dbDisconnect(dbplyr::remote_con(establishments))
+```
+
+`ativos` counts establishments with `situacao_cadastral == "02"` (active).
+`matrizes_ativas` counts the head offices among them, and `abertos_12m`
+counts those that started activity in the 12 months before November 2026.
+
+Code `9707` stands for establishments abroad. It has no IBGE equivalent, so
+its rows keep `municipio_ibge = NA`.
+
+## Municipalities with the most active establishments
+
+```{r read}
+municipal <- utils::read.csv(
+  "municipal-2026-11.csv",
+  colClasses = c(uf = "character", municipio_ibge = "character"),
+  encoding = "UTF-8"
+)
+
+top <- municipal[order(municipal$ativos, decreasing = TRUE), ]
+top <- utils::head(top, 20)
+```
+
+```{r table, echo = FALSE}
+table <- top[, c(
+  "municipio",
+  "uf",
+  "municipio_ibge",
+  "ativos",
+  "matrizes_ativas",
+  "abertos_12m"
+)]
+knitr::kable(
+  table,
+  row.names = FALSE,
+  col.names = c(
+    "Municipality",
+    "UF",
+    "IBGE code",
+    "Active",
+    "Head offices",
+    "Opened in 12 months"
+  ),
+  format.args = list(big.mark = ",")
+)
+```
+
+```{r chart, echo = FALSE, fig.width = 7, fig.height = 5.5, fig.alt = "Horizontal bar chart of the 20 municipalities with the most active establishments in November 2026."}
+top$label <- paste0(tools::toTitleCase(tolower(top$municipio)), " (", top$uf, ")")
+top$label <- factor(top$label, levels = rev(top$label))
+leader <- as.character(top$label[[1]])
+
+ggplot2::ggplot(top, ggplot2::aes(x = ativos / 1e3, y = label)) +
+  ggplot2::geom_col(fill = "#3B6E8F", width = 0.7) +
+  ggplot2::scale_x_continuous(
+    labels = function(x) format(x, big.mark = ","),
+    expand = ggplot2::expansion(mult = c(0, 0.05))
+  ) +
+  ggplot2::labs(
+    title = paste(leader, "has the most active establishments"),
+    subtitle = "Top 20 municipalities, November 2026",
+    x = "Active establishments (thousands)",
+    y = NULL
+  ) +
+  ggplot2::theme_minimal(base_size = 11) +
+  ggplot2::theme(
+    panel.grid.major.y = ggplot2::element_blank(),
+    panel.grid.minor = ggplot2::element_blank(),
+    plot.title.position = "plot"
+  )
+```
