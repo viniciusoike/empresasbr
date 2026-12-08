@@ -15,8 +15,8 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><meta property="og:title" content="Download and Query Brazilian CNPJ Open Data">
-<meta name="description" content="Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.">
-<meta property="og:description" content="Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.">
+<meta name="description" content="Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service (Receita Federal) at &lt;https://arquivos.receitafederal.gov.br/&gt;, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.">
+<meta property="og:description" content="Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service (Receita Federal) at &lt;https://arquivos.receitafederal.gov.br/&gt;, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.">
 <meta property="og:image" content="https://viniciusoike.github.io/empresasbr/logo.png">
 </head>
 <body>
@@ -65,21 +65,22 @@
 <a class="anchor" aria-label="anchor" href="#empresasbr-"></a>
 </h1>
 </div>
-<p><a href="https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></p>
-<p>empresasbr downloads the open CNPJ company registry published by the Receita Federal, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables. Version 0.2.0 will add the Simples Nacional and ECF sources and a public Parquet host, so you can query a month without building it.</p>
+<!-- badges: start -->
+
+<p>empresasbr downloads the open CNPJ company registry published by Brazil’s Federal Revenue Service (Receita Federal), converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables. Version 0.2.0 will add the Simples Nacional and ECF sources and a public Parquet host, so you can query a month without building it.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>Install the released version from r-universe.</p>
+<p>Install from r-universe.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span></span>
 <span>  <span class="st">"empresasbr"</span>,</span>
 <span>  repos <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"https://viniciusoike.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
 <span><span class="op">)</span></span></code></pre></div>
-<p>Install the development version from GitHub with pak.</p>
+<p>Or install from GitHub with pak.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"viniciusoike/empresasbr"</span><span class="op">)</span></span></code></pre></div>
-<p>The package needs the <code>unzip</code> command on your system. A full month takes about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about 17 GB during the build.</p>
+<p><code><a href="reference/cnpj_build.html">cnpj_build()</a></code> needs the <code>unzip</code> command on the <code>PATH</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="example">Example<a class="anchor" aria-label="anchor" href="#example"></a>
@@ -89,11 +90,11 @@
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://viniciusoike.github.io/empresasbr/">empresasbr</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/cnpj_months.html">cnpj_months</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_files.html">cnpj_files</a></span><span class="op">(</span><span class="st">"2026-09"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-09"</span>, tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"empresas"</span>, <span class="st">"estabelecimentos"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-09"</span>, tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"empresas"</span>, <span class="st">"estabelecimentos"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_files.html">cnpj_files</a></span><span class="op">(</span><span class="st">"2026-11"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"empresas"</span>, <span class="st">"estabelecimentos"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"empresas"</span>, <span class="st">"estabelecimentos"</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">establishments</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span><span class="st">"estabelecimentos"</span>, month <span class="op">=</span> <span class="st">"2026-09"</span><span class="op">)</span></span>
+<span><span class="va">establishments</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span><span class="st">"estabelecimentos"</span>, month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
 <span><span class="va">result</span> <span class="op">&lt;-</span> <span class="va">establishments</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">uf</span> <span class="op">==</span> <span class="st">"SP"</span>, <span class="va">situacao_cadastral</span> <span class="op">==</span> <span class="st">"02"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">cnpj_basico</span>, <span class="va">cnae_fiscal</span>, <span class="va">uf</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -103,10 +104,10 @@
 <p><code><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with companies and adds the derived columns. The labels come from the six lookup tables, which are small, so build them first.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">lookups</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"cnaes"</span>, <span class="st">"motivos"</span>, <span class="st">"municipios"</span>, <span class="st">"naturezas"</span>, <span class="st">"paises"</span>, <span class="st">"qualificacoes"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-09"</span>, tables <span class="op">=</span> <span class="va">lookups</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-09"</span>, tables <span class="op">=</span> <span class="va">lookups</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="va">lookups</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="va">lookups</span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">full</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-09"</span><span class="op">)</span></span>
+<span><span class="va">full</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
 <span><span class="va">result</span> <span class="op">&lt;-</span> <span class="va">full</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">uf</span> <span class="op">==</span> <span class="st">"AC"</span>, <span class="va">situacao_cadastral</span> <span class="op">==</span> <span class="st">"02"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">cnpj</span>, <span class="va">razao_social</span>, <span class="va">cnae_fiscal_descricao</span>, <span class="va">municipio_ibge</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -134,22 +135,23 @@
 </h2>
 <p><code><a href="reference/cnpj_download.html">cnpj_download()</a></code> stores the ZIP files in the user cache directory given by <code>tools::R_user_dir("empresasbr", "cache")</code>, one subdirectory per month. Set <code>options(empresasbr.cache_dir = "path")</code> to use another directory. Running the download again skips complete files and resumes partial ones.</p>
 <p><code><a href="reference/cnpj_build.html">cnpj_build()</a></code> writes one Parquet file per ZIP under <code>parquet/&lt;table&gt;/</code> in the same month directory, with a <code>manifest.csv</code>. Queries need only the Parquet files and the manifest, so you can remove the ZIPs after a completed build. Rebuilding still requires the ZIPs.</p>
-<p>To query several tables on one connection, call <code>con &lt;- cnpj_connect(month = "2026-09")</code>, use <code>dplyr::tbl(con, "empresas")</code>, and disconnect <code>con</code> when finished.</p>
+<p>A full month with all nine tables takes about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about 17 GB during the build.</p>
+<p>To query several tables on one connection, call <code>con &lt;- cnpj_connect(month = "2026-11")</code>, use <code>dplyr::tbl(con, "empresas")</code>, and disconnect <code>con</code> when finished.</p>
 </div>
 <div class="section level2">
 <h2 id="derived-helpers">Derived helpers<a class="anchor" aria-label="anchor" href="#derived-helpers"></a>
 </h2>
-<p>Derived helpers add columns to lazy tables without changing the Parquet files. <code><a href="reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code> adds the 14-digit CNPJ, <code><a href="reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code> adds the IBGE municipality code, and <code><a href="reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> adds descriptions for coded columns. <code><a href="reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> returns one row per secondary CNAE. <code><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> combines them over establishments joined with companies.</p>
+<p>Derived helpers add columns to lazy tables without changing the Parquet files. <code><a href="reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code> adds the 14-digit CNPJ, <code><a href="reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code> adds the IBGE municipality code, and <code><a href="reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> adds descriptions for coded columns. <code><a href="reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> returns one row per secondary CNAE. <code><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with companies and applies the three <code>cnpj_add_*()</code> helpers.</p>
 </div>
 <div class="section level2">
 <h2 id="remote-queries">Remote queries<a class="anchor" aria-label="anchor" href="#remote-queries"></a>
 </h2>
-<p><code><a href="reference/cnpj_tbl.html">cnpj_tbl()</a></code>, <code><a href="reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> can read a month from any HTTP(S) host that serves the published layout and supports byte-range requests. Pass the base URL as <code>base_url</code> and an explicit <code>month</code>. DuckDB then fetches the manifest and only the Parquet bytes the query needs. A public host arrives in version 0.2.0.</p>
+<p><code><a href="reference/cnpj_tbl.html">cnpj_tbl()</a></code>, <code><a href="reference/cnpj_connect.html">cnpj_connect()</a></code>, <code><a href="reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> and <code><a href="reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> can read a build that you host yourself over HTTP(S). The server must hold <code>&lt;month&gt;/parquet/manifest.csv</code> and the files it lists, and it must support byte-range requests. Pass its URL as <code>base_url</code> with an explicit <code>month</code>. DuckDB then fetches the manifest and only the Parquet bytes the query needs.</p>
 </div>
 <div class="section level2">
 <h2 id="data-source">Data source<a class="anchor" aria-label="anchor" href="#data-source"></a>
 </h2>
-<p>The data come from the CNPJ open data portal of the Receita Federal (<code>https://arquivos.receitafederal.gov.br/</code>). The Receita Federal documents the file layout in <a href="https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf" class="external-link">cnpj-metadados.pdf</a>.</p>
+<p>The data come from the CNPJ open data portal of the Receita Federal (<a href="https://arquivos.receitafederal.gov.br/" class="external-link uri">https://arquivos.receitafederal.gov.br/</a>, folder <code>Dados/Cadastros/CNPJ</code>). The Receita Federal documents the file layout in <a href="https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf" class="external-link">cnpj-metadados.pdf</a>.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">
@@ -183,7 +185,14 @@
 </ul>
 </div>
 
-
+<div class="dev-status">
+<h2 data-toc-skip>Dev status</h2>
+<ul class="list-unstyled">
+<li><a href="https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml" class="external-link"><img src="https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml/badge.svg" alt="R-CMD-check"></a></li>
+<li><a href="https://viniciusoike.r-universe.dev/empresasbr" class="external-link"><img src="https://viniciusoike.r-universe.dev/badges/empresasbr" alt="r-universe"></a></li>
+<li><a href="https://lifecycle.r-lib.org/articles/stages.html#experimental" class="external-link"><img src="https://img.shields.io/badge/lifecycle-experimental-orange.svg" alt="Lifecycle: experimental"></a></li>
+</ul>
+</div>
 
   </aside>
 </div>

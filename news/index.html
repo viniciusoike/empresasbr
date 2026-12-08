@@ -39,18 +39,12 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="empresasbr-010">empresasbr 0.1.0<a class="anchor" aria-label="anchor" href="#empresasbr-010"></a></h2>
-<p>First release. It covers the CNPJ company registry.</p>
-<ul><li>
-<code><a href="../reference/cnpj_months.html">cnpj_months()</a></code> and <code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> list the published months and their files. <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> downloads the selected tables in parallel, resumes partial files and checks sizes against the source listing.</li>
-<li>
-<code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> converts a downloaded month to Zstandard Parquet, one file per source archive. It streams each CSV out of its ZIP, drops NUL bytes, drops exact duplicate rows, resumes interrupted builds and writes a manifest with row counts and checksums.</li>
-<li>
-<code><a href="../reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> returns the rows whose key repeats in a month.</li>
-<li>
-<code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> query a built month as lazy dplyr tables, from the local cache or from any HTTP(S) host that serves the published layout.</li>
-<li>
-<code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code>, <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> and <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> add derived columns and tables without changing the Parquet files. <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with companies, IBGE codes and labels.</li>
-<li>The <code>empresasbr.cache_dir</code> option sets where downloads and builds live.</li>
+<ul><li>Added <code><a href="../reference/cnpj_months.html">cnpj_months()</a></code>, <code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> and <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to list and download monthly files. Downloads run in parallel, resume partial files and check sizes against the source listing.</li>
+<li>Added <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> to convert a month to Zstandard Parquet, one file per ZIP, with a manifest of rows, dropped duplicates and MD5 checksums.</li>
+<li>Added <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> for lazy queries of local builds or builds served over HTTP(S).</li>
+<li>Added <code><a href="../reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> to return the rows whose key repeats in a month.</li>
+<li>Added <code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code>, <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>, <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> and <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> for derived columns and joins.</li>
+<li>Added the <code>empresasbr.cache_dir</code> option to set the download and build directory.</li>
 </ul></div>
   </main></div>
 

@@ -1,8 +1,9 @@
 # empresasbr: Download and Query Brazilian CNPJ Open Data
 
 Downloads the open CNPJ company registry published by the Brazilian
-Federal Revenue Service, converts it to Parquet with DuckDB, and exposes
-it as lazy dplyr tables.
+Federal Revenue Service (Receita Federal) at
+<https://arquivos.receitafederal.gov.br/>, converts it to 'Parquet' with
+'DuckDB', and exposes it as lazy 'dplyr' tables.
 
 ## See also
 

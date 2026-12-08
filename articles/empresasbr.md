@@ -7,7 +7,7 @@ month, so the page shows the code without running it.
 
 ## Install
 
-Install the released version from r-universe.
+Install from r-universe.
 
 ``` r
 
@@ -17,7 +17,7 @@ install.packages(
 )
 ```
 
-Or install the development version from GitHub with pak.
+Or install from GitHub with pak.
 
 ``` r
 
