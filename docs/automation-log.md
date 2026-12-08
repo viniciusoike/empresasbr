@@ -62,3 +62,23 @@ tool left a `.playwright-mcp/` folder in the repo, which raised a check
 note.
 Protocol change: before a real-data output is committed, compare its totals
 with a direct count on the build. `.playwright-mcp/` is now ignored.
+
+## #35 pkgdown site (2026-12-07)
+
+Stages: spec by the orchestrator (Opus 5.5); no test stage, because the
+issue adds configuration only; implementer Opus 5.5 medium, about two
+minutes; visual review Sonnet 5.5 at desktop and phone widths; code review
+Sonnet 5.5. PR #45 opened 21:12 UTC, merged 21:59 UTC.
+Review rounds: visual review 1 (two fixes, the rest left as nits); code
+review 1, two P1 findings, both rejected as deliberate deviations and
+recorded in the PR body; CodeRabbit skipped.
+Vinicius touches: enabled GitHub Pages; merged the PR.
+Went well: the visual review caught a README line that linked the site to
+itself and data dictionary tables that overflowed on phones.
+Went wrong: `build_site_github_pages()` ignores `destination` and builds to
+`docs/` unless given `dest_dir`, which the implementer's local build did not
+exercise. The PR conflicted with #44 on the ignore files. After the first
+deploy, Pages still served `main` at the root, so every page except the
+home page returned 404 until the source was switched to `gh-pages`.
+Protocol change: an issue that deploys something is done only when the
+deployed URLs are checked, not when the workflow run is green.

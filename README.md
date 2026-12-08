@@ -1,4 +1,4 @@
-# empresasbr
+# empresasbr <a href="https://viniciusoike.github.io/empresasbr/"><img src="man/figures/logo.png" align="right" height="139" alt="empresasbr website" /></a>
 
 <!-- badges: start -->
 [![R-CMD-check](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml)
@@ -8,7 +8,9 @@
 
 empresasbr downloads the open CNPJ company registry published by Brazil's
 Federal Revenue Service (Receita Federal), converts it to Parquet with DuckDB,
-and exposes it as lazy dplyr tables.
+and exposes it as lazy dplyr tables. Version 0.2.0 will add the Simples
+Nacional and ECF sources and a public Parquet host, so you can query a month
+without building it.
 
 ## Installation
 
