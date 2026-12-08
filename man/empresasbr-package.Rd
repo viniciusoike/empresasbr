@@ -6,6 +6,8 @@
 \alias{empresasbr-package}
 \title{empresasbr: Download and Query Brazilian CNPJ Open Data}
 \description{
+\if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
+
 Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.
 }
 \seealso{
