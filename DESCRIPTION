@@ -1,6 +1,6 @@
 Package: empresasbr
 Title: Download and Query Brazilian CNPJ Open Data
-Version: 0.0.0.9000
+Version: 0.1.0
 Authors@R: 
     person("Vinicius", "Oike", , "viniciusoike@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0009-0005-8015-9189"))
