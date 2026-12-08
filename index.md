@@ -4,7 +4,9 @@
 
 empresasbr downloads the open CNPJ company registry published by the
 Receita Federal, converts it to Parquet with DuckDB, and exposes it as
-lazy dplyr tables.
+lazy dplyr tables. Version 0.2.0 will add the Simples Nacional and ECF
+sources and a public Parquet host, so you can query a month without
+building it.
 
 ## Installation
 

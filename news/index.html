@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">empresasbr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.0.0.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,28 +38,19 @@
     </div>
 
     <div class="section level2">
-<h2 class="pkg-version" data-toc-text="0.0.0.9000" id="empresasbr-0009000">empresasbr 0.0.0.9000<a class="anchor" aria-label="anchor" href="#empresasbr-0009000"></a></h2>
-<ul><li>Moved the source URL, share token, file patterns and month format into one configuration that can describe several sources (<a href="https://github.com/viniciusoike/empresasbr/issues/21" class="external-link">#21</a>).</li>
-<li>Added <code><a href="../reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> to return the rows whose key repeats in a month.</li>
-<li>Changed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> to warn about duplicated keys in every table with a key, not only <code>empresas</code>.</li>
-<li>Changed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> to drop exact duplicate rows, and blank rows that duplicate a key, within each source file. The manifest records the counts in <code>duplicate_rows</code> and <code>blank_rows</code>; files built without these columns are rebuilt.</li>
-<li>Changed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> and <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> to require <code>tables</code>; calling them without a selection now errors and lists the nine tables.</li>
-<li>Added the <code>empresasbr.cache_dir</code> option to set the default download and build directory.</li>
-<li>Added <code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code>, <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> and <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> for lazy derived columns and tables, and <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> to join establishments with companies, IBGE codes and labels.</li>
-<li>Changed <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> connections to also hold the month’s lookup tables.</li>
-<li>Added <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> for lazy local and HTTP(S) Parquet queries using the build manifest.</li>
-<li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> to verify Parquet sizes and checksums before resuming, rebuild changed source metadata, preserve published files during failed rebuilds and stop if the manifest cannot be published (<a href="https://github.com/viniciusoike/empresasbr/issues/3" class="external-link">#3</a>).</li>
-<li>Added <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code>, which converts a downloaded month to Zstandard Parquet with one file per source archive. It checks each ZIP, streams the CSV out of it without extracting, resumes interrupted builds and writes a manifest with rows, invalid dates, NUL bytes and MD5 checksums. It warns about empty files and duplicated <code>cnpj_basico</code> values in <code>empresas</code>.</li>
-<li>Conversion now drops NUL bytes, which pad some text fields in the source, and counts them.</li>
+<h2 class="pkg-version" data-toc-text="0.1.0" id="empresasbr-010">empresasbr 0.1.0<a class="anchor" aria-label="anchor" href="#empresasbr-010"></a></h2>
+<p>First release. It covers the CNPJ company registry.</p>
+<ul><li>
+<code><a href="../reference/cnpj_months.html">cnpj_months()</a></code> and <code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> list the published months and their files. <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> downloads the selected tables in parallel, resumes partial files and checks sizes against the source listing.</li>
 <li>
-<code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> saves the month listing as <code>files.csv</code>, so builds can check the downloads offline.</li>
-<li>Added <code><a href="../reference/cnpj_months.html">cnpj_months()</a></code>, <code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> and <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code>. Downloads run in parallel, resume partial files, retry incomplete ones and check sizes against the source listing. Files are cached by month under <code><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">tools::R_user_dir()</a></code> by default.</li>
-<li>Raised source retries to 10 attempts, with waits up to 1 minute for listings and 5 minutes for downloads. <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> gains <code>max_tries</code>.</li>
+<code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> converts a downloaded month to Zstandard Parquet, one file per source archive. It streams each CSV out of its ZIP, drops NUL bytes, drops exact duplicate rows, resumes interrupted builds and writes a manifest with row counts and checksums.</li>
 <li>
-<code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> lists an explicit month directly and reports a missing month without retrying.</li>
-<li>Preserved transport error causes after source retries and checked ZIP CRC integrity before source-spike extraction.</li>
-<li>Added source schemas and edge-case CSV fixtures for the nine roadmap tables.</li>
-<li>Added an opt-in source spike for WebDAV listing, download resume and faithful Parquet conversion, plus package checks and formatting in GitHub Actions.</li>
+<code><a href="../reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> returns the rows whose key repeats in a month.</li>
+<li>
+<code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> query a built month as lazy dplyr tables, from the local cache or from any HTTP(S) host that serves the published layout.</li>
+<li>
+<code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code>, <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> and <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> add derived columns and tables without changing the Parquet files. <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with companies, IBGE codes and labels.</li>
+<li>The <code>empresasbr.cache_dir</code> option sets where downloads and builds live.</li>
 </ul></div>
   </main></div>
 
