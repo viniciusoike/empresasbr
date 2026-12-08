@@ -6,7 +6,7 @@
 \alias{empresasbr-package}
 \title{empresasbr: Download and Query Brazilian CNPJ Open Data}
 \description{
-Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service, converts it to Parquet with DuckDB, and exposes it as lazy dplyr tables.
+Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service (Receita Federal) at \url{https://arquivos.receitafederal.gov.br/}, converts it to 'Parquet' with 'DuckDB', and exposes it as lazy 'dplyr' tables.
 }
 \seealso{
 Useful links:
