@@ -1,4 +1,4 @@
-# empresasbr 0.0.0.9000
+# empresasbr 0.1.0
 
 * Moved the source URL, share token, file patterns and month format into one
   configuration that can describe several sources (#21).
