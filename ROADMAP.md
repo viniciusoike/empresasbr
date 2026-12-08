@@ -230,10 +230,10 @@ Done when: a new month publishes without manual steps.
 
 ## Phase 8 — Documentation and release
 
-- [ ] README with installation and a minimal example.
-- [ ] Vignettes: getting started, data dictionary, municipal analysis
+- [x] README with installation and a minimal example.
+- [x] Vignettes: getting started, data dictionary, municipal analysis
       with IBGE codes.
-- [ ] pkgdown site.
+- [x] pkgdown site.
 - [ ] Publish 0.1.0 on r-universe; submit 0.2.0 to CRAN.
 
 ## Open decisions

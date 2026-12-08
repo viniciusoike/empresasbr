@@ -1,15 +1,20 @@
 # empresasbr <a href="https://viniciusoike.github.io/empresasbr/"><img src="man/figures/logo.png" align="right" height="139" alt="empresasbr website" /></a>
 
+<!-- badges: start -->
 [![R-CMD-check](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/viniciusoike/empresasbr/actions/workflows/R-CMD-check.yaml)
+[![r-universe](https://viniciusoike.r-universe.dev/badges/empresasbr)](https://viniciusoike.r-universe.dev/empresasbr)
+[![Lifecycle: experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
+<!-- badges: end -->
 
-empresasbr downloads the open CNPJ company registry published by the Receita
-Federal, converts it to Parquet with DuckDB, and exposes it as lazy dplyr
-tables. Version 0.2.0 will add the Simples Nacional and ECF sources and a
-public Parquet host, so you can query a month without building it.
+empresasbr downloads the open CNPJ company registry published by Brazil's
+Federal Revenue Service (Receita Federal), converts it to Parquet with DuckDB,
+and exposes it as lazy dplyr tables. Version 0.2.0 will add the Simples
+Nacional and ECF sources and a public Parquet host, so you can query a month
+without building it.
 
 ## Installation
 
-Install the released version from r-universe.
+Install from r-universe.
 
 ```r
 install.packages(
@@ -18,15 +23,13 @@ install.packages(
 )
 ```
 
-Install the development version from GitHub with pak.
+Or install from GitHub with pak.
 
 ```r
 pak::pak("viniciusoike/empresasbr")
 ```
 
-The package needs the `unzip` command on your system. A full month takes
-about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about
-17 GB during the build.
+`cnpj_build()` needs the `unzip` command on the `PATH`.
 
 ## Example
 
@@ -39,11 +42,11 @@ article walks through the full workflow.
 library(empresasbr)
 
 cnpj_months()
-cnpj_files("2026-09")
-cnpj_download(month = "2026-09", tables = c("empresas", "estabelecimentos"))
-cnpj_build(month = "2026-09", tables = c("empresas", "estabelecimentos"))
+cnpj_files("2026-11")
+cnpj_download(month = "2026-11", tables = c("empresas", "estabelecimentos"))
+cnpj_build(month = "2026-11", tables = c("empresas", "estabelecimentos"))
 
-establishments <- cnpj_tbl("estabelecimentos", month = "2026-09")
+establishments <- cnpj_tbl("estabelecimentos", month = "2026-11")
 result <- establishments |>
   dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
   dplyr::select(cnpj_basico, cnae_fiscal, uf) |>
@@ -58,10 +61,10 @@ small, so build them first.
 
 ```r
 lookups <- c("cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes")
-cnpj_download(month = "2026-09", tables = lookups)
-cnpj_build(month = "2026-09", tables = lookups)
+cnpj_download(month = "2026-11", tables = lookups)
+cnpj_build(month = "2026-11", tables = lookups)
 
-full <- cnpj_estabelecimentos_full(month = "2026-09")
+full <- cnpj_estabelecimentos_full(month = "2026-11")
 result <- full |>
   dplyr::filter(uf == "AC", situacao_cadastral == "02") |>
   dplyr::select(cnpj, razao_social, cnae_fiscal_descricao, municipio_ibge) |>
@@ -97,8 +100,11 @@ the same month directory, with a `manifest.csv`. Queries need only the
 Parquet files and the manifest, so you can remove the ZIPs after a completed
 build. Rebuilding still requires the ZIPs.
 
+A full month with all nine tables takes about 7.5 GB of ZIPs and 5.5 GB of
+Parquet, and disk use peaks at about 17 GB during the build.
+
 To query several tables on one connection, call
-`con <- cnpj_connect(month = "2026-09")`, use `dplyr::tbl(con, "empresas")`,
+`con <- cnpj_connect(month = "2026-11")`, use `dplyr::tbl(con, "empresas")`,
 and disconnect `con` when finished.
 
 ## Derived helpers
@@ -107,20 +113,21 @@ Derived helpers add columns to lazy tables without changing the Parquet
 files. `cnpj_add_cnpj()` adds the 14-digit CNPJ, `cnpj_add_ibge()` adds the
 IBGE municipality code, and `cnpj_add_labels()` adds descriptions for coded
 columns. `cnpj_cnaes_secundarias()` returns one row per secondary CNAE.
-`cnpj_estabelecimentos_full()` combines them over establishments joined with
-companies.
+`cnpj_estabelecimentos_full()` joins establishments with companies and applies
+the three `cnpj_add_*()` helpers.
 
 ## Remote queries
 
-`cnpj_tbl()`, `cnpj_connect()` and `cnpj_estabelecimentos_full()` can read a
-month from any HTTP(S) host that serves the published layout and supports
-byte-range requests. Pass the base URL as `base_url` and an explicit
-`month`. DuckDB then fetches the manifest and only the Parquet bytes the
-query needs. A public host arrives in version 0.2.0.
+`cnpj_tbl()`, `cnpj_connect()`, `cnpj_estabelecimentos_full()` and
+`cnpj_duplicates()` can read a build that you host yourself over HTTP(S).
+The server must hold `<month>/parquet/manifest.csv` and the files it lists,
+and it must support byte-range requests. Pass its URL as `base_url` with an
+explicit `month`. DuckDB then fetches the manifest and only the Parquet bytes
+the query needs.
 
 ## Data source
 
 The data come from the CNPJ open data portal of the Receita Federal
-(`https://arquivos.receitafederal.gov.br/`). The Receita Federal documents
+(<https://arquivos.receitafederal.gov.br/>, folder `Dados/Cadastros/CNPJ`). The Receita Federal documents
 the file layout in
 [cnpj-metadados.pdf](https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf).

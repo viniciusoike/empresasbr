@@ -18,3 +18,6 @@
 ^site$
 ^pkgdown$
 ^\.playwright-mcp$
+^doc$
+^Meta$
+^\.git$
