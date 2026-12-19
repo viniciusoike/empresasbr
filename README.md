@@ -14,7 +14,7 @@ without building it.
 
 ## Installation
 
-Install from r-universe.
+Install the released version from r-universe.
 
 ```r
 install.packages(
@@ -23,7 +23,7 @@ install.packages(
 )
 ```
 
-Or install from GitHub with pak.
+Or install the development version from GitHub with pak.
 
 ```r
 pak::pak("viniciusoike/empresasbr")

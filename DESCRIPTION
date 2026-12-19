@@ -1,6 +1,6 @@
 Package: empresasbr
 Title: Download and Query Brazilian CNPJ Open Data
-Version: 0.1.0
+Version: 0.1.0.9000
 Authors@R: 
     person("Vinicius", "Oike", , "viniciusoike@gmail.com", role = c("aut", "cre", "cph"),
            comment = c(ORCID = "0009-0005-8015-9189"))
@@ -22,7 +22,7 @@ Depends:
 Imports:
     cli,
     DBI,
-    dbplyr,
+    dbplyr (>= 2.6.0),
     dplyr,
     duckdb (>= 1.4.0),
     curl (>= 5.0.0),
