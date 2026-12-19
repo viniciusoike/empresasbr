@@ -22,7 +22,7 @@ Depends:
 Imports:
     cli,
     DBI,
-    dbplyr,
+    dbplyr (>= 2.6.0),
     dplyr,
     duckdb (>= 1.4.0),
     curl (>= 5.0.0),
