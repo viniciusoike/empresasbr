@@ -1,0 +1,38 @@
+# Changelog
+
+## empresasbr (development version)
+
+- Raised the minimum dbplyr version to 2.6.0, which recent duckdb
+  releases need for their dplyr translations.
+
+## empresasbr 0.1.0
+
+- Added
+  [`cnpj_months()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_months.md),
+  [`cnpj_files()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_files.md)
+  and
+  [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
+  to list and download monthly files. Downloads run in parallel, resume
+  partial files and check sizes against the source listing.
+- Added
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+  to convert a month to Zstandard Parquet, one file per ZIP, with a
+  manifest of rows, dropped duplicates and MD5 checksums.
+- Added
+  [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+  and
+  [`cnpj_tbl()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_tbl.md)
+  for lazy queries of local builds or builds served over HTTP(S).
+- Added
+  [`cnpj_duplicates()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_duplicates.md)
+  to return the rows whose key repeats in a month.
+- Added
+  [`cnpj_add_cnpj()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_cnpj.md),
+  [`cnpj_add_ibge()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_ibge.md),
+  [`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md),
+  [`cnpj_cnaes_secundarias()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cnaes_secundarias.md)
+  and
+  [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
+  for derived columns and joins.
+- Added the `empresasbr.cache_dir` option to set the download and build
+  directory.
