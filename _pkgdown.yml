@@ -1,6 +1,9 @@
 url: https://viniciusoike.github.io/empresasbr/
 destination: site
 
+development:
+  mode: auto
+
 template:
   bootstrap: 5
 
