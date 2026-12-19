@@ -82,3 +82,17 @@ deploy, Pages still served `main` at the root, so every page except the
 home page returned 404 until the source was switched to `gh-pages`.
 Protocol change: an issue that deploys something is done only when the
 deployed URLs are checked, not when the workflow run is green.
+
+## #39 Prepare the 0.1.0 release (2026-12-08)
+
+Stages: not recorded. The issue has no spec or handoff comments, so the
+model and time of each stage are unknown. PR #48 opened 00:11 UTC and merged
+00:19 UTC, with two commits made a minute before it opened.
+Review rounds: none recorded on the PR; CodeRabbit skipped.
+Vinicius touches: merged the PR. A separate session then opened PR #49,
+which rewrote `NEWS.md` and the `DESCRIPTION` text again, added the package
+to the r-universe registry and merged at 02:58 UTC.
+Went well: not recorded.
+Went wrong: PR #49 replaced the `NEWS.md` summary that PR #48 had merged two
+and a half hours earlier, so two PRs prepared the same release.
+Protocol change: none recorded at the time.
