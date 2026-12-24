@@ -44,9 +44,9 @@ collecting the results with
 
 ## Details
 
-The keys are `cnpj_basico` for `empresas`; `cnpj_basico`, `cnpj_ordem`
-and `cnpj_dv` for `estabelecimentos`; and `codigo` for the lookup
-tables. `socios` has no key.
+The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
+`cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; and `codigo` for the
+lookup tables. `socios` has no key.
 
 ## Examples
 

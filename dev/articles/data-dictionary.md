@@ -1,6 +1,6 @@
 # Data dictionary
 
-The Receita Federal publishes nine CNPJ tables each month. This page
+The Receita Federal publishes the CNPJ tables each month. This page
 lists the columns of each table as
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
 writes them to Parquet. The cleaning rule is the only change the build
@@ -131,6 +131,26 @@ One row per qualification code for partners and legal representatives.
 |:----------|:--------|:---------|
 | codigo    | VARCHAR | none     |
 | descricao | VARCHAR | none     |
+
+## simples
+
+One row per company that ever opted for Simples Nacional or MEI,
+identified by `cnpj_basico`.
+
+`opcao_simples` and `opcao_mei` are `S` for companies in the regime and
+`N` for the others. A company marked `S` can have an exclusion date in
+the future. In a few rows, the exclusion date falls one day before the
+option date. The build keeps these values.
+
+| Column                | Type    | Cleaning             |
+|:----------------------|:--------|:---------------------|
+| cnpj_basico           | VARCHAR | none                 |
+| opcao_simples         | VARCHAR | none                 |
+| data_opcao_simples    | DATE    | invalid_date_to_null |
+| data_exclusao_simples | DATE    | invalid_date_to_null |
+| opcao_mei             | VARCHAR | none                 |
+| data_opcao_mei        | DATE    | invalid_date_to_null |
+| data_exclusao_mei     | DATE    | invalid_date_to_null |
 
 ## Fixed codes
 

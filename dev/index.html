@@ -129,6 +129,8 @@
 <li><code>naturezas</code></li>
 <li><code>paises</code></li>
 <li><code>qualificacoes</code></li>
+<li>
+<code>simples</code> (from version 0.2.0)</li>
 </ul>
 </div>
 <div class="section level2">
@@ -136,7 +138,7 @@
 </h2>
 <p><code><a href="reference/cnpj_download.html">cnpj_download()</a></code> stores the ZIP files in the user cache directory given by <code>tools::R_user_dir("empresasbr", "cache")</code>, one subdirectory per month. Set <code>options(empresasbr.cache_dir = "path")</code> to use another directory. Running the download again skips complete files and resumes partial ones.</p>
 <p><code><a href="reference/cnpj_build.html">cnpj_build()</a></code> writes one Parquet file per ZIP under <code>parquet/&lt;table&gt;/</code> in the same month directory, with a <code>manifest.csv</code>. Queries need only the Parquet files and the manifest, so you can remove the ZIPs after a completed build. Rebuilding still requires the ZIPs.</p>
-<p>A full month with all nine tables takes about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about 17 GB during the build.</p>
+<p>The nine registry tables of a month take about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about 17 GB during the build. <code>simples</code> adds about 0.3 GB of ZIP and 0.2 GB of Parquet.</p>
 <p>To query several tables on one connection, call <code>con &lt;- cnpj_connect(month = "2026-11")</code>, use <code>dplyr::tbl(con, "empresas")</code>, and disconnect <code>con</code> when finished.</p>
 </div>
 <div class="section level2">

@@ -71,7 +71,7 @@
 
     
     
-<p>The Receita Federal publishes nine CNPJ tables each month. This page
+<p>The Receita Federal publishes the CNPJ tables each month. This page
 lists the columns of each table as <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> writes them
 to Parquet. The cleaning rule is the only change the build makes to a
 column. <code>none</code> keeps the source value,
@@ -504,6 +504,61 @@ representatives.</p>
 <td align="left">descricao</td>
 <td align="left">VARCHAR</td>
 <td align="left">none</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="simples">simples<a class="anchor" aria-label="anchor" href="#simples"></a>
+</h2>
+<p>One row per company that ever opted for Simples Nacional or MEI,
+identified by <code>cnpj_basico</code>.</p>
+<p><code>opcao_simples</code> and <code>opcao_mei</code> are
+<code>S</code> for companies in the regime and <code>N</code> for the
+others. A company marked <code>S</code> can have an exclusion date in
+the future. In a few rows, the exclusion date falls one day before the
+option date. The build keeps these values.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Column</th>
+<th align="left">Type</th>
+<th align="left">Cleaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">cnpj_basico</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">opcao_simples</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">data_opcao_simples</td>
+<td align="left">DATE</td>
+<td align="left">invalid_date_to_null</td>
+</tr>
+<tr class="even">
+<td align="left">data_exclusao_simples</td>
+<td align="left">DATE</td>
+<td align="left">invalid_date_to_null</td>
+</tr>
+<tr class="odd">
+<td align="left">opcao_mei</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">data_opcao_mei</td>
+<td align="left">DATE</td>
+<td align="left">invalid_date_to_null</td>
+</tr>
+<tr class="odd">
+<td align="left">data_exclusao_mei</td>
+<td align="left">DATE</td>
+<td align="left">invalid_date_to_null</td>
 </tr>
 </tbody>
 </table>

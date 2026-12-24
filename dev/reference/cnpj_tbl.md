@@ -24,7 +24,9 @@ cnpj_tbl(table, month = "latest", dir = NULL, base_url = NULL)
 
 - table:
 
-  One of the nine CNPJ table names.
+  One CNPJ table name. See
+  [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
+  for the table names.
 
 - month:
 

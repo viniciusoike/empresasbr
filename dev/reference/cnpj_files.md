@@ -19,8 +19,8 @@ cnpj_files(month = "latest")
 ## Value
 
 A data frame with one row per file and the columns `month`, `table`,
-`file`, `size` (bytes) and `url`. `table` is `NA` for files outside the
-nine CNPJ tables, such as `Simples.zip`.
+`file`, `size` (bytes) and `url`. `table` is `NA` for files that belong
+to none of the package's tables.
 
 ## Examples
 

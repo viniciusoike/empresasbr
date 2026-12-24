@@ -93,6 +93,7 @@ describes their columns.
 - `naturezas`
 - `paises`
 - `qualificacoes`
+- `simples` (from version 0.2.0)
 
 ## Cache
 
@@ -109,8 +110,9 @@ month directory, with a `manifest.csv`. Queries need only the Parquet
 files and the manifest, so you can remove the ZIPs after a completed
 build. Rebuilding still requires the ZIPs.
 
-A full month with all nine tables takes about 7.5 GB of ZIPs and 5.5 GB
+The nine registry tables of a month take about 7.5 GB of ZIPs and 5.5 GB
 of Parquet, and disk use peaks at about 17 GB during the build.
+`simples` adds about 0.3 GB of ZIP and 0.2 GB of Parquet.
 
 To query several tables on one connection, call
 `con <- cnpj_connect(month = "2026-11")`, use

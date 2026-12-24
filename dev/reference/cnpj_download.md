@@ -21,9 +21,9 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 - tables:
 
   One or more tables to download: `empresas`, `estabelecimentos`,
-  `socios`, `cnaes`, `motivos`, `municipios`, `naturezas`, `paises` or
-  `qualificacoes`. There is no default, because a full month takes
-  several gigabytes.
+  `socios`, `cnaes`, `motivos`, `municipios`, `naturezas`, `paises`,
+  `qualificacoes` or `simples`. There is no default, because a full
+  month takes several gigabytes.
 
 - dir:
 
