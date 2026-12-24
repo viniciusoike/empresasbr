@@ -193,3 +193,212 @@ test_that("source fixtures retain problematic bytes and fields", {
 test_that("unknown schemas fail before source access", {
   expect_snapshot(error = TRUE, empresasbr:::cnpj_schema("nonsense"))
 })
+
+test_that("the tax regime schema keeps identifiers as text and counts as integers", {
+  expect_identical(
+    cnpj_schema("regime_tributario"),
+    data.frame(
+      column = c(
+        "ano",
+        "cnpj",
+        "cnpj_da_scp",
+        "forma_de_tributacao",
+        "quantidade_de_escrituracoes"
+      ),
+      type = c("INTEGER", "VARCHAR", "VARCHAR", "VARCHAR", "INTEGER"),
+      cleaning = c("integer", "none", "none", "none", "integer")
+    )
+  )
+})
+
+test_that("the tax regime key is the year, the company and the SCP", {
+  expect_identical(
+    cnpj_keys[["regime_tributario"]],
+    c("ano", "cnpj", "cnpj_da_scp")
+  )
+})
+
+test_that("the ECF archives have the source's names, entries and date", {
+  dir <- local_ecf_dir()
+  expect_setequal(
+    list.files(dir),
+    c(
+      "entidades-lucro-arbitrado.zip",
+      "entidades-lucro-presumido.zip",
+      "entidades-lucro-real.zip"
+    )
+  )
+  entries <- lapply(
+    file.path(
+      dir,
+      c(
+        "entidades-lucro-arbitrado.zip",
+        "entidades-lucro-presumido.zip",
+        "entidades-lucro-real.zip"
+      )
+    ),
+    utils::unzip,
+    list = TRUE
+  )
+  expect_identical(
+    lapply(entries, function(x) x$Name),
+    list(
+      "Lucro Arbitrado.csv",
+      c("Lucro Presumido 2023.csv", "Lucro Presumido 2024.csv"),
+      "Lucro Real.csv"
+    )
+  )
+  dates <- unlist(lapply(entries, function(x) format(x$Date, "%Y-%m-%d")))
+  expect_identical(dates, rep("2026-01-15", 4))
+})
+
+test_that("the ECF fixtures keep the source's bytes", {
+  bytes <- read_ecf_bytes(local_ecf_dir())
+  expect_length(bytes, 4)
+  for (file in names(bytes)) {
+    codes <- as.integer(bytes[[file]])
+    # Printable ASCII and line endings only.
+    expect_true(all(codes %in% c(10L, 13L, 32:126)), info = file)
+    expect_false(any(bytes[[file]] == charToRaw('"')), info = file)
+    # Four delimiters per line, header included.
+    lines <- sum(codes == 10L)
+    expect_gt(lines, 1)
+    expect_equal(codes[length(codes)], 10L, info = file)
+    expect_equal(sum(bytes[[file]] == charToRaw(",")), 4 * lines, info = file)
+    # CRLF on every line of Lucro Arbitrado.csv, and nowhere else.
+    before_lf <- codes[which(codes == 10L) - 1L]
+    crlf <- file == "Lucro Arbitrado.csv"
+    expect_equal(sum(before_lf == 13L), if (crlf) lines else 0, info = file)
+    expect_equal(sum(codes == 13L), if (crlf) lines else 0, info = file)
+  }
+})
+
+test_that("every ECF header matches the tax regime schema", {
+  bytes <- read_ecf_bytes(local_ecf_dir())
+  columns <- cnpj_schema("regime_tributario")$column
+  for (file in names(bytes)) {
+    header <- strsplit(rawToChar(bytes[[file]]), "\r?\n")[[1]][[1]]
+    expect_identical(strsplit(header, ",")[[1]], columns, info = file)
+  }
+})
+
+test_that("the ECF fixtures reproduce the source's identifiers and SCP rows", {
+  rows <- read_ecf_rows(local_ecf_dir())
+  expect_equal(
+    grepl("^[0-9]{2}[.][0-9]{3}[.][0-9]{3}/[0-9]{4}-[0-9]{2}$", rows$cnpj),
+    rep(TRUE, nrow(rows))
+  )
+  expect_true("28.000.008/0002-00" %in% rows$cnpj)
+
+  # The SCP column lost its leading zeros, and 0 means no SCP.
+  scp <- rows[rows$cnpj == "29.000.009/0001-00", ]
+  expect_identical(
+    scp$cnpj_da_scp,
+    c("0", "31000001000100", "320000000100", "100")
+  )
+  expect_identical(scp$ano, rep("2024", 4))
+
+  # Two CNPJs of one company in the same year.
+  branches <- rows[startsWith(rows$cnpj, "28.000.008/"), ]
+  expect_identical(
+    branches$cnpj,
+    c("28.000.008/0001-00", "28.000.008/0002-00")
+  )
+  expect_identical(branches$ano, c("2024", "2024"))
+
+  expect_setequal(rows$quantidade_de_escrituracoes, c("1", "2", "3"))
+  # The company in the other fixtures.
+  expect_equal(sum(rows$cnpj == "00.012.345/0001-09"), 1)
+})
+
+test_that("each ECF tax regime label appears in every file it names", {
+  rows <- read_ecf_rows(local_ecf_dir())
+  expect_setequal(
+    rows$forma_de_tributacao,
+    c(
+      "LUCRO ARBITRADO",
+      "LUCRO PRESUMIDO",
+      "LUCRO REAL",
+      "LUCRO PRESUMIDO/ARBITRADO",
+      "LUCRO PRESUMIDO/REAL",
+      "LUCRO REAL/ARBITRADO",
+      "LUCRO PRESUMIDO/REAL/ARBITRADO"
+    )
+  )
+  rows$regime <- toupper(sub("^Lucro ([A-Za-z]+).*$", "\\1", rows$file))
+  filings <- split(
+    rows,
+    rows[c("ano", "cnpj", "cnpj_da_scp", "forma_de_tributacao")],
+    drop = TRUE
+  )
+  for (filing in filings) {
+    label <- filing$forma_de_tributacao[[1]]
+    named <- strsplit(sub("^LUCRO ", "", label), "/")[[1]]
+    expect_identical(
+      sort(filing$regime),
+      sort(named),
+      info = paste(filing$cnpj[[1]], label)
+    )
+  }
+})
+
+test_that("the tax regime key finds repeated labels and conflicting regimes", {
+  rows <- read_ecf_rows(local_ecf_dir())
+  key <- do.call(paste, rows[cnpj_keys[["regime_tributario"]]])
+  repeated <- rows[key %in% key[duplicated(key)], ]
+  labels <- lapply(
+    split(repeated$forma_de_tributacao, repeated$cnpj),
+    sort
+  )
+  conflicting <- lengths(lapply(labels, unique)) > 1
+
+  # Mixed labels repeat across the files they name.
+  expect_identical(
+    labels[!conflicting],
+    list(
+      "22.000.002/0001-00" = rep("LUCRO PRESUMIDO/ARBITRADO", 2),
+      "23.000.003/0001-00" = rep("LUCRO REAL/ARBITRADO", 2),
+      "24.000.004/0001-00" = rep("LUCRO PRESUMIDO/REAL/ARBITRADO", 3),
+      "25.000.005/0001-00" = rep("LUCRO PRESUMIDO/REAL", 2)
+    )
+  )
+  expect_identical(
+    labels[conflicting],
+    list(
+      "26.000.006/0001-00" = c(
+        "LUCRO PRESUMIDO",
+        "LUCRO PRESUMIDO/REAL",
+        "LUCRO PRESUMIDO/REAL"
+      ),
+      "27.000.007/0001-00" = c("LUCRO PRESUMIDO", "LUCRO REAL")
+    )
+  )
+
+  # The first conflict sits within one file, the second across two.
+  within <- rows[
+    rows$cnpj == "26.000.006/0001-00" & rows$file == "Lucro Presumido 2024.csv",
+  ]
+  expect_identical(
+    within$forma_de_tributacao,
+    c("LUCRO PRESUMIDO", "LUCRO PRESUMIDO/REAL")
+  )
+  across <- rows[rows$cnpj == "27.000.007/0001-00", ]
+  expect_identical(
+    across$file,
+    c("Lucro Presumido 2024.csv", "Lucro Real.csv")
+  )
+})
+
+test_that("the tax regime integer columns cast without loss", {
+  rows <- read_ecf_rows(local_ecf_dir())
+  schema <- cnpj_schema("regime_tributario")
+  integers <- schema$column[schema$cleaning == "integer"]
+  expect_identical(integers, c("ano", "quantidade_de_escrituracoes"))
+  for (column in integers) {
+    expect_identical(
+      as.character(as.integer(rows[[column]])),
+      rows[[column]],
+      info = column
+    )
+  }
+})
