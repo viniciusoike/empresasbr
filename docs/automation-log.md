@@ -182,7 +182,7 @@ decided before any code. The built table equals the source after padding.
 Went wrong: nothing in this issue.
 Protocol change: none.
 
-## #27 Tax regime helpers for establishments (2026-12-24)
+## #27 Add Simples, MEI and tax regime helpers (2026-12-24)
 
 Stages: same models. Proposal 19:36 UTC, decision 19:39, final spec 20:52,
 tests 21:00, implementation 21:05, review 21:13, fixes 21:17. PR #59 opened
