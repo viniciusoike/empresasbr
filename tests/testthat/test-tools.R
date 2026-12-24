@@ -60,6 +60,7 @@ test_that("spike.R downloads one file from the source and converts it", {
     request$userpwd,
     paste0(empresasbr_source$share_token, ":")
   )
+  expect_match(request$userpwd, "^.+:$")
   metrics <- utils::read.csv(file.path(output, "2026-09", "metrics.csv"))
   fixture <- readLines(test_path("fixtures", "cnaes.csv"))
   expect_equal(metrics$rows, length(fixture))
