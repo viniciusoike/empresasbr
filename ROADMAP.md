@@ -210,7 +210,7 @@ See [Simples and ECF spike notes](docs/phase-6.md).
       `Dados/Obrigacoes_Acessorias/ECF/entidades-*.zip`. These files are not
       monthly; check whether they hold one row per CNPJ and year. Encode the
       layouts from `entidades-regime-tributario-dicionarios/`.
-- [ ] Derived helpers that add Simples/MEI status and the tax regime to
+- [x] Derived helpers that add Simples/MEI status and the tax regime to
       `estabelecimentos` or `empresas`.
 - [ ] Move source paths and file patterns into one configuration that
       covers all three sources.

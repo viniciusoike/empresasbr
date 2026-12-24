@@ -147,7 +147,26 @@ files. `cnpj_add_cnpj()` adds the 14-digit CNPJ, `cnpj_add_ibge()` adds the
 IBGE municipality code, and `cnpj_add_labels()` adds descriptions for coded
 columns. `cnpj_cnaes_secundarias()` returns one row per secondary CNAE.
 `cnpj_estabelecimentos_full()` joins establishments with companies and applies
-the three `cnpj_add_*()` helpers.
+`cnpj_add_cnpj()`, `cnpj_add_ibge()` and `cnpj_add_labels()`.
+
+`cnpj_add_simples()` adds the Simples Nacional and MEI options of each company.
+`cnpj_add_regime()` adds the tax regime of each company in one year. They read
+the `simples`, `regime_tributario` and `imunes_isentas` tables, so build these
+first and use `cnpj_connect()`.
+
+```r
+con <- cnpj_connect(month = "2026-11")
+result <- dplyr::tbl(con, "empresas") |>
+  cnpj_add_simples() |>
+  cnpj_add_regime(2024) |>
+  dplyr::count(opcao_simples, regime_tributario) |>
+  dplyr::collect()
+DBI::dbDisconnect(con)
+```
+
+Companies in Simples Nacional do not file the ECF, so their
+`regime_tributario` is usually `NA`. The source does not have every regime in
+every year. `cnpj_add_regime()` warns about the missing ones.
 
 ## Remote queries
 
