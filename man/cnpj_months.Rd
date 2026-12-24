@@ -11,7 +11,7 @@ A character vector of months in \code{YYYY-MM} format, oldest first.
 }
 \description{
 Lists the monthly releases of the open CNPJ data published by the Receita
-Federal.
+Federal. The ECF files are not monthly, so they do not appear here.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

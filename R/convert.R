@@ -1,5 +1,10 @@
 # `input` is a file path or an unopened connection, such as `unz()`.
-cnpj_transcode <- function(input, output, chunk_size = 1024L * 1024L) {
+cnpj_transcode <- function(
+  input,
+  output,
+  chunk_size = 1024L * 1024L,
+  encoding = cnpj_source_config()$encoding
+) {
   src <- if (is.character(input)) file(input) else input
   open(src, "rb")
   on.exit(close(src))
@@ -20,17 +25,18 @@ cnpj_transcode <- function(input, output, chunk_size = 1024L * 1024L) {
       nul_bytes <- nul_bytes + sum(nul)
       bytes <- bytes[!nul]
     }
-    # Latin-1 is single-byte, so chunk boundaries cannot split a character.
-    text <- iconv(
-      rawToChar(bytes),
-      from = cnpj_source_config()$encoding,
-      to = "UTF-8"
-    )
-    writeBin(charToRaw(text), dest)
+    if (encoding != "UTF-8") {
+      # Latin-1 is single-byte, so chunk boundaries cannot split a character.
+      text <- iconv(rawToChar(bytes), from = encoding, to = "UTF-8")
+      bytes <- charToRaw(text)
+    }
+    writeBin(bytes, dest)
   }
   return(invisible(list(bytes = total, nul_bytes = nul_bytes)))
 }
 
+# `input` is one input of cnpj_transcode(), or a list of them for a table
+# split into several CSVs.
 cnpj_convert_csv <- function(
   input,
   output,
@@ -39,26 +45,38 @@ cnpj_convert_csv <- function(
   tmpdir = dirname(output)
 ) {
   schema <- cnpj_schema(table)
+  entry <- cnpj_source_config(names(cnpj_table_sources(table)))
   if (file.exists(output)) {
     cli::cli_abort("The output file already exists: {.path {output}}.")
   }
+  if (!is.list(input)) {
+    input <- list(input)
+  }
   # Keep tmpdir on the same file system as output so the final rename works.
-  utf8 <- tempfile(tmpdir = tmpdir, fileext = ".csv")
+  utf8 <- tempfile(rep("csv", length(input)), tmpdir, fileext = ".csv")
   partial <- tempfile(tmpdir = tmpdir, fileext = ".parquet")
   on.exit(unlink(c(utf8, partial)))
   started <- proc.time()[["elapsed"]]
-  transcoded <- cnpj_transcode(input, utf8)
+  transcoded <- list(bytes = 0, nul_bytes = 0)
+  for (i in seq_along(input)) {
+    result <- cnpj_transcode(input[[i]], utf8[[i]], encoding = entry$encoding)
+    transcoded <- Map(`+`, transcoded, result)
+  }
   transcoding_seconds <- proc.time()[["elapsed"]] - started
   quote <- function(x) as.character(DBI::dbQuoteString(con, x))
   columns <- paste(paste0(quote(schema$column), ": 'VARCHAR'"), collapse = ", ")
   reader <- paste0(
-    "read_csv(",
-    quote(utf8),
-    ", header = false, auto_detect = false, ",
-    "delim = ",
-    quote(cnpj_source_config()$delimiter),
-    ", quote = '\"', escape = '\"', ",
-    "columns = {",
+    "read_csv([",
+    paste(quote(utf8), collapse = ", "),
+    "], header = ",
+    tolower(entry$header),
+    ", auto_detect = false, delim = ",
+    quote(entry$delimiter),
+    ", quote = ",
+    quote(entry$quote),
+    ", escape = ",
+    quote(entry$quote),
+    ", columns = {",
     columns,
     "}, force_not_null = [",
     paste(quote(schema$column), collapse = ", "),
@@ -95,7 +113,8 @@ cnpj_convert_csv <- function(
           ", ''), ',', '.') AS ",
           schema$type[i],
           ")"
-        )
+        ),
+        integer = paste0("CAST(NULLIF(", column, ", '') AS INTEGER)")
       )
       return(paste(value, "AS", column))
     },
@@ -152,7 +171,7 @@ cnpj_convert_csv <- function(
     duplicate_rows = dedupe$duplicate_rows,
     blank_rows = dedupe$blank_rows,
     csv_bytes = transcoded$bytes,
-    utf8_bytes = file.info(utf8)$size,
+    utf8_bytes = sum(file.info(utf8)$size),
     parquet_bytes = file.info(partial)$size,
     transcoding_seconds = transcoding_seconds,
     conversion_seconds = elapsed
@@ -213,7 +232,7 @@ cnpj_dedupe <- function(query, reader, table, schema, con, duplicate_rows) {
       if (values$cleaning[i] == "invalid_date_to_null") {
         return(paste(column, "IS NULL"))
       }
-      if (values$cleaning[i] == "decimal_comma") {
+      if (values$cleaning[i] %in% c("decimal_comma", "integer")) {
         return(paste0("coalesce(", column, " = 0, true)"))
       }
       return(paste0("coalesce(regexp_full_match(", column, ", '0*'), true)"))

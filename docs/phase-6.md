@@ -189,3 +189,5 @@ schema.
 The ZIPs for Lucro Real, Lucro Presumido and Lucro Arbitrado still have the
 sizes recorded above, and their dictionaries describe the same five columns.
 The `regime_tributario` schema covers these three files only.
+On 2026-12-24, their dictionaries were in the ECF folder itself, for example
+`entidades-lucro-real-dicionario.csv`.

@@ -20,7 +20,26 @@ empresasbr_source <- list(
       ),
       encoding = "ISO-8859-1",
       delimiter = ";",
+      quote = "\"",
+      header = FALSE,
+      multiple_csvs = FALSE,
       layout_url = "https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf"
+    ),
+    # The source replaces these files under the same names. A snapshot is the
+    # month of the newest file that matches `snapshot_pattern`.
+    ecf = list(
+      path = "Dados/Obrigacoes_Acessorias/ECF/",
+      monthly = FALSE,
+      snapshot_pattern = "^entidades-.*[.]zip$",
+      file_patterns = c(
+        regime_tributario = "^entidades-lucro-(real|presumido|arbitrado)[.]zip$"
+      ),
+      encoding = "UTF-8",
+      delimiter = ",",
+      quote = "",
+      header = TRUE,
+      multiple_csvs = TRUE,
+      layout_url = "https://arquivos.receitafederal.gov.br/public.php/webdav/Dados/Obrigacoes_Acessorias/ECF/"
     )
   )
 )
@@ -42,6 +61,43 @@ cnpj_source_config <- function(source = "cnpj") {
     )
   }
   return(sources[[source]])
+}
+
+# Splits tables by source, as a named list with one vector of tables per
+# source. An explicit month cannot select tables of two sources, because each
+# source has its own months.
+cnpj_table_sources <- function(
+  tables,
+  month = "latest",
+  call = parent.frame()
+) {
+  sources <- lapply(empresasbr_source$sources, function(entry) {
+    return(intersect(tables, names(entry$file_patterns)))
+  })
+  sources <- sources[lengths(sources) > 0L]
+  if (length(sources) > 1L && !identical(month, "latest")) {
+    cli::cli_abort(
+      c(
+        "An explicit {.arg month} cannot select tables of more than one source.",
+        i = "Use {.code month = \"latest\"}, or a separate call for each group below.",
+        stats::setNames(
+          vapply(sources, \(x) cli::format_inline("{.val {x}}"), character(1)),
+          rep("*", length(sources))
+        )
+      ),
+      call = call
+    )
+  }
+  return(sources)
+}
+
+# The folder or URL that holds the months of a source. Snapshots of sources
+# that are not monthly go in a subfolder.
+cnpj_source_root <- function(source, root) {
+  if (cnpj_source_config(source)$monthly) {
+    return(root)
+  }
+  return(paste0(root, "/", source))
 }
 
 cnpj_source_url <- function(source = "cnpj", month = NULL, file = "") {
@@ -81,9 +137,11 @@ cnpj_listing_valid <- function(resp) {
 cnpj_source_listing <- function(
   path = "",
   max_tries = 10L,
-  backoff = function(n) min(2^n, 60)
+  backoff = function(n) min(2^n, 60),
+  source = "cnpj"
 ) {
-  req <- httr2::request(cnpj_source_url(file = path)) |>
+  entry <- cnpj_source_config(source)
+  req <- httr2::request(cnpj_source_url(source, file = path)) |>
     httr2::req_auth_basic(empresasbr_source$share_token, "") |>
     httr2::req_method("PROPFIND") |>
     httr2::req_headers(Depth = "1", `Cache-Control` = "no-cache") |>
@@ -108,8 +166,9 @@ cnpj_source_listing <- function(
       break
     }
     if (!inherits(resp, "error") && httr2::resp_status(resp) == 404L) {
+      folder <- if (entry$monthly) path else entry$path
       cli::cli_abort(
-        "The CNPJ source has no folder {.val {path}} (HTTP 404).",
+        "The CNPJ source has no folder {.val {folder}} (HTTP 404).",
         class = "empresasbr_source_not_found"
       )
     }
@@ -147,6 +206,19 @@ cnpj_source_listing <- function(
       c(d = "DAV:")
     ))
   )
+  if (!entry$monthly) {
+    modified <- xml2::xml_text(xml2::xml_find_first(
+      props,
+      "d:getlastmodified",
+      c(d = "DAV:")
+    ))
+    # curl reads the English month names in any locale.
+    result$modified <- format(
+      curl::parse_date(modified),
+      "%Y-%m-%dT%H:%M:%SZ",
+      tz = "UTC"
+    )
+  }
   return(result[!is.na(props), , drop = FALSE])
 }
 
