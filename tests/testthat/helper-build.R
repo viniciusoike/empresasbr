@@ -1,6 +1,9 @@
+# In the order of the test listing. Simples.zip is not last, as in the source,
+# so that listing order differs from the order of the source configuration.
 fixture_archives <- c(
   empresas = "Empresas0.zip",
   estabelecimentos = "Estabelecimentos0.zip",
+  simples = "Simples.zip",
   socios = "Socios0.zip",
   cnaes = "Cnaes.zip",
   motivos = "Motivos.zip",
@@ -11,10 +14,14 @@ fixture_archives <- c(
 )
 
 # Builds a download directory for one month from the CSV fixtures: one ZIP per
-# table plus the files.csv listing that cnpj_download() writes.
+# table plus the files.csv listing that cnpj_download() writes. The listing also
+# has a file outside the package's tables, which is not downloaded. With
+# `legacy_listing = TRUE`, that file is Simples.zip, as in the months
+# downloaded with version 0.1.0.
 local_month_dir <- function(
   month = "2026-09",
   extra = character(),
+  legacy_listing = FALSE,
   env = parent.frame()
 ) {
   testthat::skip_if_not(nzchar(Sys.which("zip")), "zip is not installed")
@@ -23,8 +30,17 @@ local_month_dir <- function(
   month_dir <- file.path(dir, month)
   dir.create(month_dir)
   archives <- c(fixture_archives, extra)
+  unmapped <- "Outros.zip"
+  if (legacy_listing) {
+    archives <- archives[names(archives) != "simples"]
+    unmapped <- "Simples.zip"
+  }
   tables <- names(archives)
   for (i in seq_along(archives)) {
+    if (tables[[i]] == "simples") {
+      file.copy(local_simples_zip(), file.path(month_dir, archives[[i]]))
+      next
+    }
     csv <- file.path(tempdir(), paste0("K3241.", toupper(tables[[i]])))
     file.copy(
       test_path("fixtures", paste0(tables[[i]], ".csv")),
@@ -36,7 +52,7 @@ local_month_dir <- function(
   }
   listing <- data.frame(
     table = c(tables, NA),
-    file = c(unname(archives), "Simples.zip"),
+    file = c(unname(archives), unmapped),
     size = c(file.size(file.path(month_dir, archives)), 100)
   )
   utils::write.csv(

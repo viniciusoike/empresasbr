@@ -3,18 +3,20 @@
     Code
       invisible(cnpj_build("2026-09", tables = all_tables, dir = dir))
     Message
-      i Converting 'Empresas0.zip' (1 of 9).
-      i Converting 'Estabelecimentos0.zip' (2 of 9).
-      i Converting 'Socios0.zip' (3 of 9).
-      i Converting 'Cnaes.zip' (4 of 9).
-      i Converting 'Motivos.zip' (5 of 9).
-      i Converting 'Municipios.zip' (6 of 9).
-      i Converting 'Naturezas.zip' (7 of 9).
-      i Converting 'Paises.zip' (8 of 9).
-      i Converting 'Qualificacoes.zip' (9 of 9).
-      v Built 9 Parquet files in '<dir>/2026-09/parquet'.
+      i Converting 'Empresas0.zip' (1 of 10).
+      i Converting 'Estabelecimentos0.zip' (2 of 10).
+      i Converting 'Simples.zip' (3 of 10).
+      i Converting 'Socios0.zip' (4 of 10).
+      i Converting 'Cnaes.zip' (5 of 10).
+      i Converting 'Motivos.zip' (6 of 10).
+      i Converting 'Municipios.zip' (7 of 10).
+      i Converting 'Naturezas.zip' (8 of 10).
+      i Converting 'Paises.zip' (9 of 10).
+      i Converting 'Qualificacoes.zip' (10 of 10).
+      v Built 10 Parquet files in '<dir>/2026-09/parquet'.
       empresas: 1 file, 1 row
       estabelecimentos: 1 file, 1 row, 1 invalid date (33.33% of date values)
+      simples: 1 file, 8 rows, 0 invalid dates (0.00% of date values)
       socios: 1 file, 1 row, 0 invalid dates (0.00% of date values)
       cnaes: 1 file, 1 row
       motivos: 1 file, 1 row
@@ -30,7 +32,7 @@
     Condition
       Error in `cnpj_build()`:
       ! Month "2026-08" has not been downloaded to '<dir>'.
-      i Run `cnpj_download(month = "2026-08", tables = c("empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes"))` first.
+      i Run `cnpj_download(month = "2026-08", tables = c("empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", "simples"))` first.
 
 ---
 
@@ -48,7 +50,7 @@
     Condition
       Error in `cnpj_build()`:
       ! `tables` is required.
-      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", or "qualificacoes".
+      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", or "simples".
 
 ---
 
@@ -61,11 +63,11 @@
 ---
 
     Code
-      cnpj_build(tables = "simples", dir = dir)
+      cnpj_build(tables = "clientes", dir = dir)
     Condition
       Error in `cnpj_build()`:
       ! `tables` must contain CNPJ table names.
-      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", and "qualificacoes".
+      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", and "simples".
 
 ---
 

@@ -38,16 +38,16 @@
     Condition
       Error in `cnpj_download()`:
       ! `tables` is required.
-      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", or "qualificacoes".
+      i Choose one or more of "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", or "simples".
 
 ---
 
     Code
-      cnpj_download(tables = "simples")
+      cnpj_download(tables = "clientes")
     Condition
       Error in `cnpj_download()`:
       ! `tables` must contain CNPJ table names.
-      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", and "qualificacoes".
+      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", and "simples".
 
 ---
 
@@ -56,7 +56,7 @@
     Condition
       Error in `cnpj_download()`:
       ! `tables` must contain CNPJ table names.
-      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", and "qualificacoes".
+      i Valid tables: "empresas", "estabelecimentos", "socios", "cnaes", "motivos", "municipios", "naturezas", "paises", "qualificacoes", and "simples".
 
 # cnpj_download() passes max_tries to the download loop
 

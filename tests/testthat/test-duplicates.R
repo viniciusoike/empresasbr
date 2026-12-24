@@ -31,6 +31,36 @@ test_that("cnpj_duplicates() uses every key column", {
   expect_equal(nrow(dplyr::collect(query)), 0)
 })
 
+test_that("conflicting Simples rows are kept, reported and returned", {
+  dir <- local_month_dir()
+  replace_month_archive(
+    dir,
+    "Simples.zip",
+    paste(
+      '"99990001";"S";"20200115";"00000000";"N";"00000000";"00000000"',
+      '"99990002";"S";"20200115";"00000000";"N";"00000000";"00000000"',
+      '"99990002";"N";"20200115";"20201231";"N";"00000000";"00000000"',
+      sep = "\n"
+    )
+  )
+  expect_snapshot(
+    manifest <- cnpj_build("2026-09", tables = "simples", dir = dir),
+    transform = hide_dir(dir)
+  )
+  expect_equal(manifest$rows, 3)
+  expect_equal(manifest$duplicate_rows, 0)
+  expect_equal(manifest$blank_rows, 0)
+
+  query <- cnpj_duplicates("simples", dir = dir)
+  on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  result <- dplyr::collect(query)
+  expect_named(result, cnpj_schema("simples")$column)
+  result <- result[order(result$opcao_simples), ]
+  expect_identical(result$cnpj_basico, c("99990002", "99990002"))
+  expect_identical(result$opcao_simples, c("N", "S"))
+  expect_equal(result$data_exclusao_simples, as.Date(c("2020-12-31", NA)))
+})
+
 test_that("cnpj_duplicates() rejects tables without a key", {
   expect_snapshot(error = TRUE, cnpj_duplicates("socios"))
   expect_snapshot(error = TRUE, cnpj_duplicates(c("empresas", "cnaes")))
