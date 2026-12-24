@@ -13,6 +13,12 @@
   [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md).
 - Added the `imunes_isentas` table to the download, build and query
   functions, and the `padded_codes` column to the build manifest.
+- Added
+  [`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+  and
+  [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+  to add the Simples Nacional and MEI options and the tax regime of a
+  year to lazy tables.
 
 ## empresasbr 0.1.0
 

@@ -177,11 +177,62 @@ and
 [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
 when the lookups are built.
 
+## Simples Nacional and tax regime
+
+[`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+adds `opcao_simples` and `opcao_mei`, which are `S` or `N`.
+[`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+adds `regime_tributario`, the tax regime of the company in one year.
+Both work on any lazy table with `cnpj_basico`.
+
+They need three more tables. `simples` is part of each month.
+`regime_tributario` and `imunes_isentas` come from the ECF, the annual
+income tax return, and are not monthly.
+
+``` r
+
+cnpj_download(month = "2026-11", tables = "simples")
+cnpj_build(month = "2026-11", tables = "simples")
+
+ecf_tables <- c("regime_tributario", "imunes_isentas")
+cnpj_download(tables = ecf_tables)
+cnpj_build(tables = ecf_tables)
+```
+
+[`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+opens the month and the most recent ECF snapshot on one connection.
+
+``` r
+
+con <- cnpj_connect(month = "2026-11")
+
+regimes <- dplyr::tbl(con, "empresas") |>
+  cnpj_add_simples() |>
+  cnpj_add_regime(2024) |>
+  dplyr::count(opcao_simples, regime_tributario) |>
+  dplyr::collect()
+
+DBI::dbDisconnect(con)
+```
+
+Companies without a return in the year get `NA` in `regime_tributario`.
+Companies in Simples Nacional do not file the ECF, so they usually get
+`NA`. A company with several regimes in the year gets all of them in one
+value, such as `ISENTO DO IRPJ; LUCRO PRESUMIDO`.
+
+The source does not have every regime in every year. For example, lucro
+presumido starts in 2019.
+[`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+warns about the regimes that are missing from the year.
+
 ## Establishments with company data
 
 [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
-joins establishments with companies by `cnpj_basico` and applies the
-three column helpers.
+joins establishments with companies by `cnpj_basico` and applies
+[`cnpj_add_cnpj()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_cnpj.md),
+[`cnpj_add_ibge()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_ibge.md)
+and
+[`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md).
 
 ``` r
 

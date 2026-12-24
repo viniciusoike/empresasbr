@@ -33,5 +33,9 @@
   : Add IBGE municipality codes
 - [`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md)
   : Add code labels
+- [`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+  : Add Simples Nacional and MEI options
+- [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+  : Add the tax regime of a year
 - [`cnpj_cnaes_secundarias()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cnaes_secundarias.md)
   : List secondary CNAEs as a long table

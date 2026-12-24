@@ -217,12 +217,53 @@ month, so it works on tables from <code><a href="../reference/cnpj_tbl.html">cnp
 <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> when the lookups are built.</p>
 </div>
 <div class="section level2">
+<h2 id="simples-nacional-and-tax-regime">Simples Nacional and tax regime<a class="anchor" aria-label="anchor" href="#simples-nacional-and-tax-regime"></a>
+</h2>
+<p><code><a href="../reference/cnpj_add_simples.html">cnpj_add_simples()</a></code> adds <code>opcao_simples</code> and
+<code>opcao_mei</code>, which are <code>S</code> or <code>N</code>.
+<code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> adds <code>regime_tributario</code>, the
+tax regime of the company in one year. Both work on any lazy table with
+<code>cnpj_basico</code>.</p>
+<p>They need three more tables. <code>simples</code> is part of each
+month. <code>regime_tributario</code> and <code>imunes_isentas</code>
+come from the ECF, the annual income tax return, and are not
+monthly.</p>
+<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="st">"simples"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, tables <span class="op">=</span> <span class="st">"simples"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">ecf_tables</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"regime_tributario"</span>, <span class="st">"imunes_isentas"</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="va">ecf_tables</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="va">ecf_tables</span><span class="op">)</span></span></code></pre></div>
+<p><code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> opens the month and the most recent ECF
+snapshot on one connection.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_connect.html">cnpj_connect</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="va">regimes</span> <span class="op">&lt;-</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/tbl.html" class="external-link">tbl</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"empresas"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cnpj_add_simples.html">cnpj_add_simples</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cnpj_add_regime.html">cnpj_add_regime</a></span><span class="op">(</span><span class="fl">2024</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">opcao_simples</span>, <span class="va">regime_tributario</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/compute.html" class="external-link">collect</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></code></pre></div>
+<p>Companies without a return in the year get <code>NA</code> in
+<code>regime_tributario</code>. Companies in Simples Nacional do not
+file the ECF, so they usually get <code>NA</code>. A company with
+several regimes in the year gets all of them in one value, such as
+<code>ISENTO DO IRPJ; LUCRO PRESUMIDO</code>.</p>
+<p>The source does not have every regime in every year. For example,
+lucro presumido starts in 2019. <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> warns
+about the regimes that are missing from the year.</p>
+</div>
+<div class="section level2">
 <h2 id="establishments-with-company-data">Establishments with company data<a class="anchor" aria-label="anchor" href="#establishments-with-company-data"></a>
 </h2>
 <p><code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with
-companies by <code>cnpj_basico</code> and applies the three column
-helpers.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
+companies by <code>cnpj_basico</code> and applies
+<code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code> and
+<code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>.</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">full</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">result</span> <span class="op">&lt;-</span> <span class="va">full</span> <span class="op">|&gt;</span></span>
@@ -240,7 +281,7 @@ company columns.</p>
 <p>The build drops exact copies and blank rows that share a key. It
 keeps rows with the same key and different values, and warns about them.
 <code><a href="../reference/cnpj_duplicates.html">cnpj_duplicates()</a></code> returns those rows.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">duplicates</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_duplicates.html">cnpj_duplicates</a></span><span class="op">(</span><span class="st">"empresas"</span>, month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
 <span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/compute.html" class="external-link">collect</a></span><span class="op">(</span><span class="va">duplicates</span><span class="op">)</span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">duplicates</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -256,7 +297,7 @@ does not accept it.</p>
 Pass the base URL as <code>base_url</code> and an explicit month. The
 server must hold <code>&lt;month&gt;/parquet/manifest.csv</code> and the
 files it lists, and it must support byte-range requests.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">establishments</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span></span>
 <span>  <span class="st">"estabelecimentos"</span>,</span>
 <span>  month <span class="op">=</span> <span class="st">"2026-11"</span>,</span>

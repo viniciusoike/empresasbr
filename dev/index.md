@@ -166,8 +166,36 @@ adds descriptions for coded columns.
 [`cnpj_cnaes_secundarias()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cnaes_secundarias.md)
 returns one row per secondary CNAE.
 [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
-joins establishments with companies and applies the three `cnpj_add_*()`
-helpers.
+joins establishments with companies and applies
+[`cnpj_add_cnpj()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_cnpj.md),
+[`cnpj_add_ibge()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_ibge.md)
+and
+[`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md).
+
+[`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+adds the Simples Nacional and MEI options of each company.
+[`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+adds the tax regime of each company in one year. They read the
+`simples`, `regime_tributario` and `imunes_isentas` tables, so build
+these first and use
+[`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md).
+
+``` r
+
+con <- cnpj_connect(month = "2026-11")
+result <- dplyr::tbl(con, "empresas") |>
+  cnpj_add_simples() |>
+  cnpj_add_regime(2024) |>
+  dplyr::count(opcao_simples, regime_tributario) |>
+  dplyr::collect()
+DBI::dbDisconnect(con)
+```
+
+Companies in Simples Nacional do not file the ECF, so their
+`regime_tributario` is usually `NA`. The source does not have every
+regime in every year.
+[`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+warns about the missing ones.
 
 ## Remote queries
 
