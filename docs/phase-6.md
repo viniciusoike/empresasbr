@@ -163,3 +163,29 @@ ECF:
   regimes come as one CSV covering all years.
 - The data carries no publication date. The only date is the file
   timestamp inside each ZIP.
+
+## Imunes e Isentas changed on 2026-12-08
+
+The source replaced `entidades-imunes-e-isentas.zip` after this spike, so
+every measurement of that file above is out of date, including its share of
+the ECF totals. The new file no longer has the five shared columns.
+
+| | Spike (2026-11-29) | Listed on 2026-12-23 |
+|---|---|---|
+| ZIP size | 11,228,730 bytes | 87,901,136 bytes |
+| CSVs inside | `Imunes e Isentas.csv` | Six, `imunes-e-isentas-2015-2016.csv` to `imunes-e-isentas-2025.csv` |
+| Delimiter | `,` | <code>&#124;</code> |
+| Columns | The five shared columns | Twelve, listed below |
+
+The new columns are `cnpj`, `razao_social`, `cod_scp`, `dt_ini`, `dt_fin`,
+`forma_trib`, `cod_tipo_entidade`, `tipo_entidade`, `sit_especial`, `cnae`,
+`cod_nat` and `f0000_ano`.
+
+These facts come from the folder listing, the dictionaries and the first and
+last 64 KB of the ZIP. The full file was not downloaded, so its row key, value
+ranges and defects are unknown. It needs a new profile before it gets a
+schema.
+
+The ZIPs for Lucro Real, Lucro Presumido and Lucro Arbitrado still have the
+sizes recorded above, and their dictionaries describe the same five columns.
+The `regime_tributario` schema covers these three files only.

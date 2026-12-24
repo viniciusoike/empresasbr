@@ -1,0 +1,2 @@
+# Fixtures reproduce source bytes, such as CRLF line endings.
+tests/testthat/fixtures/** -text
