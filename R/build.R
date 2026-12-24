@@ -121,10 +121,11 @@ cnpj_build <- function(
     recorded$parquet_bytes == cnpj_file_size(paths) &
     !is.na(recorded$duplicate_rows) &
     !is.na(recorded$blank_rows)
-  if (!is.null(files$modified)) {
-    # The source may replace a file with another of the same size.
-    modified <- as.POSIXct(files$modified, "UTC", format = "%Y-%m-%dT%H:%M:%SZ")
-    built <- built & file.mtime(paths) > modified
+  if (!cnpj_source_config(source)$monthly) {
+    # The source may replace a file with another of the same size. The time of
+    # these ZIPs is that of the download.
+    zips <- file.path(month_dir, files$file)
+    built <- built & file.mtime(paths) > file.mtime(zips)
   }
   built[is.na(built)] <- FALSE
   built[built] <- !is.na(recorded$md5[built]) &

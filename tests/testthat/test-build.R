@@ -1022,6 +1022,8 @@ test_that("cnpj_build() skips ECF files already built", {
   download_ecf(dir)
   original <- build_ecf(dir)
   paths <- file.path(dir, "ecf", "2026-12", "parquet", original$parquet_file)
+  zips <- file.path(dir, "ecf", "2026-12", original$source_file)
+  Sys.setFileTime(zips, as.POSIXct("2026-12-19 10:00:00", tz = "UTC"))
   Sys.setFileTime(paths, as.POSIXct("2026-12-20 10:00:00", tz = "UTC"))
   modified <- file.mtime(paths)
   expect_identical(build_ecf(dir), original)
@@ -1031,26 +1033,41 @@ test_that("cnpj_build() skips ECF files already built", {
 })
 
 test_that("cnpj_build() rebuilds an ECF file replaced by one of the same size", {
-  server <- local_ecf_server()
   archive <- "entidades-lucro-real.zip"
-  serve_real <- function(n, modified) {
-    row <- paste0("2023,29.000.009/0001-00,0,LUCRO REAL,", n)
-    entries <- list("Lucro Real.csv" = ecf_csv(row))
-    return(serve_ecf_zip(server, archive, entries, modified))
-  }
-  dir <- withr::local_tempdir()
-  path <- file.path(dir, "ecf", "2026-12", "parquet", "regime_tributario")
-  path <- file.path(path, "entidades-lucro-real.parquet")
+  # The last build of the old version runs before or after the source replaces
+  # the file.
+  for (build_after in c(FALSE, TRUE)) {
+    info <- paste("build after the replacement:", build_after)
+    server <- local_ecf_server()
+    serve_real <- function(n, modified) {
+      row <- paste0("2023,29.000.009/0001-00,0,LUCRO REAL,", n)
+      entries <- list("Lucro Real.csv" = ecf_csv(row))
+      return(serve_ecf_zip(server, archive, entries, modified))
+    }
+    dir <- withr::local_tempdir()
 
-  serve_real(1, "2026-12-01 07:00:00")
-  download_ecf(dir)
-  first <- build_ecf(dir)
-  Sys.setFileTime(path, as.POSIXct("2026-12-02 07:00:00", tz = "UTC"))
-  serve_real(2, "2026-12-03 07:00:00")
-  download_ecf(dir)
-  second <- build_ecf(dir)
-  expect_identical(second$source_bytes, first$source_bytes)
-  expect_identical(read_parquet(path)$quantidade_de_escrituracoes, 2L)
+    serve_real(1, "2026-12-01 07:00:00")
+    download_ecf(dir)
+    if (!build_after) {
+      first <- build_ecf(dir)
+    }
+    serve_real(2, "2026-12-03 07:00:00")
+    if (build_after) {
+      first <- build_ecf(dir)
+    }
+    download_ecf(dir)
+    second <- build_ecf(dir)
+
+    real <- second$source_file == archive
+    path <- file.path(dir, "ecf", "2026-12", "parquet")
+    path <- file.path(path, second$parquet_file[real])
+    expect_identical(second$source_bytes, first$source_bytes, info = info)
+    expect_identical(
+      read_parquet(path)$quantidade_de_escrituracoes,
+      2L,
+      info = info
+    )
+  }
 })
 
 test_that("cnpj_build() selects the newest or an explicit ECF snapshot", {

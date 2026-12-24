@@ -6,7 +6,9 @@
 # `server$listings` holds the folders listed, `server$downloads` one row per
 # file requested, with the byte where the transfer started, and
 # `server$options` the other arguments of the last curl::multi_download() call.
-# `server$cut` makes transfers fail: a named number of bytes per file.
+# `server$cut` makes transfers fail: a named number of bytes per file. As in
+# curl, a complete file gets the modified time of the source, unless the
+# `filetime` option is FALSE.
 local_source_server <- function(env = parent.frame()) {
   server <- new.env()
   server$root <- withr::local_tempdir(.local_envir = env)
@@ -25,7 +27,12 @@ local_source_server <- function(env = parent.frame()) {
     multi_download = function(urls, destfiles, resume = FALSE, ...) {
       server$options <- list(...)
       results <- lapply(seq_along(urls), function(i) {
-        return(server_transfer(server, urls[[i]], destfiles[[i]], resume))
+        result <- server_transfer(server, urls[[i]], destfiles[[i]], resume)
+        if (result$success && !isFALSE(server$options$filetime)) {
+          source <- file.path(server$root, server_path(urls[[i]]))
+          Sys.setFileTime(destfiles[[i]], file.mtime(source))
+        }
+        return(result)
       })
       return(do.call(rbind, results))
     },

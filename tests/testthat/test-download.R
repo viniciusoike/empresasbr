@@ -568,6 +568,87 @@ test_that("a replaced ECF file downloads from the start", {
   }
 })
 
+test_that("a ZIP without a recorded modified time downloads from the start", {
+  archive <- "entidades-lucro-presumido.zip"
+  # Each function leaves files.csv without the time of the local ZIPs.
+  forget <- list(
+    "no column" = function(path) {
+      listing <- utils::read.csv(path)
+      listing$modified <- NULL
+      utils::write.csv(listing, path, row.names = FALSE)
+    },
+    "empty time" = function(path) {
+      listing <- utils::read.csv(path)
+      listing$modified <- NA
+      utils::write.csv(listing, path, row.names = FALSE)
+    },
+    "invalid time" = function(path) {
+      listing <- utils::read.csv(path)
+      listing$modified <- "yesterday"
+      utils::write.csv(listing, path, row.names = FALSE)
+    },
+    "no file" = unlink
+  )
+  for (case in names(forget)) {
+    # The old version is complete, or stopped halfway.
+    for (kept in c(200, 90)) {
+      info <- paste0(case, ", ", kept, " old bytes")
+      server <- local_ecf_server(zipped = FALSE)
+      dir <- withr::local_tempdir()
+      download_ecf(dir)
+      snapshot_dir <- file.path(dir, "ecf", "2026-12")
+      path <- file.path(snapshot_dir, archive)
+      writeBin(file_bytes(path)[seq_len(kept)], path)
+      forget[[case]](file.path(snapshot_dir, "files.csv"))
+      server$downloads <- server$downloads[0, ]
+
+      replacement <- rep(as.raw(0xff), 200)
+      serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
+      download_ecf(dir)
+      # The other two ZIPs have no recorded time either.
+      expect_setequal(server$downloads$file, names(ecf_archives))
+      expect_identical(server$downloads$offset, c(0, 0, 0), info = info)
+      expect_identical(file_bytes(path), replacement, info = info)
+
+      # The times are now recorded, so nothing downloads again.
+      download_ecf(dir)
+      expect_identical(nrow(server$downloads), 3L, info = info)
+    }
+  }
+})
+
+test_that("monthly ZIPs resume even when files.csv has no modified time", {
+  server <- local_source_server()
+  serve_month(server, "2026-09", c("Cnaes.zip", "Empresas0.zip"))
+  dir <- withr::local_tempdir()
+  download <- function() {
+    return(suppressMessages(
+      cnpj_download("2026-09", tables = c("cnaes", "empresas"), dir = dir)
+    ))
+  }
+  download()
+  month_dir <- file.path(dir, "2026-09")
+  path <- file.path(month_dir, "Empresas0.zip")
+  bytes <- file_bytes(path)
+  for (listed in c(TRUE, FALSE)) {
+    writeBin(bytes[1:100], path)
+    if (!listed) {
+      unlink(file.path(month_dir, "files.csv"))
+    }
+    server$downloads <- server$downloads[0, ]
+    download()
+    expect_identical(server$downloads$file, "Empresas0.zip")
+    expect_equal(server$downloads$offset, 100)
+    expect_identical(file_bytes(path), bytes)
+    # Monthly ZIPs keep the time of the source.
+    expect_equal(
+      file.mtime(path),
+      as.POSIXct("2026-09-15 09:00:00", tz = "UTC"),
+      ignore_attr = TRUE
+    )
+  }
+})
+
 test_that("an interrupted replacement resumes the new version", {
   server <- local_ecf_server(zipped = FALSE)
   dir <- withr::local_tempdir()

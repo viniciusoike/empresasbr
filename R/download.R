@@ -103,7 +103,11 @@ cnpj_delete_replaced <- function(files, month_dir, call = parent.frame()) {
   if (file.exists(path)) {
     known <- utils::read.csv(path)
   }
-  recorded <- known$modified[match(files$file, known$file)]
+  recorded <- known$modified
+  if (is.null(recorded)) {
+    recorded <- rep(NA_character_, nrow(known))
+  }
+  recorded <- recorded[match(files$file, known$file)]
   # A local file without a recorded time may also be another version.
   unchanged <- (files$modified == recorded) %in% TRUE
   local <- file.exists(file.path(month_dir, files$file))
@@ -228,7 +232,7 @@ cnpj_download <- function(
 
   files$path <- file.path(month_dir, files$file)
   rownames(files) <- NULL
-  cnpj_fetch(files, max_tries = max_tries)
+  cnpj_fetch(files, max_tries = max_tries, source_time = monthly)
   return(invisible(files))
 }
 
@@ -316,7 +320,15 @@ cnpj_resolve_month <- function(month, call = parent.frame()) {
   return(month)
 }
 
-cnpj_fetch <- function(files, max_tries = 10L, backoff = \(n) min(2^n, 300)) {
+# With `source_time = FALSE`, the local files keep the time of the download
+# instead of the modified time given by the source. cnpj_build() needs that
+# time to find the Parquet files that are older than their ZIP.
+cnpj_fetch <- function(
+  files,
+  max_tries = 10L,
+  backoff = \(n) min(2^n, 300),
+  source_time = TRUE
+) {
   dir <- dirname(files$path[[1L]])
   cnpj_check_sizes(files)
   done <- cnpj_file_size(files$path) == files$size
@@ -348,6 +360,7 @@ cnpj_fetch <- function(files, max_tries = 10L, backoff = \(n) min(2^n, 300)) {
       low_speed_limit = 1024,
       # Fail on HTTP errors instead of writing error pages into the ZIPs.
       failonerror = TRUE,
+      filetime = source_time,
       userpwd = paste0(empresasbr_source$share_token, ":"),
       useragent = "empresasbr (https://github.com/viniciusoike/empresasbr)"
     )
