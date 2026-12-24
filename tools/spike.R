@@ -21,7 +21,9 @@ if (!grepl("^[a-z_]+$", table)) {
   cli::cli_abort("{.arg table} must be a schema table name.")
 }
 
-source <- getFromNamespace("cnpj_source", "empresasbr")
+source <- getFromNamespace("cnpj_source_config", "empresasbr")()
+source_url <- getFromNamespace("cnpj_source_url", "empresasbr")
+share_token <- getFromNamespace("empresasbr_source", "empresasbr")$share_token
 if (!table %in% names(source$file_patterns)) {
   cli::cli_abort("{.arg table} is not a CNPJ source table.")
 }
@@ -66,7 +68,7 @@ if (nrow(selected) != 1L || !is.finite(selected$size) || selected$size <= 0) {
   cli::cli_abort("The source listing has no valid size for {.val {filename}}.")
 }
 expected_size <- selected$size
-url <- paste0(source$base_url, month, "/", filename)
+url <- source_url("cnpj", month, filename)
 attempts_path <- file.path(run_dir, "download-attempts.csv")
 attempts <- data.frame(
   stage = character(),
@@ -91,7 +93,7 @@ download_once <- function(stage, timeout) {
       connecttimeout = 30,
       low_speed_time = 120,
       low_speed_limit = 1024,
-      userpwd = paste0(source$share_token, ":"),
+      userpwd = paste0(share_token, ":"),
       useragent = "empresasbr phase-0 source spike"
     ),
     error = function(err) {
