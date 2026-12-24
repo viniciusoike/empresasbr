@@ -1,6 +1,7 @@
 # empresasbr (development version)
 
-* Added the layout of the ECF lucro files, `regime_tributario`, not built yet.
+* Added the columns of the ECF tax regime files (lucro real, presumido and
+  arbitrado) to `inst/schema.csv`.
 * Raised the minimum dbplyr version to 2.6.0, which recent duckdb releases
   need for their dplyr translations.
 
