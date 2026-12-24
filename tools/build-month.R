@@ -6,7 +6,8 @@
 args <- commandArgs(trailingOnly = TRUE)
 month <- if (length(args) >= 1L) args[[1L]] else "latest"
 output_dir <- if (length(args) >= 2L) args[[2L]] else "build-output"
-tables <- names(getFromNamespace("cnpj_source", "empresasbr")$file_patterns)
+source_config <- getFromNamespace("cnpj_source_config", "empresasbr")
+tables <- names(source_config("cnpj")$file_patterns)
 
 # The source often fails for minutes at a time, and a full month has taken
 # several calls. Each call resumes the files that are already complete.
