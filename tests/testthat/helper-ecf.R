@@ -256,11 +256,7 @@ padded_message <- function(messages) {
 # Removes `padded_codes` from a manifest, as in the builds made before the
 # column existed.
 drop_padded_codes <- function(parquet_dir) {
-  path <- file.path(parquet_dir, "manifest.csv")
-  manifest <- utils::read.csv(path, colClasses = "character")
-  manifest$padded_codes <- NULL
-  utils::write.csv(manifest, path, row.names = FALSE)
-  return(invisible(path))
+  return(drop_manifest_column(parquet_dir, "padded_codes"))
 }
 
 # The fixtures repeat keys across files, so every build of them warns.

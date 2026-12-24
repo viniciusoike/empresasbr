@@ -544,3 +544,130 @@ test_that("cnpj_tbl() reads the published table of immune and exempt entities", 
     )
   }
 })
+
+# Interrupted builds ---------------------------------------------------------
+
+test_that("queries stop at a table whose build did not finish", {
+  dir <- local_incomplete_month()
+  older <- local_month_dir("2026-08")
+  record_build("2026-08", tables = "empresas", dir = older)
+  file.copy(file.path(older, "2026-08"), dir, recursive = TRUE)
+  # The check needs only the Parquet files and their manifest.
+  drop_sources(file.path(dir, "2026-09"))
+
+  for (month in c("latest", "2026-09")) {
+    for (query in list(cnpj_tbl, cnpj_duplicates)) {
+      expect_incomplete(
+        query("empresas", month = month, dir = dir),
+        "empresas",
+        "2026-09"
+      )
+    }
+  }
+  # The complete table of the same build and the older month can be read.
+  expect_no_warning(cnaes <- collect_table("cnaes", dir = dir))
+  expect_equal(nrow(cnaes), 1)
+  older <- collect_table("empresas", month = "2026-08", dir = dir)
+  expect_equal(nrow(older), 1)
+})
+
+test_that("one row marked incomplete is enough to stop a query", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  record_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
+  manifest <- saved_manifest(dir)
+  manifest$table_complete <- manifest$source_file != "Empresas1.zip"
+  utils::write.csv(
+    manifest,
+    file.path(dir, "2026-09", "parquet", "manifest.csv"),
+    row.names = FALSE
+  )
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+  expect_warning(con <- cnpj_connect(dir = dir), "empresas")
+  expect_identical(describe_connection(con)$tables, "cnaes")
+})
+
+test_that("cnpj_tbl() ignores an incomplete table that the query does not use", {
+  # The connection of cnpj_tbl() also holds lookup tables, such as cnaes.
+  dir <- local_incomplete_month(c(cnaes = "Cnaes2.zip"))
+  expect_no_warning(empresas <- collect_table("empresas", dir = dir))
+  expect_equal(nrow(empresas), 1)
+  expect_incomplete(cnpj_tbl("cnaes", dir = dir), "cnaes", "2026-09")
+})
+
+test_that("cnpj_connect() leaves incomplete tables out with a warning", {
+  dir <- local_incomplete_month()
+  drop_sources(file.path(dir, "2026-09"))
+  for (month in c("latest", "2026-09")) {
+    expect_warning(con <- cnpj_connect(month, dir = dir), "empresas")
+    expect_identical(describe_connection(con)$tables, "cnaes")
+  }
+
+  dir <- local_incomplete_month(tables = "empresas")
+  expect_error(suppressWarnings(cnpj_connect(dir = dir)), "complete")
+})
+
+test_that("an incomplete published build is reported", {
+  dir <- local_incomplete_month()
+  local_published_build(dir)
+  for (query in list(cnpj_tbl, cnpj_duplicates)) {
+    expect_incomplete(
+      query("empresas", month = "2026-09", base_url = published_url),
+      "empresas",
+      "2026-09",
+      published = TRUE
+    )
+  }
+  expect_no_warning(
+    cnaes <- collect_table("cnaes", month = "2026-09", base_url = published_url)
+  )
+  expect_equal(nrow(cnaes), 1)
+  expect_warning(
+    con <- cnpj_connect("2026-09", base_url = published_url),
+    "empresas"
+  )
+  expect_identical(describe_connection(con)$tables, "cnaes")
+})
+
+test_that("an incomplete ECF snapshot follows the same rules", {
+  dir <- local_month_and_snapshots()
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  # Lucro Real is the last file of the snapshot.
+  break_archive(file.path(snapshot_dir, "entidades-lucro-real.zip"))
+  fail_build(tables = "regime_tributario", dir = dir, overwrite = TRUE)
+  drop_sources(snapshot_dir)
+  local_published_build(dir)
+  month_tables <- c("cnaes", "empresas")
+
+  for (query in list(cnpj_tbl, cnpj_duplicates)) {
+    for (month in c("latest", "2026-12")) {
+      expect_incomplete(
+        query("regime_tributario", month = month, dir = dir),
+        "regime_tributario",
+        "2026-12"
+      )
+    }
+    expect_incomplete(
+      query("regime_tributario", month = "2026-12", base_url = published_url),
+      "regime_tributario",
+      "2026-12",
+      published = TRUE
+    )
+  }
+
+  for (ecf in list(NULL, "latest", "2026-12")) {
+    expect_warning(
+      con <- cnpj_connect(dir = dir, ecf = ecf),
+      "regime_tributario"
+    )
+    expect_identical(describe_connection(con)$tables, month_tables)
+  }
+  expect_warning(
+    con <- cnpj_connect("2026-09", base_url = published_url, ecf = "2026-12"),
+    "regime_tributario"
+  )
+  expect_identical(describe_connection(con)$tables, month_tables)
+
+  # The older snapshot is complete.
+  expect_no_warning(con <- cnpj_connect(dir = dir, ecf = "2026-10"))
+  expect_equal(describe_connection(con)$rows, 15)
+})
