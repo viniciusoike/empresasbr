@@ -11,6 +11,8 @@
 - Added the `regime_tributario` table to the download, build and query
   functions, and the `ecf` argument to
   [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md).
+- Added the `imunes_isentas` table to the download, build and query
+  functions, and the `padded_codes` column to the build manifest.
 
 ## empresasbr 0.1.0
 

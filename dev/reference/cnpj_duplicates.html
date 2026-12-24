@@ -69,8 +69,9 @@ function shows them.</p>
 
 <dt id="arg-month">month<a class="anchor" aria-label="anchor" href="#arg-month"></a></dt>
 <dd><p>A month in <code>YYYY-MM</code> format, or an ECF snapshot for
-<code>regime_tributario</code>. <code>"latest"</code> selects the most recent local build of the
-table's source. Remote reads require an explicit value.</p></dd>
+<code>regime_tributario</code> and <code>imunes_isentas</code>. <code>"latest"</code> selects the most
+recent local build of the table's source. Remote reads require an explicit
+value.</p></dd>
 
 
 <dt id="arg-dir">dir<a class="anchor" aria-label="anchor" href="#arg-dir"></a></dt>
@@ -92,7 +93,8 @@ collecting the results with <code>DBI::dbDisconnect(dbplyr::remote_con(query))</
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The keys are <code>cnpj_basico</code> for <code>empresas</code> and <code>simples</code>; <code>cnpj_basico</code>,
 <code>cnpj_ordem</code> and <code>cnpj_dv</code> for <code>estabelecimentos</code>; <code>ano</code>, <code>cnpj</code> and
-<code>cnpj_da_scp</code> for <code>regime_tributario</code>; and <code>codigo</code> for the lookup tables.
+<code>cnpj_da_scp</code> for <code>regime_tributario</code>; <code>cnpj</code>, <code>cod_scp</code>, <code>dt_ini</code> and
+<code>dt_fin</code> for <code>imunes_isentas</code>; and <code>codigo</code> for the lookup tables.
 <code>socios</code> has no key.</p>
     </div>
 

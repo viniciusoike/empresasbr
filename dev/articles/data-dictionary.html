@@ -72,14 +72,20 @@
     
     
 <p>The Receita Federal publishes the CNPJ tables each month. The last
-table, <code>regime_tributario</code>, comes from the ECF files, which
-are not monthly. This page lists the columns of each table as
+two tables, <code>regime_tributario</code> and
+<code>imunes_isentas</code>, come from the ECF files, which are not
+monthly. This page lists the columns of each table as
 <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> writes them to Parquet. The cleaning rule is
 the only change the build makes to a column. <code>none</code> keeps the
 source value, <code>decimal_comma</code> reads numbers written with a
 decimal comma, <code>integer</code> reads whole numbers and turns empty
 values into <code>NA</code>, and <code>invalid_date_to_null</code> turns
 invalid dates into <code>NA</code>.</p>
+<p>Two rules apply only to <code>imunes_isentas</code>.
+<code>date_dmy</code> reads dates written as <code>dd/mm/yyyy</code> and
+turns any other value into <code>NA</code>. <code>pad_cnae</code> adds a
+leading zero to codes of exactly six digits and keeps every other value.
+The manifest counts the padded codes in <code>padded_codes</code>.</p>
 <div class="section level2">
 <h2 id="empresas">empresas<a class="anchor" aria-label="anchor" href="#empresas"></a>
 </h2>
@@ -624,6 +630,111 @@ last changed the files.</p>
 </tr>
 <tr class="odd">
 <td align="left">quantidade_de_escrituracoes</td>
+<td align="left">INTEGER</td>
+<td align="left">integer</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="imunes_isentas">imunes_isentas<a class="anchor" aria-label="anchor" href="#imunes_isentas"></a>
+</h2>
+<p>One row per return and period, for entities that are immune or exempt
+from the income tax. The rows come from the ECF, as in
+<code>regime_tributario</code>, and are stored in the same snapshot.</p>
+<p>The two tables have different units. Here a row is one return, and it
+covers the period from <code>dt_ini</code> to <code>dt_fin</code>. In
+<code>regime_tributario</code>, a row is a company, year, SCP and
+regime, with the number of returns filed. That table does not hold
+immune or exempt returns.</p>
+<p><code>cnpj</code>, <code>cod_scp</code>, <code>dt_ini</code> and
+<code>dt_fin</code> identify a row. A company can have several rows in
+the same year.</p>
+<ul>
+<li>A special event, such as a merger or a partial spin-off, can split
+the year into periods. <code>sit_especial</code> names the event.</li>
+<li>A few companies file returns with different values of
+<code>forma_trib</code> in the same year.</li>
+<li>A company can file returns for its SCPs.</li>
+</ul>
+<p><code>cnpj</code> is the full CNPJ with punctuation.
+<code>cod_scp</code> is <code>0</code> when the return is for the
+company itself. From 2017 on, any other value is the CNPJ of the SCP,
+and some of these lost a leading zero. Before 2017, it is a free code.
+The build does not pad it.</p>
+<p><code>razao_social</code> is the name on that return, so it can
+change between years. The source removes accents and breaks some of
+them. <code>ASSOCIAÇÃO</code> can appear as <code>ASSOCIAAAO</code> with
+two invisible control characters. The build keeps the names as they
+are.</p>
+<p><code>tipo_entidade</code> is the label of
+<code>cod_tipo_entidade</code>. The source leaves the label of code
+<code>16</code> empty. <code>f0000_ano</code> is the year of the
+return.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Column</th>
+<th align="left">Type</th>
+<th align="left">Cleaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">cnpj</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">razao_social</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">cod_scp</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">dt_ini</td>
+<td align="left">DATE</td>
+<td align="left">date_dmy</td>
+</tr>
+<tr class="odd">
+<td align="left">dt_fin</td>
+<td align="left">DATE</td>
+<td align="left">date_dmy</td>
+</tr>
+<tr class="even">
+<td align="left">forma_trib</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">cod_tipo_entidade</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">tipo_entidade</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">sit_especial</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">cnae</td>
+<td align="left">VARCHAR</td>
+<td align="left">pad_cnae</td>
+</tr>
+<tr class="odd">
+<td align="left">cod_nat</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">f0000_ano</td>
 <td align="left">INTEGER</td>
 <td align="left">integer</td>
 </tr>

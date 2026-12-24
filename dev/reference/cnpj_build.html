@@ -65,8 +65,9 @@ archive starts. ZIP files are kept.</p>
 
 <dl><dt id="arg-month">month<a class="anchor" aria-label="anchor" href="#arg-month"></a></dt>
 <dd><p>A month in <code>YYYY-MM</code> format, or <code>"latest"</code> for the most recent
-month downloaded to <code>dir</code>. For <code>regime_tributario</code>, <code>month</code> is a snapshot.
-Use <code>"latest"</code> to select <code>regime_tributario</code> together with monthly tables.</p></dd>
+month downloaded to <code>dir</code>. For <code>regime_tributario</code> and <code>imunes_isentas</code>,
+<code>month</code> is a snapshot. Use <code>"latest"</code> to select them together with monthly
+tables.</p></dd>
 
 
 <dt id="arg-tables">tables<a class="anchor" aria-label="anchor" href="#arg-tables"></a></dt>
@@ -88,39 +89,43 @@ default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></d
     <p>Invisibly, the manifest rows for the selected tables: a data frame
 with the columns <code>month</code>, <code>table</code>, <code>source_file</code>, <code>source_bytes</code>,
 <code>parquet_file</code> (relative to the Parquet directory), <code>parquet_bytes</code>,
-<code>rows</code>, <code>invalid_dates</code>, <code>nul_bytes</code>, <code>duplicate_rows</code>, <code>blank_rows</code>
-and <code>md5</code>. For ECF files, <code>month</code> holds the snapshot.</p>
+<code>rows</code>, <code>invalid_dates</code>, <code>nul_bytes</code>, <code>duplicate_rows</code>, <code>blank_rows</code>,
+<code>padded_codes</code> and <code>md5</code>. <code>padded_codes</code> is <code>NA</code> for files built before the
+column existed. For ECF files, <code>month</code> holds the snapshot.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>The conversion keeps the source columns and values. It fixes only the
-encoding, column types, invalid dates (which become <code>NA</code>) and decimal
-commas, and it drops NUL bytes, which some text fields use as padding.
-Identifiers stay as character.</p>
+encoding, column types, invalid dates (which become <code>NA</code>), decimal commas and
+CNAE codes that lost their leading zero in <code>imunes_isentas</code>, and it drops NUL
+bytes, which some text fields use as padding. Identifiers stay as character.</p>
 <p>Within each source file, rows that share a key lose two kinds of duplicate:
 exact copies, and blank rows when the key also has a complete row. A row is
 blank when every column outside the key is empty, zero or <code>NA</code>. Rows with
 the same key and different values are kept. <code>socios</code> has no key, so only
 its exact copies are dropped.</p>
 <p>Parquet files are written to <code>&lt;dir&gt;/&lt;month&gt;/parquet/&lt;table&gt;/</code>, next to a
-<code>manifest.csv</code> with the source file, row count, number of invalid dates
-and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file. Files already in
-the manifest are skipped when their size and checksum match and their
-source metadata is unchanged. Rebuilds keep the previous Parquet file
-until its replacement is ready. After the build, the function reports
-rows per table and the share of invalid dates, and warns about empty
+<code>manifest.csv</code> with the source file, row count, number of invalid dates and
+NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
+file. Files already in the manifest are skipped when their size and checksum
+match and their source metadata is unchanged. Rebuilds keep the previous
+Parquet file until its replacement is ready. After the build, the function
+reports rows per table and the share of invalid dates, and warns about empty
 files and duplicated keys. <code><a href="cnpj_duplicates.html">cnpj_duplicates()</a></code> returns those rows.</p>
     </div>
     <div class="section level2">
     <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>
 
 
-<p><code>regime_tributario</code> is built from the ECF snapshot that <code><a href="cnpj_download.html">cnpj_download()</a></code>
-stores in <code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/</code>. Its Parquet files and manifest go to
-<code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>. A ZIP can hold several CSV files, and all of
-them go to the same Parquet file. The build stops if the header of a CSV
-differs from the columns the package expects. Rows that repeat a key in
-different ZIP files are kept.</p>
+<p><code>regime_tributario</code> and <code>imunes_isentas</code> are built from the ECF snapshot that
+<code><a href="cnpj_download.html">cnpj_download()</a></code> stores in <code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/</code>. Their Parquet files and
+manifest go to <code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>. A ZIP can hold several CSV
+files, and all of them go to the same Parquet file. The build stops if the
+header of a CSV differs from the columns the package expects. Rows that
+repeat a key in different ZIP files are kept.</p>
+<p>In <code>imunes_isentas</code>, a six-digit <code>cnae</code> gets a leading zero, and
+<code>padded_codes</code> counts these values. Names keep the broken accents of the
+source.</p>
     </div>
 
     <div class="section level2">

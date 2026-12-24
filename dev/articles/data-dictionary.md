@@ -1,14 +1,20 @@
 # Data dictionary
 
-The Receita Federal publishes the CNPJ tables each month. The last
-table, `regime_tributario`, comes from the ECF files, which are not
-monthly. This page lists the columns of each table as
+The Receita Federal publishes the CNPJ tables each month. The last two
+tables, `regime_tributario` and `imunes_isentas`, come from the ECF
+files, which are not monthly. This page lists the columns of each table
+as
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
 writes them to Parquet. The cleaning rule is the only change the build
 makes to a column. `none` keeps the source value, `decimal_comma` reads
 numbers written with a decimal comma, `integer` reads whole numbers and
 turns empty values into `NA`, and `invalid_date_to_null` turns invalid
 dates into `NA`.
+
+Two rules apply only to `imunes_isentas`. `date_dmy` reads dates written
+as `dd/mm/yyyy` and turns any other value into `NA`. `pad_cnae` adds a
+leading zero to codes of exactly six digits and keeps every other value.
+The manifest counts the padded codes in `padded_codes`.
 
 ## empresas
 
@@ -190,6 +196,54 @@ last changed the files.
 | cnpj_da_scp                 | VARCHAR | none     |
 | forma_de_tributacao         | VARCHAR | none     |
 | quantidade_de_escrituracoes | INTEGER | integer  |
+
+## imunes_isentas
+
+One row per return and period, for entities that are immune or exempt
+from the income tax. The rows come from the ECF, as in
+`regime_tributario`, and are stored in the same snapshot.
+
+The two tables have different units. Here a row is one return, and it
+covers the period from `dt_ini` to `dt_fin`. In `regime_tributario`, a
+row is a company, year, SCP and regime, with the number of returns
+filed. That table does not hold immune or exempt returns.
+
+`cnpj`, `cod_scp`, `dt_ini` and `dt_fin` identify a row. A company can
+have several rows in the same year.
+
+- A special event, such as a merger or a partial spin-off, can split the
+  year into periods. `sit_especial` names the event.
+- A few companies file returns with different values of `forma_trib` in
+  the same year.
+- A company can file returns for its SCPs.
+
+`cnpj` is the full CNPJ with punctuation. `cod_scp` is `0` when the
+return is for the company itself. From 2017 on, any other value is the
+CNPJ of the SCP, and some of these lost a leading zero. Before 2017, it
+is a free code. The build does not pad it.
+
+`razao_social` is the name on that return, so it can change between
+years. The source removes accents and breaks some of them. `ASSOCIAÇÃO`
+can appear as `ASSOCIAAAO` with two invisible control characters. The
+build keeps the names as they are.
+
+`tipo_entidade` is the label of `cod_tipo_entidade`. The source leaves
+the label of code `16` empty. `f0000_ano` is the year of the return.
+
+| Column            | Type    | Cleaning |
+|:------------------|:--------|:---------|
+| cnpj              | VARCHAR | none     |
+| razao_social      | VARCHAR | none     |
+| cod_scp           | VARCHAR | none     |
+| dt_ini            | DATE    | date_dmy |
+| dt_fin            | DATE    | date_dmy |
+| forma_trib        | VARCHAR | none     |
+| cod_tipo_entidade | VARCHAR | none     |
+| tipo_entidade     | VARCHAR | none     |
+| sit_especial      | VARCHAR | none     |
+| cnae              | VARCHAR | pad_cnae |
+| cod_nat           | VARCHAR | none     |
+| f0000_ano         | INTEGER | integer  |
 
 ## Fixed codes
 

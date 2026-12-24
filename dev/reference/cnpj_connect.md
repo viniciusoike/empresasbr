@@ -53,14 +53,14 @@ an HTTP server that supports byte-range requests.
 
 ## ECF snapshots
 
-`regime_tributario` is not monthly.
+`regime_tributario` and `imunes_isentas` are not monthly.
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
-writes it to `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the
+writes them to `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the
 snapshot described in
 [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md).
 The `ecf` argument selects the snapshot to open next to the month. A
-published build has the same layout, with the snapshot in
-`<base_url>/ecf/<YYYY-MM>/parquet/`.
+snapshot can hold one of the tables or both. A published build has the
+same layout, with the snapshot in `<base_url>/ecf/<YYYY-MM>/parquet/`.
 
 ## Examples
 

@@ -16,16 +16,16 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 - month:
 
   A month in `YYYY-MM` format, or `"latest"` for the most recent
-  release. For `regime_tributario`, `month` is a snapshot, and only the
-  current one can be downloaded. Use `"latest"` to select
-  `regime_tributario` together with monthly tables.
+  release. For `regime_tributario` and `imunes_isentas`, `month` is a
+  snapshot, and only the current one can be downloaded. Use `"latest"`
+  to select them together with monthly tables.
 
 - tables:
 
   One or more tables to download: `empresas`, `estabelecimentos`,
   `socios`, `cnaes`, `motivos`, `municipios`, `naturezas`, `paises`,
-  `qualificacoes`, `simples` or `regime_tributario`. There is no
-  default, because a full month takes several gigabytes.
+  `qualificacoes`, `simples`, `regime_tributario` or `imunes_isentas`.
+  There is no default, because a full month takes several gigabytes.
 
 - dir:
 
@@ -49,15 +49,20 @@ and an extra `path` column. For ECF files, `month` holds the snapshot.
 
 ## ECF snapshots
 
-`regime_tributario` comes from the ECF files, which are not monthly. The
-source replaces them under the same names and keeps only the current
-ones. The package stores them as a snapshot in `<dir>/ecf/<YYYY-MM>/`.
-The label is the month (UTC) in which the source last changed one of its
+`regime_tributario` and `imunes_isentas` come from the ECF files, which
+are not monthly. The source replaces them under the same names and keeps
+only the current ones. The package stores them as a snapshot in
+`<dir>/ecf/<YYYY-MM>/`, and both tables share the same snapshot. The
+label is the month (UTC) in which the source last changed one of its
 `entidades-*.zip` files. The folder has the same layout as a month
 folder: the ZIP files, `files.csv` with the source listing, and the
 `parquet` directory written by
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md).
 For these files, `files.csv` also records the last-modified time.
+
+`imunes_isentas` has one row per return of an immune or exempt entity
+for one period. `regime_tributario` covers the other tax regimes, with
+one row per company, year, SCP and regime in each source file.
 
 When the source has replaced a file since the last download, the
 function deletes the local ZIP and downloads the new one from the start.

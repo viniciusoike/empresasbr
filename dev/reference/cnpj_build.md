@@ -18,9 +18,9 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 - month:
 
   A month in `YYYY-MM` format, or `"latest"` for the most recent month
-  downloaded to `dir`. For `regime_tributario`, `month` is a snapshot.
-  Use `"latest"` to select `regime_tributario` together with monthly
-  tables.
+  downloaded to `dir`. For `regime_tributario` and `imunes_isentas`,
+  `month` is a snapshot. Use `"latest"` to select them together with
+  monthly tables.
 
 - tables:
 
@@ -44,14 +44,16 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 Invisibly, the manifest rows for the selected tables: a data frame with
 the columns `month`, `table`, `source_file`, `source_bytes`,
 `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
-`rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows` and
-`md5`. For ECF files, `month` holds the snapshot.
+`rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`,
+`padded_codes` and `md5`. `padded_codes` is `NA` for files built before
+the column existed. For ECF files, `month` holds the snapshot.
 
 ## Details
 
 The conversion keeps the source columns and values. It fixes only the
-encoding, column types, invalid dates (which become `NA`) and decimal
-commas, and it drops NUL bytes, which some text fields use as padding.
+encoding, column types, invalid dates (which become `NA`), decimal
+commas and CNAE codes that lost their leading zero in `imunes_isentas`,
+and it drops NUL bytes, which some text fields use as padding.
 Identifiers stay as character.
 
 Within each source file, rows that share a key lose two kinds of
@@ -62,24 +64,29 @@ no key, so only its exact copies are dropped.
 
 Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 `manifest.csv` with the source file, row count, number of invalid dates
-and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file.
-Files already in the manifest are skipped when their size and checksum
-match and their source metadata is unchanged. Rebuilds keep the previous
-Parquet file until its replacement is ready. After the build, the
-function reports rows per table and the share of invalid dates, and
-warns about empty files and duplicated keys.
+and NUL bytes, dropped rows, padded codes, and the MD5 checksum of each
+Parquet file. Files already in the manifest are skipped when their size
+and checksum match and their source metadata is unchanged. Rebuilds keep
+the previous Parquet file until its replacement is ready. After the
+build, the function reports rows per table and the share of invalid
+dates, and warns about empty files and duplicated keys.
 [`cnpj_duplicates()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_duplicates.md)
 returns those rows.
 
 ## ECF snapshots
 
-`regime_tributario` is built from the ECF snapshot that
+`regime_tributario` and `imunes_isentas` are built from the ECF snapshot
+that
 [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
-stores in `<dir>/ecf/<YYYY-MM>/`. Its Parquet files and manifest go to
+stores in `<dir>/ecf/<YYYY-MM>/`. Their Parquet files and manifest go to
 `<dir>/ecf/<YYYY-MM>/parquet/`. A ZIP can hold several CSV files, and
 all of them go to the same Parquet file. The build stops if the header
 of a CSV differs from the columns the package expects. Rows that repeat
 a key in different ZIP files are kept.
+
+In `imunes_isentas`, a six-digit `cnae` gets a leading zero, and
+`padded_codes` counts these values. Names keep the broken accents of the
+source.
 
 ## Examples
 

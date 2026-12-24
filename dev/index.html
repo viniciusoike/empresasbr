@@ -133,13 +133,17 @@
 <code>simples</code> (from version 0.2.0)</li>
 <li>
 <code>regime_tributario</code> (from version 0.2.0)</li>
+<li>
+<code>imunes_isentas</code> (from version 0.2.0)</li>
 </ul>
 <p><code>regime_tributario</code> holds the tax regime that companies declare in the ECF, their annual income tax return. It covers lucro real, lucro presumido and lucro arbitrado. Each source file has one row per company, year, SCP (silent partnership) and regime. A company can have several rows in a year. It files one return for each SCP. A mixed regime, such as <code>LUCRO PRESUMIDO/REAL</code>, appears once in each source file it names. In a few cases, the source gives conflicting regimes. The build keeps all these rows.</p>
-<p>The ECF files are not monthly. The source replaces them from time to time. The package stores them in a snapshot, labelled with the month in which the source last changed the files, and <code>month</code> selects a snapshot for this table.</p>
+<p><code>imunes_isentas</code> holds the ECF returns of entities that are immune or exempt from the income tax. Each row is one return for one period, from <code>dt_ini</code> to <code>dt_fin</code>, so a company can have several rows in a year. The table also has the entity’s name, type, CNAE and legal nature, which <code>regime_tributario</code> lacks. Names keep the broken accents of the source, and <code>cod_scp</code> holds free codes before 2017.</p>
+<p>The ECF files are not monthly. The source replaces them from time to time. The package stores them in a snapshot, labelled with the month in which the source last changed the files, and <code>month</code> selects a snapshot for these tables.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="st">"regime_tributario"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="st">"regime_tributario"</span><span class="op">)</span></span>
-<span><span class="va">regimes</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span><span class="st">"regime_tributario"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="reference/cnpj_download.html">cnpj_download</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"regime_tributario"</span>, <span class="st">"imunes_isentas"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="reference/cnpj_build.html">cnpj_build</a></span><span class="op">(</span>tables <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"regime_tributario"</span>, <span class="st">"imunes_isentas"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">regimes</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span><span class="st">"regime_tributario"</span><span class="op">)</span></span>
+<span><span class="va">exempt</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/cnpj_tbl.html">cnpj_tbl</a></span><span class="op">(</span><span class="st">"imunes_isentas"</span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="cache">Cache<a class="anchor" aria-label="anchor" href="#cache"></a>
@@ -147,7 +151,7 @@
 <p><code><a href="reference/cnpj_download.html">cnpj_download()</a></code> stores the ZIP files in the user cache directory given by <code>tools::R_user_dir("empresasbr", "cache")</code>, one subdirectory per month. Set <code>options(empresasbr.cache_dir = "path")</code> to use another directory. Running the download again skips complete files and resumes partial ones. ECF snapshots go in <code>ecf/&lt;YYYY-MM&gt;/</code>, with the same layout as a month.</p>
 <p><code><a href="reference/cnpj_build.html">cnpj_build()</a></code> writes one Parquet file per ZIP under <code>parquet/&lt;table&gt;/</code> in the same month directory, with a <code>manifest.csv</code>. Queries need only the Parquet files and the manifest, so you can remove the ZIPs after a completed build. Rebuilding still requires the ZIPs.</p>
 <p>The nine registry tables of a month take about 7.5 GB of ZIPs and 5.5 GB of Parquet, and disk use peaks at about 17 GB during the build. <code>simples</code> adds about 0.3 GB of ZIP and 0.2 GB of Parquet.</p>
-<p>To query several tables on one connection, call <code>con &lt;- cnpj_connect(month = "2026-11")</code>, use <code>dplyr::tbl(con, "empresas")</code>, and disconnect <code>con</code> when finished. The connection also has <code>regime_tributario</code> when a snapshot is built. Use the <code>ecf</code> argument to choose the snapshot. The first eight digits of its <code>cnpj</code> column match <code>cnpj_basico</code>.</p>
+<p>To query several tables on one connection, call <code>con &lt;- cnpj_connect(month = "2026-11")</code>, use <code>dplyr::tbl(con, "empresas")</code>, and disconnect <code>con</code> when finished. The connection also has the ECF tables of a built snapshot. Use the <code>ecf</code> argument to choose the snapshot. The first eight digits of their <code>cnpj</code> column match <code>cnpj_basico</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="derived-helpers">Derived helpers<a class="anchor" aria-label="anchor" href="#derived-helpers"></a>
@@ -162,7 +166,7 @@
 <div class="section level2">
 <h2 id="data-source">Data source<a class="anchor" aria-label="anchor" href="#data-source"></a>
 </h2>
-<p>The data come from the CNPJ open data portal of the Receita Federal (<a href="https://arquivos.receitafederal.gov.br/" class="external-link uri">https://arquivos.receitafederal.gov.br/</a>, folder <code>Dados/Cadastros/CNPJ</code>). The Receita Federal documents the file layout in <a href="https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf" class="external-link">cnpj-metadados.pdf</a>. The tax regime comes from the folder <code>Dados/Obrigacoes_Acessorias/ECF</code> of the same portal.</p>
+<p>The data come from the CNPJ open data portal of the Receita Federal (<a href="https://arquivos.receitafederal.gov.br/" class="external-link uri">https://arquivos.receitafederal.gov.br/</a>, folder <code>Dados/Cadastros/CNPJ</code>). The Receita Federal documents the file layout in <a href="https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf" class="external-link">cnpj-metadados.pdf</a>. The ECF tables come from the folder <code>Dados/Obrigacoes_Acessorias/ECF</code> of the same portal.</p>
 </div>
 </div>
   </main><aside class="col-md-3"><div class="links">

@@ -100,10 +100,11 @@ extension and require an HTTP server that supports byte-range requests.</p>
     <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>
 
 
-<p><code>regime_tributario</code> is not monthly. <code><a href="cnpj_build.html">cnpj_build()</a></code> writes it to
-<code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>, where <code>&lt;YYYY-MM&gt;</code> is the snapshot described
-in <code><a href="cnpj_download.html">cnpj_download()</a></code>. The <code>ecf</code> argument selects the snapshot to open next
-to the month. A published build has the same layout, with the snapshot in
+<p><code>regime_tributario</code> and <code>imunes_isentas</code> are not monthly. <code><a href="cnpj_build.html">cnpj_build()</a></code>
+writes them to <code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>, where <code>&lt;YYYY-MM&gt;</code> is the
+snapshot described in <code><a href="cnpj_download.html">cnpj_download()</a></code>. The <code>ecf</code> argument selects the
+snapshot to open next to the month. A snapshot can hold one of the tables or
+both. A published build has the same layout, with the snapshot in
 <code>&lt;base_url&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>.</p>
     </div>
 
