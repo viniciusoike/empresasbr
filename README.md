@@ -88,13 +88,33 @@ describes their columns.
 - `paises`
 - `qualificacoes`
 - `simples` (from version 0.2.0)
+- `regime_tributario` (from version 0.2.0)
+
+`regime_tributario` holds the tax regime that companies declare in the ECF,
+their annual income tax return. It covers lucro real, lucro presumido and
+lucro arbitrado. Each source file has one row per company, year, SCP (silent
+partnership) and regime. A company can have several rows in a year. It files
+one return for each SCP. A mixed regime, such as `LUCRO PRESUMIDO/REAL`,
+appears once in each source file it names. In a few cases, the source gives
+conflicting regimes. The build keeps all these rows.
+
+The ECF files are not monthly. The source replaces them from time to time, so
+the package stores them as dated snapshots, and `month` selects a snapshot
+for this table.
+
+```r
+cnpj_download(tables = "regime_tributario")
+cnpj_build(tables = "regime_tributario")
+regimes <- cnpj_tbl("regime_tributario")
+```
 
 ## Cache
 
 `cnpj_download()` stores the ZIP files in the user cache directory given by
 `tools::R_user_dir("empresasbr", "cache")`, one subdirectory per month. Set
 `options(empresasbr.cache_dir = "path")` to use another directory. Running
-the download again skips complete files and resumes partial ones.
+the download again skips complete files and resumes partial ones. ECF
+snapshots go in `ecf/<YYYY-MM>/`, with the same layout as a month.
 
 `cnpj_build()` writes one Parquet file per ZIP under `parquet/<table>/` in
 the same month directory, with a `manifest.csv`. Queries need only the
@@ -107,7 +127,9 @@ about 0.3 GB of ZIP and 0.2 GB of Parquet.
 
 To query several tables on one connection, call
 `con <- cnpj_connect(month = "2026-11")`, use `dplyr::tbl(con, "empresas")`,
-and disconnect `con` when finished.
+and disconnect `con` when finished. The connection also has
+`regime_tributario` when a snapshot is built. Use the `ecf` argument to choose
+the snapshot. The first eight digits of its `cnpj` column match `cnpj_basico`.
 
 ## Derived helpers
 
@@ -123,7 +145,8 @@ the three `cnpj_add_*()` helpers.
 `cnpj_tbl()`, `cnpj_connect()`, `cnpj_estabelecimentos_full()` and
 `cnpj_duplicates()` can read a build that you host yourself over HTTP(S).
 The server must hold `<month>/parquet/manifest.csv` and the files it lists,
-and it must support byte-range requests. Pass its URL as `base_url` with an
+and it must support byte-range requests. ECF snapshots go in
+`ecf/<YYYY-MM>/parquet/`. Pass the server's URL as `base_url` with an
 explicit `month`. DuckDB then fetches the manifest and only the Parquet bytes
 the query needs.
 
@@ -133,3 +156,5 @@ The data come from the CNPJ open data portal of the Receita Federal
 (<https://arquivos.receitafederal.gov.br/>, folder `Dados/Cadastros/CNPJ`). The Receita Federal documents
 the file layout in
 [cnpj-metadados.pdf](https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf).
+The tax regime comes from the folder `Dados/Obrigacoes_Acessorias/ECF` of the
+same portal.
