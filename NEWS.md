@@ -1,5 +1,7 @@
 # empresasbr (development version)
 
+* Added the columns of the ECF tax regime files (lucro real, presumido and
+  arbitrado) to `inst/schema.csv`.
 * Raised the minimum dbplyr version to 2.6.0, which recent duckdb releases
   need for their dplyr translations.
 * Added the Simples Nacional and MEI columns to `inst/schema.csv`.
