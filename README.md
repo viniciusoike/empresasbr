@@ -98,9 +98,9 @@ one return for each SCP. A mixed regime, such as `LUCRO PRESUMIDO/REAL`,
 appears once in each source file it names. In a few cases, the source gives
 conflicting regimes. The build keeps all these rows.
 
-The ECF files are not monthly. The source replaces them from time to time, so
-the package stores them as dated snapshots, and `month` selects a snapshot
-for this table.
+The ECF files are not monthly. The source replaces them from time to time. The
+package stores them in a snapshot, labelled with the month in which the source
+last changed the files, and `month` selects a snapshot for this table.
 
 ```r
 cnpj_download(tables = "regime_tributario")

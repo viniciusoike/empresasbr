@@ -6,16 +6,16 @@
 #' not the source ZIP files. For remote data, `base_url` points to a directory
 #' containing `<month>/parquet/manifest.csv` and the paths listed in it.
 #'
+#' Keep the connection open while using lazy tables, then call
+#' [DBI::dbDisconnect()] when finished. Remote reads use DuckDB's `httpfs`
+#' extension and require an HTTP server that supports byte-range requests.
+#'
 #' @section ECF snapshots:
 #' `regime_tributario` is not monthly. [cnpj_build()] writes it to
 #' `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the snapshot described
 #' in [cnpj_download()]. The `ecf` argument selects the snapshot to open next
 #' to the month. A published build has the same layout, with the snapshot in
 #' `<base_url>/ecf/<YYYY-MM>/parquet/`.
-#'
-#' Keep the connection open while using lazy tables, then call
-#' [DBI::dbDisconnect()] when finished. Remote reads use DuckDB's `httpfs`
-#' extension and require an HTTP server that supports byte-range requests.
 #'
 #' @param month A month in `YYYY-MM` format. `"latest"` selects the most recent
 #'   locally built month; remote reads require an explicit month.

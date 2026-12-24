@@ -32,6 +32,11 @@ into DuckDB. A local build needs only its \code{parquet} directory and manifest,
 not the source ZIP files. For remote data, \code{base_url} points to a directory
 containing \verb{<month>/parquet/manifest.csv} and the paths listed in it.
 }
+\details{
+Keep the connection open while using lazy tables, then call
+\code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads use DuckDB's \code{httpfs}
+extension and require an HTTP server that supports byte-range requests.
+}
 \section{ECF snapshots}{
 
 \code{regime_tributario} is not monthly. \code{\link[=cnpj_build]{cnpj_build()}} writes it to
@@ -39,10 +44,6 @@ containing \verb{<month>/parquet/manifest.csv} and the paths listed in it.
 in \code{\link[=cnpj_download]{cnpj_download()}}. The \code{ecf} argument selects the snapshot to open next
 to the month. A published build has the same layout, with the snapshot in
 \verb{<base_url>/ecf/<YYYY-MM>/parquet/}.
-
-Keep the connection open while using lazy tables, then call
-\code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads use DuckDB's \code{httpfs}
-extension and require an HTTP server that supports byte-range requests.
 }
 
 \examples{

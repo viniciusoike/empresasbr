@@ -150,8 +150,8 @@ The build keeps all these rows. `cnpj_duplicates("regime_tributario")` returns
 the rows that share `ano`, `cnpj` and `cnpj_da_scp`.
 
 The source replaces the ECF files under the same names. The package stores
-each version as a snapshot, labelled with the month in which the source last
-changed the files.
+them in a snapshot, labelled with the month in which the source last changed
+the files.
 
 ```{r}
 show_table("regime_tributario")
