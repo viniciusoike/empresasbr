@@ -1,7 +1,7 @@
 #' Build Parquet files for a month
 #'
-#' Converts the downloaded ZIP files of one month to Zstandard Parquet, one
-#' Parquet file per source archive. Each archive is checked with `unzip -t`,
+#' Converts the downloaded ZIP files of one month or ECF snapshot to Zstandard
+#' Parquet, one Parquet file per source archive. Each archive is checked with `unzip -t`,
 #' then its CSV is streamed out of the ZIP, converted to UTF-8 in a temporary
 #' file and written to Parquet. The temporary file is deleted before the next
 #' archive starts. ZIP files are kept.
@@ -26,8 +26,17 @@
 #' rows per table and the share of invalid dates, and warns about empty
 #' files and duplicated keys. [cnpj_duplicates()] returns those rows.
 #'
+#' @section ECF snapshots:
+#' `regime_tributario` is built from the ECF snapshot that [cnpj_download()]
+#' stores in `<dir>/ecf/<YYYY-MM>/`. Its Parquet files and manifest go to
+#' `<dir>/ecf/<YYYY-MM>/parquet/`. A ZIP can hold several CSV files, and all of
+#' them go to the same Parquet file. The build stops if the header of a CSV
+#' differs from the columns the package expects. Rows that repeat a key in
+#' different ZIP files are kept.
+#'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
-#'   month downloaded to `dir`.
+#'   month downloaded to `dir`. For `regime_tributario`, `month` is a snapshot.
+#'   Use `"latest"` to select `regime_tributario` together with monthly tables.
 #' @param tables One or more tables to build. See [cnpj_download()] for the
 #'   table names.
 #' @param dir Root directory used by [cnpj_download()]. `NULL` uses the same
@@ -38,7 +47,7 @@
 #'   with the columns `month`, `table`, `source_file`, `source_bytes`,
 #'   `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
 #'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`
-#'   and `md5`.
+#'   and `md5`. For ECF files, `month` holds the snapshot.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -55,9 +64,17 @@ cnpj_build <- function(
   if (!isTRUE(overwrite) && !isFALSE(overwrite)) {
     cli::cli_abort("{.arg overwrite} must be {.code TRUE} or {.code FALSE}.")
   }
-  month <- cnpj_local_month(month, dir, tables)
-  month_dir <- file.path(dir, month)
-  files <- cnpj_local_files(month_dir, tables)
+  sources <- cnpj_table_sources(tables, month)
+  if (length(sources) > 1L) {
+    manifests <- lapply(sources, function(tables) {
+      return(cnpj_build(month, tables, dir, overwrite))
+    })
+    return(invisible(do.call(rbind, unname(manifests))))
+  }
+  source <- names(sources)
+  month <- cnpj_local_month(month, dir, tables, source)
+  month_dir <- file.path(cnpj_source_root(source, dir), month)
+  files <- cnpj_local_files(month_dir, tables, source)
   files$parquet_file <- file.path(
     files$table,
     paste0(tolower(sub("[.]zip$", "", files$file)), ".parquet")
@@ -104,6 +121,11 @@ cnpj_build <- function(
     recorded$parquet_bytes == cnpj_file_size(paths) &
     !is.na(recorded$duplicate_rows) &
     !is.na(recorded$blank_rows)
+  if (!is.null(files$modified)) {
+    # The source may replace a file with another of the same size.
+    modified <- as.POSIXct(files$modified, "UTC", format = "%Y-%m-%dT%H:%M:%SZ")
+    built <- built & file.mtime(paths) > modified
+  }
   built[is.na(built)] <- FALSE
   built[built] <- !is.na(recorded$md5[built]) &
     unname(tools::md5sum(paths[built])) == recorded$md5[built]
@@ -196,8 +218,13 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   ready <- FALSE
   on.exit(if (!ready) unlink(partial))
   zip <- file.path(month_dir, file$file)
-  csv <- unz(zip, cnpj_zip_entry(zip))
-  metrics <- cnpj_convert_csv(csv, partial, file$table, con, tmpdir = tmp_dir)
+  source <- cnpj_source_config(names(cnpj_table_sources(file$table)))
+  entries <- cnpj_zip_entry(zip, multiple = source$multiple_csvs)
+  if (source$header) {
+    cnpj_check_header(zip, entries, file$table, source$delimiter)
+  }
+  csvs <- lapply(entries, function(entry) unz(zip, entry))
+  metrics <- cnpj_convert_csv(csvs, partial, file$table, con, tmpdir = tmp_dir)
   md5 <- unname(tools::md5sum(partial))
   row <- data.frame(
     month = month,
@@ -217,37 +244,66 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   return(list(row = row, path = partial))
 }
 
-cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {
-  if (
-    !is.character(month) ||
-      length(month) != 1L ||
-      is.na(month) ||
-      !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
-  ) {
-    cli::cli_abort(
-      "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format.",
-      call = call
-    )
+# Months or snapshots in `root` that contain `file`.
+cnpj_local_months <- function(root, file) {
+  months <- list.files(root, pattern = empresasbr_source$month_pattern)
+  return(months[file.exists(file.path(root, months, file))])
+}
+
+# The name of a period in messages.
+cnpj_period <- function(source) {
+  if (cnpj_source_config(source)$monthly) {
+    return("month")
   }
+  return(paste(toupper(source), "snapshot"))
+}
+
+# The advice to download tables again. The source keeps only the current files
+# of a snapshot, so the call for those never names an older one.
+cnpj_download_hint <- function(source, month, tables, purpose) {
+  tables <- deparse1(tables)
+  if (!cnpj_source_config(source)$monthly) {
+    return(cli::format_inline(
+      "Run {.code cnpj_download(tables = {tables})} to download the current snapshot."
+    ))
+  }
+  return(cli::format_inline(
+    "Run {.code cnpj_download(month = \"{month}\", tables = {tables})} {purpose}."
+  ))
+}
+
+cnpj_local_month <- function(
+  month,
+  dir,
+  tables,
+  source = "cnpj",
+  call = parent.frame()
+) {
+  cnpj_check_month(month, call = call)
+  monthly <- cnpj_source_config(source)$monthly
+  root <- cnpj_source_root(source, dir)
   if (month == "latest") {
-    months <- list.files(dir, pattern = empresasbr_source$month_pattern)
-    months <- months[file.exists(file.path(dir, months, "files.csv"))]
+    months <- cnpj_local_months(root, "files.csv")
     if (length(months) == 0L) {
       cli::cli_abort(
         c(
-          "No downloaded months in {.path {dir}}.",
-          i = "Run {.fn cnpj_download} first."
+          "No downloaded {cnpj_period(source)}s in {.path {dir}}.",
+          i = if (monthly) {
+            "Run {.fn cnpj_download} first."
+          } else {
+            cnpj_download_hint(source, month, tables)
+          }
         ),
         call = call
       )
     }
     return(max(months))
   }
-  if (!file.exists(file.path(dir, month, "files.csv"))) {
+  if (!file.exists(file.path(root, month, "files.csv"))) {
     cli::cli_abort(
       c(
-        "Month {.val {month}} has not been downloaded to {.path {dir}}.",
-        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(tables)})} first."
+        "{if (monthly) 'Month' else cnpj_period(source)} {.val {month}} has not been downloaded to {.path {dir}}.",
+        i = cnpj_download_hint(source, month, tables, "first")
       ),
       call = call
     )
@@ -255,7 +311,12 @@ cnpj_local_month <- function(month, dir, tables, call = parent.frame()) {
   return(month)
 }
 
-cnpj_local_files <- function(month_dir, tables, call = parent.frame()) {
+cnpj_local_files <- function(
+  month_dir,
+  tables,
+  source = "cnpj",
+  call = parent.frame()
+) {
   month <- basename(month_dir)
   files <- utils::read.csv(
     file.path(month_dir, "files.csv"),
@@ -267,7 +328,12 @@ cnpj_local_files <- function(month_dir, tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "The {month} listing has no files for {.val {missing}}.",
-        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(missing)})} to update the listing and download them."
+        i = cnpj_download_hint(
+          source,
+          month,
+          missing,
+          "to update the listing and download them"
+        )
       ),
       call = call
     )
@@ -278,7 +344,7 @@ cnpj_local_files <- function(month_dir, tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "{sum(incomplete)} file{?s} {?is/are} missing or incomplete: {.file {files$file[incomplete]}}.",
-        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(retry)})} to finish the download."
+        i = cnpj_download_hint(source, month, retry, "to finish the download")
       ),
       call = call
     )

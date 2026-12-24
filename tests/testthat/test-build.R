@@ -1030,6 +1030,29 @@ test_that("cnpj_build() skips ECF files already built", {
   expect_true(all(file.mtime(paths) != modified))
 })
 
+test_that("cnpj_build() rebuilds an ECF file replaced by one of the same size", {
+  server <- local_ecf_server()
+  archive <- "entidades-lucro-real.zip"
+  serve_real <- function(n, modified) {
+    row <- paste0("2023,29.000.009/0001-00,0,LUCRO REAL,", n)
+    entries <- list("Lucro Real.csv" = ecf_csv(row))
+    return(serve_ecf_zip(server, archive, entries, modified))
+  }
+  dir <- withr::local_tempdir()
+  path <- file.path(dir, "ecf", "2026-12", "parquet", "regime_tributario")
+  path <- file.path(path, "entidades-lucro-real.parquet")
+
+  serve_real(1, "2026-12-01 07:00:00")
+  download_ecf(dir)
+  first <- build_ecf(dir)
+  Sys.setFileTime(path, as.POSIXct("2026-12-02 07:00:00", tz = "UTC"))
+  serve_real(2, "2026-12-03 07:00:00")
+  download_ecf(dir)
+  second <- build_ecf(dir)
+  expect_identical(second$source_bytes, first$source_bytes)
+  expect_identical(read_parquet(path)$quantidade_de_escrituracoes, 2L)
+})
+
 test_that("cnpj_build() selects the newest or an explicit ECF snapshot", {
   dir <- local_two_snapshots()
   # A folder without a listing is not a snapshot.

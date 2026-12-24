@@ -6,6 +6,13 @@
 #' not the source ZIP files. For remote data, `base_url` points to a directory
 #' containing `<month>/parquet/manifest.csv` and the paths listed in it.
 #'
+#' @section ECF snapshots:
+#' `regime_tributario` is not monthly. [cnpj_build()] writes it to
+#' `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the snapshot described
+#' in [cnpj_download()]. The `ecf` argument selects the snapshot to open next
+#' to the month. A published build has the same layout, with the snapshot in
+#' `<base_url>/ecf/<YYYY-MM>/parquet/`.
+#'
 #' Keep the connection open while using lazy tables, then call
 #' [DBI::dbDisconnect()] when finished. Remote reads use DuckDB's `httpfs`
 #' extension and require an HTTP server that supports byte-range requests.
@@ -16,15 +23,37 @@
 #'   default as [cnpj_download()].
 #' @param base_url Optional HTTP(S) URL of a published build root. When given,
 #'   `dir` is not used.
+#' @param ecf ECF snapshot to open with the month, in `YYYY-MM` format. For
+#'   local builds, `NULL` opens the most recent snapshot if there is one, and
+#'   `"latest"` stops if there is none. For remote builds, `NULL` opens no
+#'   snapshot, and `"latest"` is not accepted.
 #'
-#' @return A DuckDB DBI connection with views for the tables in the manifest.
+#' @return A DuckDB DBI connection with views for the tables in the manifest
+#'   of the month and in the manifest of the ECF snapshot.
 #' @export
 #' @examplesIf interactive()
 #' con <- cnpj_connect()
 #' dplyr::tbl(con, "empresas")
 #' DBI::dbDisconnect(con)
-cnpj_connect <- function(month = "latest", dir = NULL, base_url = NULL) {
+cnpj_connect <- function(
+  month = "latest",
+  dir = NULL,
+  base_url = NULL,
+  ecf = NULL
+) {
   files <- cnpj_query_files(month, dir, base_url)
+  if (is.null(ecf) && is.null(base_url)) {
+    root <- cnpj_source_root("ecf", cnpj_check_dir(dir))
+    if (length(cnpj_local_months(root, "parquet/manifest.csv")) > 0L) {
+      ecf <- "latest"
+    }
+  }
+  if (!is.null(ecf)) {
+    files <- rbind(
+      files,
+      cnpj_query_files(ecf, dir, base_url, source = "ecf", arg = "ecf")
+    )
+  }
   return(cnpj_connect_files(files))
 }
 
@@ -61,6 +90,9 @@ cnpj_connect_files <- function(files) {
 #' the month's lookup tables, which [cnpj_add_labels()] uses.
 #'
 #' @param table One CNPJ table name. See [cnpj_download()] for the table names.
+#' @param month A month in `YYYY-MM` format, or an ECF snapshot for
+#'   `regime_tributario`. `"latest"` selects the most recent local build of the
+#'   table's source. Remote reads require an explicit value.
 #' @inheritParams cnpj_connect
 #'
 #' @return A lazy `tbl_sql`.
@@ -77,7 +109,8 @@ cnpj_tbl <- function(table, month = "latest", dir = NULL, base_url = NULL) {
   if (length(table) != 1L) {
     cli::cli_abort("{.arg table} must name one CNPJ table.")
   }
-  files <- cnpj_query_files(month, dir, base_url)
+  source <- names(cnpj_table_sources(table))
+  files <- cnpj_query_files(month, dir, base_url, source = source)
   con <- cnpj_connect_tables(files, table)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
@@ -110,17 +143,14 @@ cnpj_connect_tables <- function(files, tables, call = parent.frame()) {
   return(cnpj_connect_files(files[keep, , drop = FALSE]))
 }
 
-cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {
-  if (
-    !is.character(month) ||
-      length(month) != 1L ||
-      is.na(month) ||
-      !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
-  ) {
-    cli::cli_abort(
-      "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format."
-    )
-  }
+cnpj_query_files <- function(
+  month,
+  dir = NULL,
+  base_url = NULL,
+  source = "cnpj",
+  arg = "month"
+) {
+  cnpj_check_month(month, arg = arg)
   if (!is.null(base_url)) {
     if (
       !is.character(base_url) ||
@@ -132,27 +162,24 @@ cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {
     }
     if (month == "latest") {
       cli::cli_abort(
-        "Remote queries need an explicit month in {.val YYYY-MM} format."
+        "Remote queries need an explicit {cnpj_period(source)} in {.val YYYY-MM} format."
       )
     }
-    parquet_dir <- paste0(sub("/+$", "", base_url), "/", month, "/parquet")
+    root <- cnpj_source_root(source, sub("/+$", "", base_url))
+    parquet_dir <- paste0(root, "/", month, "/parquet")
     manifest <- cnpj_read_remote_manifest(paste0(parquet_dir, "/manifest.csv"))
   } else {
-    dir <- cnpj_check_dir(dir)
+    root <- cnpj_source_root(source, cnpj_check_dir(dir))
     if (month == "latest") {
-      months <- list.files(dir, pattern = empresasbr_source$month_pattern)
-      months <- months[file.exists(file.path(
-        dir,
-        months,
-        "parquet",
-        "manifest.csv"
-      ))]
+      months <- cnpj_local_months(root, "parquet/manifest.csv")
       if (length(months) == 0L) {
-        cli::cli_abort("No built month was found in {.path {dir}}.")
+        cli::cli_abort(
+          "No built {cnpj_period(source)} was found in {.path {root}}."
+        )
       }
       month <- max(months)
     }
-    parquet_dir <- file.path(dir, month, "parquet")
+    parquet_dir <- file.path(root, month, "parquet")
     if (!file.exists(file.path(parquet_dir, "manifest.csv"))) {
       cli::cli_abort(
         "No Parquet manifest for {.val {month}} in {.path {parquet_dir}}."
@@ -175,7 +202,7 @@ cnpj_query_files <- function(month, dir = NULL, base_url = NULL) {
       nrow(manifest) == 0L ||
       anyNA(manifest[, required]) ||
       any(manifest$month != month) ||
-      !all(manifest$table %in% cnpj_check_tables(NULL))
+      !all(manifest$table %in% names(cnpj_source_config(source)$file_patterns))
   ) {
     cli::cli_abort("The Parquet manifest for {.val {month}} is invalid.")
   }

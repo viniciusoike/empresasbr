@@ -17,7 +17,7 @@ that belong to none of the package's tables.
 }
 \description{
 Lists the ZIP files published for one month, with their sizes in the
-source listing.
+source listing. The ECF files are not monthly, so they do not appear here.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

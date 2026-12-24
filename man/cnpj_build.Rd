@@ -8,7 +8,8 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
-month downloaded to \code{dir}.}
+month downloaded to \code{dir}. For \code{regime_tributario}, \code{month} is a snapshot.
+Use \code{"latest"} to select \code{regime_tributario} together with monthly tables.}
 
 \item{tables}{One or more tables to build. See \code{\link[=cnpj_download]{cnpj_download()}} for the
 table names.}
@@ -23,11 +24,11 @@ Invisibly, the manifest rows for the selected tables: a data frame
 with the columns \code{month}, \code{table}, \code{source_file}, \code{source_bytes},
 \code{parquet_file} (relative to the Parquet directory), \code{parquet_bytes},
 \code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows}
-and \code{md5}.
+and \code{md5}. For ECF files, \code{month} holds the snapshot.
 }
 \description{
-Converts the downloaded ZIP files of one month to Zstandard Parquet, one
-Parquet file per source archive. Each archive is checked with \code{unzip -t},
+Converts the downloaded ZIP files of one month or ECF snapshot to Zstandard
+Parquet, one Parquet file per source archive. Each archive is checked with \code{unzip -t},
 then its CSV is streamed out of the ZIP, converted to UTF-8 in a temporary
 file and written to Parquet. The temporary file is deleted before the next
 archive starts. ZIP files are kept.
@@ -53,6 +54,16 @@ until its replacement is ready. After the build, the function reports
 rows per table and the share of invalid dates, and warns about empty
 files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns those rows.
 }
+\section{ECF snapshots}{
+
+\code{regime_tributario} is built from the ECF snapshot that \code{\link[=cnpj_download]{cnpj_download()}}
+stores in \verb{<dir>/ecf/<YYYY-MM>/}. Its Parquet files and manifest go to
+\verb{<dir>/ecf/<YYYY-MM>/parquet/}. A ZIP can hold several CSV files, and all of
+them go to the same Parquet file. The build stops if the header of a CSV
+differs from the columns the package expects. Rows that repeat a key in
+different ZIP files are kept.
+}
+
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 cnpj_download(tables = "cnaes")

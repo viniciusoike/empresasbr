@@ -7,11 +7,12 @@
 #' function shows them.
 #'
 #' The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
-#' `cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; and `codigo` for the
-#' lookup tables. `socios` has no key.
+#' `cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; `ano`, `cnpj` and
+#' `cnpj_da_scp` for `regime_tributario`; and `codigo` for the lookup tables.
+#' `socios` has no key.
 #'
 #' @param table One CNPJ table with a key: any table except `socios`.
-#' @inheritParams cnpj_connect
+#' @inheritParams cnpj_tbl
 #'
 #' @return A lazy `tbl_sql` with the table's columns. Disconnect it after
 #'   collecting the results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.

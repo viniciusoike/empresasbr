@@ -4,7 +4,7 @@
 \alias{cnpj_connect}
 \title{Connect to built CNPJ Parquet files}
 \usage{
-cnpj_connect(month = "latest", dir = NULL, base_url = NULL)
+cnpj_connect(month = "latest", dir = NULL, base_url = NULL, ecf = NULL)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format. \code{"latest"} selects the most recent
@@ -15,9 +15,15 @@ default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 
 \item{base_url}{Optional HTTP(S) URL of a published build root. When given,
 \code{dir} is not used.}
+
+\item{ecf}{ECF snapshot to open with the month, in \code{YYYY-MM} format. For
+local builds, \code{NULL} opens the most recent snapshot if there is one, and
+\code{"latest"} stops if there is none. For remote builds, \code{NULL} opens no
+snapshot, and \code{"latest"} is not accepted.}
 }
 \value{
-A DuckDB DBI connection with views for the tables in the manifest.
+A DuckDB DBI connection with views for the tables in the manifest
+of the month and in the manifest of the ECF snapshot.
 }
 \description{
 Opens a DuckDB connection with one view per table in the selected month's
@@ -26,11 +32,19 @@ into DuckDB. A local build needs only its \code{parquet} directory and manifest,
 not the source ZIP files. For remote data, \code{base_url} points to a directory
 containing \verb{<month>/parquet/manifest.csv} and the paths listed in it.
 }
-\details{
+\section{ECF snapshots}{
+
+\code{regime_tributario} is not monthly. \code{\link[=cnpj_build]{cnpj_build()}} writes it to
+\verb{<dir>/ecf/<YYYY-MM>/parquet/}, where \verb{<YYYY-MM>} is the snapshot described
+in \code{\link[=cnpj_download]{cnpj_download()}}. The \code{ecf} argument selects the snapshot to open next
+to the month. A published build has the same layout, with the snapshot in
+\verb{<base_url>/ecf/<YYYY-MM>/parquet/}.
+
 Keep the connection open while using lazy tables, then call
 \code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads use DuckDB's \code{httpfs}
 extension and require an HTTP server that supports byte-range requests.
 }
+
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 con <- cnpj_connect()

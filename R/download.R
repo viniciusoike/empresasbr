@@ -1,7 +1,7 @@
 #' List available months
 #'
 #' Lists the monthly releases of the open CNPJ data published by the Receita
-#' Federal.
+#' Federal. The ECF files are not monthly, so they do not appear here.
 #'
 #' @return A character vector of months in `YYYY-MM` format, oldest first.
 #' @export
@@ -21,7 +21,7 @@ cnpj_months <- function() {
 #' List the files of a month
 #'
 #' Lists the ZIP files published for one month, with their sizes in the
-#' source listing.
+#' source listing. The ECF files are not monthly, so they do not appear here.
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
 #'   release.
@@ -46,9 +46,14 @@ cnpj_files <- function(month = "latest") {
       )
     }
   )
+  return(cnpj_listed_files(listing, "cnpj", month))
+}
+
+cnpj_listed_files <- function(listing, source, month) {
   listing <- listing[!listing$directory, , drop = FALSE]
   table <- rep(NA_character_, nrow(listing))
-  patterns <- cnpj_source_config()$file_patterns
+  entry <- cnpj_source_config(source)
+  patterns <- entry$file_patterns
   for (name in names(patterns)) {
     table[grepl(patterns[[name]], listing$name)] <- name
   }
@@ -57,8 +62,67 @@ cnpj_files <- function(month = "latest") {
     table = table,
     file = listing$name,
     size = listing$size,
-    url = cnpj_source_url("cnpj", month, listing$name)
+    url = cnpj_source_url(source, if (entry$monthly) month, listing$name)
   ))
+}
+
+# Lists the current files of a source that is not monthly, with the snapshot
+# in `month` and an extra `modified` column.
+cnpj_snapshot_files <- function(source, month, call = parent.frame()) {
+  cnpj_check_month(month, call = call)
+  listing <- cnpj_source_listing(source = source)
+  listing <- listing[!listing$directory, , drop = FALSE]
+  pattern <- cnpj_source_config(source)$snapshot_pattern
+  modified <- listing$modified[grepl(pattern, listing$name)]
+  if (length(modified) == 0L || anyNA(modified)) {
+    cli::cli_abort(
+      "The {toupper(source)} listing has no dated files; the source layout may have changed.",
+      call = call
+    )
+  }
+  snapshot <- substr(max(modified), 1, 7)
+  if (!month %in% c("latest", snapshot)) {
+    cli::cli_abort(
+      c(
+        "Snapshot {.val {month}} is not available. The current one is {.val {snapshot}}.",
+        i = "The source has only the current files. Use {.code month = \"latest\"} or {.code month = \"{snapshot}\"}."
+      ),
+      call = call
+    )
+  }
+  files <- cnpj_listed_files(listing, source, snapshot)
+  files$modified <- listing$modified
+  return(files)
+}
+
+# Deletes the local files whose modified time in the source changed, so that a
+# download never resumes one version on top of another.
+cnpj_delete_replaced <- function(files, month_dir, call = parent.frame()) {
+  known <- data.frame(file = character(), modified = character())
+  path <- file.path(month_dir, "files.csv")
+  if (file.exists(path)) {
+    known <- utils::read.csv(path)
+  }
+  recorded <- known$modified[match(files$file, known$file)]
+  # A local file without a recorded time may also be another version.
+  unchanged <- (files$modified == recorded) %in% TRUE
+  local <- file.exists(file.path(month_dir, files$file))
+  replaced <- files$file[local & !unchanged]
+  if (length(replaced) == 0L) {
+    return(invisible(replaced))
+  }
+  cli::cli_alert_info(
+    "The source replaced {.file {replaced}}; deleting the old version."
+  )
+  unlink(file.path(month_dir, replaced))
+  kept <- replaced[file.exists(file.path(month_dir, replaced))]
+  if (length(kept) > 0L) {
+    cli::cli_abort(
+      "Could not delete the old version of {.file {kept}} in {.path {month_dir}}.",
+      call = call
+    )
+  }
+  return(invisible(replaced))
 }
 
 #' Download a month of CNPJ data
@@ -68,20 +132,39 @@ cnpj_files <- function(month = "latest") {
 #' function again continues an interrupted download. A file is complete when
 #' its size matches the source listing.
 #'
-#' @inheritParams cnpj_files
+#' @section ECF snapshots:
+#' `regime_tributario` comes from the ECF files, which are not monthly. The
+#' source replaces them under the same names and keeps only the current ones.
+#' The package stores them as a snapshot in `<dir>/ecf/<YYYY-MM>/`. The label
+#' is the month (UTC) in which the source last changed one of its
+#' `entidades-*.zip` files. The folder has the same layout as a month folder:
+#' the ZIP files, `files.csv` with the source listing, and the `parquet`
+#' directory written by [cnpj_build()]. For these files, `files.csv` also
+#' records the last-modified time.
+#'
+#' When the source has replaced a file since the last download, the function
+#' deletes the local ZIP and downloads the new one from the start.
+#'
+#' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
+#'   release. For `regime_tributario`, `month` is a snapshot, and only the
+#'   current one can be downloaded. Use `"latest"` to select
+#'   `regime_tributario` together with monthly tables.
 #' @param tables One or more tables to download: `empresas`,
 #'   `estabelecimentos`, `socios`, `cnaes`, `motivos`, `municipios`,
-#'   `naturezas`, `paises`, `qualificacoes` or `simples`. There is no
-#'   default, because a full month takes several gigabytes.
+#'   `naturezas`, `paises`, `qualificacoes`, `simples` or
+#'   `regime_tributario`. There is no default, because a full month takes
+#'   several gigabytes.
 #' @param dir Root directory for downloads. Files are stored in a
-#'   subdirectory named after the month. `NULL` uses the
+#'   subdirectory named after the month, or in `ecf/<YYYY-MM>` for an ECF
+#'   snapshot. `NULL` uses the
 #'   `empresasbr.cache_dir` option or, when the option is unset, the user
 #'   cache directory given by [tools::R_user_dir()].
 #' @param max_tries Maximum download attempts per call. Waits between
 #'   attempts grow from 2 seconds to 5 minutes.
 #'
-#' @return Invisibly, the data frame returned by [cnpj_files()] for the
-#'   selected tables, with an extra `path` column.
+#' @return Invisibly, a data frame with one row per file of the selected
+#'   tables. It has the columns of [cnpj_files()] and an extra `path` column.
+#'   For ECF files, `month` holds the snapshot.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -103,17 +186,35 @@ cnpj_download <- function(
     cli::cli_abort("{.arg max_tries} must be a positive number.")
   }
 
-  files <- cnpj_files(month)
+  sources <- cnpj_table_sources(tables, month)
+  if (length(sources) > 1L) {
+    files <- lapply(sources, function(tables) {
+      return(cnpj_download(month, tables, dir, max_tries))
+    })
+    return(invisible(do.call(rbind, unname(files))))
+  }
+  source <- names(sources)
+  monthly <- cnpj_source_config(source)$monthly
+
+  files <- if (monthly) {
+    cnpj_files(month)
+  } else {
+    cnpj_snapshot_files(source, month)
+  }
   month <- files$month[[1L]]
-  month_dir <- file.path(dir, month)
+  month_dir <- file.path(cnpj_source_root(source, dir), month)
   dir.create(month_dir, recursive = TRUE, showWarnings = FALSE)
+  if (!monthly) {
+    cnpj_delete_replaced(files, month_dir)
+  }
   # cnpj_build() checks the downloads against this listing without a network
   # call.
   utils::write.csv(
-    files[, c("table", "file", "size")],
+    files[, c("table", "file", "size", if (!monthly) "modified")],
     file.path(month_dir, "files.csv"),
     row.names = FALSE
   )
+  files$modified <- NULL
   files <- files[files$table %in% tables, , drop = FALSE]
   missing <- setdiff(tables, files$table)
   if (length(missing) > 0L) {
@@ -149,7 +250,7 @@ cnpj_require_tables <- function(tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "{.arg tables} is required.",
-        i = "Choose one or more of {.or {.val {names(cnpj_source_config()$file_patterns)}}}."
+        i = "Choose one or more of {.or {.val {cnpj_check_tables(NULL)}}}."
       ),
       call = call
     )
@@ -158,7 +259,10 @@ cnpj_require_tables <- function(tables, call = parent.frame()) {
 }
 
 cnpj_check_tables <- function(tables, call = parent.frame()) {
-  all_tables <- names(cnpj_source_config()$file_patterns)
+  all_tables <- unlist(lapply(
+    unname(empresasbr_source$sources),
+    function(entry) names(entry$file_patterns)
+  ))
   if (is.null(tables)) {
     return(all_tables)
   }
@@ -188,7 +292,7 @@ cnpj_check_dir <- function(dir, call = parent.frame()) {
   return(dir)
 }
 
-cnpj_resolve_month <- function(month, call = parent.frame()) {
+cnpj_check_month <- function(month, arg = "month", call = parent.frame()) {
   if (
     !is.character(month) ||
       length(month) != 1L ||
@@ -196,10 +300,15 @@ cnpj_resolve_month <- function(month, call = parent.frame()) {
       !(month == "latest" || grepl(empresasbr_source$month_pattern, month))
   ) {
     cli::cli_abort(
-      "{.arg month} must be {.val latest} or a single month in {.val YYYY-MM} format.",
+      "{.arg {arg}} must be {.val latest} or a single month in {.val YYYY-MM} format.",
       call = call
     )
   }
+  return(invisible(month))
+}
+
+cnpj_resolve_month <- function(month, call = parent.frame()) {
+  cnpj_check_month(month, call = call)
   if (month == "latest") {
     months <- cnpj_months()
     return(months[[length(months)]])

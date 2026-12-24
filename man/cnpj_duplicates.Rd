@@ -9,8 +9,9 @@ cnpj_duplicates(table, month = "latest", dir = NULL, base_url = NULL)
 \arguments{
 \item{table}{One CNPJ table with a key: any table except \code{socios}.}
 
-\item{month}{A month in \code{YYYY-MM} format. \code{"latest"} selects the most recent
-locally built month; remote reads require an explicit month.}
+\item{month}{A month in \code{YYYY-MM} format, or an ECF snapshot for
+\code{regime_tributario}. \code{"latest"} selects the most recent local build of the
+table's source. Remote reads require an explicit value.}
 
 \item{dir}{Root directory used by \code{\link[=cnpj_build]{cnpj_build()}}. \code{NULL} uses the same
 default as \code{\link[=cnpj_download]{cnpj_download()}}.}
@@ -31,8 +32,9 @@ function shows them.
 }
 \details{
 The keys are \code{cnpj_basico} for \code{empresas} and \code{simples}; \code{cnpj_basico},
-\code{cnpj_ordem} and \code{cnpj_dv} for \code{estabelecimentos}; and \code{codigo} for the
-lookup tables. \code{socios} has no key.
+\code{cnpj_ordem} and \code{cnpj_dv} for \code{estabelecimentos}; \code{ano}, \code{cnpj} and
+\code{cnpj_da_scp} for \code{regime_tributario}; and \code{codigo} for the lookup tables.
+\code{socios} has no key.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
