@@ -195,6 +195,8 @@ merged #58, which this branch needed; told the orchestrator to merge without
 the macOS check.
 Went well: on the real files, the regimes for 2024 equal those of an
 independent SQL query, and the row counts did not change.
-Went wrong: `cnpj_add_simples()` ran only on generated data, where it used 10
-to 11 GB of memory for 71 million rows. The real `Simples.zip` is untested.
+Went wrong: `cnpj_add_simples()` ran only on generated data before the merge.
+A test on the real `Simples.zip` of `2026-11`, later the same day, found no
+wrong values. It also showed that the build shuffles the rows, which makes the
+Parquet file 340 MB instead of 189 MB.
 Protocol change: none.
