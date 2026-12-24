@@ -71,6 +71,10 @@ test_that("every fixture converts with the schema and preserves source text", {
       strip.white = FALSE
     )
     names(original) <- schema$column
+    # Conversion does not keep the row order. The first column is the key in
+    # every fixture with more than one row.
+    dat <- dat[order(dat[[1]]), ]
+    original <- original[order(original[[1]]), ]
     for (column in schema$column[schema$type == "VARCHAR"]) {
       expect_type(dat[[column]], "character")
       expect_identical(dat[[column]], original[[column]])
@@ -141,6 +145,108 @@ test_that("cleaning preserves identifiers and text, and fixes only typed values"
   expect_identical(socios$data_entrada_sociedade, as.Date("2026-01-15"))
   cnaes <- read_fixture_parquet("cnaes", con)
   expect_equal(sum(utf8ToInt(cnaes$descricao) %in% 128:159), 2L)
+})
+
+test_that("the zipped Simples fixture converts with its values intact", {
+  zip <- local_simples_zip()
+  output <- withr::local_tempfile(fileext = ".parquet")
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  result <- cnpj_convert_csv(
+    unz(zip, cnpj_zip_entry(zip)),
+    output,
+    "simples",
+    con
+  )
+  expect_equal(result$rows, 8)
+  expect_equal(result$invalid_dates, 0)
+  expect_equal(result$duplicate_rows, 0)
+  expect_equal(result$blank_rows, 0)
+
+  simples <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "SELECT * FROM read_parquet(",
+      DBI::dbQuoteString(con, output),
+      ") ORDER BY cnpj_basico"
+    )
+  )
+  expect_identical(
+    simples$cnpj_basico,
+    c("00000000", "00012345", paste0("9999000", 1:6))
+  )
+  expect_identical(
+    simples$opcao_simples,
+    c("N", "S", "S", "S", "N", "S", "N", "N")
+  )
+  expect_identical(
+    simples$opcao_mei,
+    c("N", "N", "S", "N", "N", "N", "S", "S")
+  )
+  # 00000000 is a missing date. Dates after the file date (2026-11-14) and
+  # exclusions one day before the option are valid.
+  expect_equal(
+    simples$data_opcao_simples,
+    as.Date(c(
+      NA,
+      "2018-01-01",
+      "2020-01-15",
+      "2027-01-01",
+      "2024-06-10",
+      "2023-06-01",
+      "2019-01-01",
+      NA
+    ))
+  )
+  expect_equal(
+    simples$data_exclusao_simples,
+    as.Date(c(NA, NA, "2026-12-31", NA, "2024-06-09", NA, "2020-12-31", NA))
+  )
+  expect_equal(
+    simples$data_opcao_mei,
+    as.Date(c(
+      NA,
+      NA,
+      "2020-02-03",
+      NA,
+      NA,
+      "2024-03-11",
+      "2021-01-05",
+      "2022-08-01"
+    ))
+  )
+  expect_equal(
+    simples$data_exclusao_mei,
+    as.Date(c(NA, NA, "2026-11-30", NA, NA, "2024-03-10", NA, NA))
+  )
+})
+
+test_that("Simples rows are duplicates when they share cnpj_basico", {
+  input <- withr::local_tempfile(
+    lines = c(
+      # A complete row and a blank row for the same company.
+      '"99990001";"S";"20200115";"00000000";"N";"00000000";"00000000"',
+      '"99990001";"";"00000000";"00000000";"";"00000000";"00000000"',
+      # Two rows that conflict.
+      '"99990002";"S";"20200115";"00000000";"N";"00000000";"00000000"',
+      '"99990002";"N";"20200115";"20201231";"N";"00000000";"00000000"'
+    )
+  )
+  output <- withr::local_tempfile(fileext = ".parquet")
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  result <- cnpj_convert_csv(input, output, "simples", con)
+  expect_equal(result$blank_rows, 1)
+  simples <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "SELECT * FROM read_parquet(",
+      DBI::dbQuoteString(con, output),
+      ") ORDER BY cnpj_basico, opcao_simples"
+    )
+  )
+  expect_identical(simples$cnpj_basico, c("99990001", "99990002", "99990002"))
+  expect_identical(simples$opcao_simples, c("S", "N", "S"))
 })
 
 test_that("multiline quoted fields survive streaming conversion", {

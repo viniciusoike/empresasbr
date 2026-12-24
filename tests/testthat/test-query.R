@@ -84,6 +84,7 @@ test_that("query validation rejects missing builds and unsafe manifests", {
   dir <- withr::local_tempdir()
   expect_error(cnpj_connect(dir = dir), "built month")
   expect_error(cnpj_tbl("unknown", dir = dir), "table")
+  expect_error(cnpj_tbl("simples", dir = dir), "must contain CNPJ table names")
   expect_error(cnpj_connect(month = "2026-09", dir = dir), "manifest")
   expect_error(
     cnpj_connect(base_url = "ftp://example.org", month = "2026-09"),

@@ -135,6 +135,35 @@ test_that("identifiers, dates, and capital have faithful types and cleaning", {
   }
 })
 
+test_that("the Simples schema follows the source layout", {
+  schema <- cnpj_schema("simples")
+  expect_identical(
+    schema$column,
+    c(
+      "cnpj_basico",
+      "opcao_simples",
+      "data_opcao_simples",
+      "data_exclusao_simples",
+      "opcao_mei",
+      "data_opcao_mei",
+      "data_exclusao_mei"
+    )
+  )
+  expect_identical(
+    schema$type,
+    c("VARCHAR", "VARCHAR", "DATE", "DATE", "VARCHAR", "DATE", "DATE")
+  )
+  date <- "invalid_date_to_null"
+  expect_identical(
+    schema$cleaning,
+    c("none", "none", date, date, "none", date, date)
+  )
+})
+
+test_that("the key of simples is cnpj_basico", {
+  expect_identical(cnpj_keys[["simples"]], "cnpj_basico")
+})
+
 test_that("source fixtures retain problematic bytes and fields", {
   for (table in c(
     "empresas",
@@ -188,6 +217,75 @@ test_that("source fixtures retain problematic bytes and fields", {
   path <- test_path("fixtures", "cnaes.csv")
   bytes <- readBin(path, what = "raw", n = file.info(path)$size)
   expect_equal(any(as.integer(bytes) %in% 128:159), TRUE)
+})
+
+test_that("the zipped Simples fixture has the source's bytes and layout", {
+  zip <- local_simples_zip()
+  entries <- utils::unzip(zip, list = TRUE)
+  expect_identical(entries$Name, "F.K03200$W.SIMPLES.CSV.D61114")
+
+  con <- unz(zip, entries$Name, open = "rb")
+  bytes <- readBin(con, "raw", n = entries$Length)
+  close(con)
+  expect_length(bytes, entries$Length)
+  # Printable ASCII and LF only, so no NUL, CR or accented byte.
+  expect_in(as.integer(bytes), c(10L, 32:126))
+
+  text <- rawToChar(bytes)
+  expect_match(text, "\n$")
+  rows <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  expect_length(rows, 8L)
+  # Seven quoted fields per row. The first row is data, not a header.
+  flag <- '"[SN]"'
+  date <- '"[0-9]{8}"'
+  fields <- c('"[0-9]{8}"', flag, date, date, flag, date, date)
+  expect_match(rows, paste0("^", paste(fields, collapse = ";"), "$"))
+})
+
+test_that("the Simples fixture covers the cases found in the source", {
+  simples <- utils::read.csv(
+    test_path("fixtures", "simples.csv"),
+    header = FALSE,
+    sep = ";",
+    colClasses = "character",
+    col.names = c(
+      "key",
+      "simples",
+      "simples_start",
+      "simples_end",
+      "mei",
+      "mei_start",
+      "mei_end"
+    )
+  )
+  dates <- simples[c("simples_start", "simples_end", "mei_start", "mei_end")]
+  missing <- dates == "00000000"
+  file_date <- "20261114"
+  day_before <- function(end, start) {
+    days <- as.Date(start, "%Y%m%d") - as.Date(end, "%Y%m%d")
+    return(!is.na(days) & days == 1)
+  }
+
+  expect_true(all(colSums(missing) > 0))
+  # Dates after the file date, for companies still in the regime.
+  expect_true(any(simples$simples == "S" & simples$simples_end > file_date))
+  expect_true(any(simples$mei == "S" & simples$mei_end > file_date))
+  expect_true(any(simples$simples_start > file_date))
+  # Exclusion one day before the option.
+  expect_true(any(day_before(simples$simples_end, simples$simples_start)))
+  expect_true(any(day_before(simples$mei_end, simples$mei_start)))
+  # MEI without Simples, with and without Simples dates.
+  mei_only <- simples$simples == "N" & simples$mei == "S"
+  no_simples_dates <- missing[, "simples_start"] & missing[, "simples_end"]
+  expect_true(any(mei_only & no_simples_dates))
+  expect_true(any(mei_only & !missing[, "simples_start"]))
+  expect_setequal(
+    paste0(simples$simples, simples$mei),
+    c("NN", "NS", "SN", "SS")
+  )
+  # A key that looks like a missing date, and the company in empresas.csv.
+  expect_in(c("00000000", "00012345"), simples$key)
+  expect_identical(anyDuplicated(simples$key), 0L)
 })
 
 test_that("unknown schemas fail before source access", {
