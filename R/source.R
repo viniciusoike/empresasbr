@@ -15,7 +15,8 @@ empresasbr_source <- list(
         municipios = "^Municipios[.]zip$",
         naturezas = "^Naturezas[.]zip$",
         paises = "^Paises[.]zip$",
-        qualificacoes = "^Qualificacoes[.]zip$"
+        qualificacoes = "^Qualificacoes[.]zip$",
+        simples = "^Simples[.]zip$"
       ),
       encoding = "ISO-8859-1",
       delimiter = ";",
