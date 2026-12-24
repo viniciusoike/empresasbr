@@ -206,7 +206,7 @@ See [Simples and ECF spike notes](docs/phase-6.md).
 - [x] Simples Nacional and MEI: add `Simples.zip` from each monthly folder
       as a tenth table. Encode its layout, build fixtures and include it in
       `cnpj_download()`, `cnpj_build()` and `cnpj_tbl()`.
-- [ ] Tax regime: download, build and query
+- [x] Tax regime: download, build and query
       `Dados/Obrigacoes_Acessorias/ECF/entidades-*.zip`. These files are not
       monthly; check whether they hold one row per CNPJ and year. Encode the
       layouts from `entidades-regime-tributario-dicionarios/`.

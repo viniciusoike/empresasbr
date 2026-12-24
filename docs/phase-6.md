@@ -168,26 +168,58 @@ ECF:
 
 The source replaced `entidades-imunes-e-isentas.zip` after this spike, so
 every measurement of that file above is out of date, including its share of
-the ECF totals. The new file no longer has the five shared columns.
+the ECF totals. The new file no longer has the five shared columns, and
+`imunes_isentas` is its table. A full profile on 2026-12-24, with DuckDB 1.5.5
+and R 4.5.1, gave the numbers below.
 
-| | Spike (2026-11-29) | Listed on 2026-12-23 |
+| | Spike (2026-11-29) | Profile (2026-12-24) |
 |---|---|---|
 | ZIP size | 11,228,730 bytes | 87,901,136 bytes |
 | CSVs inside | `Imunes e Isentas.csv` | Six, `imunes-e-isentas-2015-2016.csv` to `imunes-e-isentas-2025.csv` |
+| CSV size | 78,594,597 bytes | 539,526,468 bytes |
+| Rows | 1,846,324 | 2,804,641 |
+| Years | 2018 to 2024 | 2015 to 2025 |
 | Delimiter | `,` | <code>&#124;</code> |
-| Columns | The five shared columns | Twelve, listed below |
+| Columns | The five shared columns | Twelve |
 
-The new columns are `cnpj`, `razao_social`, `cod_scp`, `dt_ini`, `dt_fin`,
-`forma_trib`, `cod_tipo_entidade`, `tipo_entidade`, `sit_especial`, `cnae`,
-`cod_nat` and `f0000_ano`.
+All six CSVs are valid UTF-8 with LF line endings, a header, no NUL bytes and
+no quoted fields. A `"` is part of the name, and reading it as a quote changes
+or breaks four rows.
 
-These facts come from the folder listing, the dictionaries and the first and
-last 64 KB of the ZIP. The full file was not downloaded, so its row key, value
-ranges and defects are unknown. It needs a new profile before it gets a
-schema.
+| Column | Values |
+|---|---|
+| `cnpj` | Punctuated CNPJ; 466,197 distinct |
+| `razao_social` | Name on the return, 1 to 255 characters |
+| `cod_scp` | `0` in all but 146 rows |
+| `dt_ini`, `dt_fin` | `dd/mm/yyyy`, 2015-01-01 to 2025-12-31, none invalid |
+| `forma_trib` | `ISENTO DO IRPJ` (1,605,281 rows) or `IMUNE DE IRPJ` (1,199,360) |
+| `cod_tipo_entidade` | `1` to `16` and `99` |
+| `tipo_entidade` | Label of the code; empty for `16` (1,720 rows) |
+| `sit_especial` | Ten labels; 2,792,701 rows are normal |
+| `cnae` | 7 digits; 6 in 10,341 rows |
+| `cod_nat` | 4 digits, 91 codes |
+| `f0000_ano` | Year of `dt_ini` and `dt_fin` in every row |
+
+One row is one return for one period. `(cnpj, cod_scp, dt_ini, dt_fin)` is
+unique, and the file has no exact duplicates. `(f0000_ano, cnpj, cod_scp)`
+repeats for 381 keys, almost always because the year is split into periods. In
+26 of these keys, the regime also differs.
+
+Defects:
+
+- 10,341 values of `cnae` lost their leading zero. All of them match the
+  `cnaes` table of 2026-11 once padded to seven digits.
+- 656 names have control characters left by broken accents. Some damage looks
+  like valid text, so no mechanical repair is safe.
+- 803 names have a no-break space, mostly at the end.
+- `cod_scp` holds a free code in the 70 non-zero rows of 2015 and 2016. From
+  2017 on, the 76 non-zero values are valid CNPJs, and three of them lost a
+  leading zero.
 
 The ZIPs for Lucro Real, Lucro Presumido and Lucro Arbitrado still have the
 sizes recorded above, and their dictionaries describe the same five columns.
 The `regime_tributario` schema covers these three files only.
-On 2026-12-24, their dictionaries were in the ECF folder itself, for example
-`entidades-lucro-real-dicionario.csv`.
+On 2026-12-24, the dictionaries were in the ECF folder itself, for example
+`entidades-lucro-real-dicionario.csv`. The copy of
+`entidades-imunes-e-isentas-dicionario.csv` in [phase-6/](phase-6/) describes
+the old file.
