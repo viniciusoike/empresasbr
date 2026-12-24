@@ -129,3 +129,64 @@ test_that("cnpj_duplicates() reads an explicit ECF snapshot", {
     c("22.000.002/0001-00", "24.000.004/0001-00", "26.000.006/0001-00")
   )
 })
+
+test_that("periods of one immune or exempt entity are not duplicates", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir, tables = "imunes_isentas")
+  built <- record_build(tables = "imunes_isentas", dir = dir)
+  expect_equal(built$manifest$rows, 18)
+  expect_length(built$warnings, 0)
+  query <- cnpj_duplicates("imunes_isentas", dir = dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  result <- dplyr::collect(query)
+  expect_named(result, imunes_columns)
+  expect_equal(nrow(result), 0)
+})
+
+test_that("conflicting returns of immune and exempt entities are kept", {
+  built <- build_imunes(list(
+    "imunes-e-isentas-2023-2024.csv" = imunes_csv(
+      # Two regimes for one period, in one CSV.
+      imunes_row(cnpj = "41.000.001/0001-00", forma_trib = "IMUNE DE IRPJ"),
+      imunes_row(cnpj = "41.000.001/0001-00", forma_trib = "ISENTO DO IRPJ"),
+      # Two names for one period, across CSVs.
+      imunes_row(cnpj = "41.000.002/0001-00", razao_social = "NOME UM"),
+      # Another period, and another SCP in the same period.
+      imunes_row(cnpj = "41.000.001/0001-00", dt_fin = "30/06/2024"),
+      imunes_row(cnpj = "41.000.001/0001-00", cod_scp = "1")
+    ),
+    "imunes-e-isentas-2025.csv" = imunes_csv(
+      imunes_row(cnpj = "41.000.002/0001-00", razao_social = "NOME DOIS")
+    )
+  ))
+  expect_equal(built$manifest$rows, 6)
+  expect_equal(built$manifest$duplicate_rows, 0)
+  expect_equal(built$manifest$blank_rows, 0)
+  expect_length(built$warnings, 1)
+  expect_match(
+    built$warnings,
+    "\"imunes_isentas\" has 2 duplicated keys (cnpj, cod_scp, dt_ini, and dt_fin)",
+    fixed = TRUE
+  )
+  expect_match(
+    built$warnings,
+    "cnpj_duplicates(\"imunes_isentas\")",
+    fixed = TRUE
+  )
+
+  query <- cnpj_duplicates("imunes_isentas", month = "2026-12", dir = built$dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  result <- sort_ecf(dplyr::collect(query))
+  expect_identical(
+    paste(result$cnpj, result$razao_social, result$forma_trib),
+    c(
+      "41.000.001/0001-00 ENTIDADE FICTICIA IMUNE DE IRPJ",
+      "41.000.001/0001-00 ENTIDADE FICTICIA ISENTO DO IRPJ",
+      "41.000.002/0001-00 NOME DOIS ISENTO DO IRPJ",
+      "41.000.002/0001-00 NOME UM ISENTO DO IRPJ"
+    )
+  )
+  expect_equal(result$dt_fin, as.Date(rep("2024-12-31", 4)))
+  expect_identical(result$cod_scp, rep("0", 4))
+})

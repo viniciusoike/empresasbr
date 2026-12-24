@@ -500,3 +500,180 @@ test_that("the tax regime integer columns cast without loss", {
     )
   }
 })
+
+test_that("the schema of immune and exempt entities follows the source", {
+  expect_identical(
+    cnpj_schema("imunes_isentas"),
+    data.frame(
+      column = imunes_columns,
+      type = c(
+        rep("VARCHAR", 3),
+        rep("DATE", 2),
+        rep("VARCHAR", 6),
+        "INTEGER"
+      ),
+      cleaning = c(
+        rep("none", 3),
+        rep("date_dmy", 2),
+        rep("none", 4),
+        "pad_cnae",
+        "none",
+        "integer"
+      )
+    )
+  )
+})
+
+test_that("the key of immune and exempt entities is the return and its period", {
+  expect_identical(
+    cnpj_keys[["imunes_isentas"]],
+    c("cnpj", "cod_scp", "dt_ini", "dt_fin")
+  )
+})
+
+test_that("the immune and exempt fixtures keep the source's bytes", {
+  bytes <- read_ecf_bytes(local_imunes_dir(), imunes_archives)
+  expect_named(
+    bytes,
+    c(
+      "imunes-e-isentas-2015-2016.csv",
+      "imunes-e-isentas-2023-2024.csv",
+      "imunes-e-isentas-2025.csv"
+    ),
+    ignore.order = TRUE
+  )
+  for (file in names(bytes)) {
+    codes <- as.integer(bytes[[file]])
+    # LF is the only ASCII control byte, and there is no BOM.
+    expect_true(all(codes == 10L | codes >= 32L), info = file)
+    expect_false(any(codes == 127L), info = file)
+    expect_true(validUTF8(rawToChar(bytes[[file]])), info = file)
+    expect_equal(codes[length(codes)], 10L, info = file)
+    # Twelve fields per line, header included.
+    lines <- strsplit(rawToChar(bytes[[file]]), "\n", useBytes = TRUE)[[1]]
+    expect_identical(lines[[1]], paste(imunes_columns, collapse = "|"))
+    expect_identical(
+      lengths(regmatches(lines, gregexpr("|", lines, fixed = TRUE))),
+      rep(11L, length(lines)),
+      info = file
+    )
+  }
+
+  # The UTF-8 bytes of the broken accents, the ordinal and the no-break space.
+  has_bytes <- function(file, pattern) {
+    hex <- paste(format(bytes[[file]]), collapse = " ")
+    return(grepl(pattern, hex, fixed = TRUE))
+  }
+  expect_true(has_bytes(
+    "imunes-e-isentas-2015-2016.csv",
+    "41 53 53 4f 43 49 41 41 c2 87 41 c2 83 4f"
+  ))
+  expect_true(has_bytes("imunes-e-isentas-2025.csv", "4e c2 ba 20"))
+  # The no-break space is the last character of the field.
+  expect_true(has_bytes("imunes-e-isentas-2025.csv", "c2 a0 7c"))
+})
+
+# The two check digits of a CNPJ with 14 digits.
+cnpj_check_digits <- function(cnpj) {
+  digits <- as.integer(strsplit(cnpj, "")[[1]][1:12])
+  for (i in 1:2) {
+    weights <- rep_len(2:9, length(digits))
+    rest <- sum(rev(digits) * weights) %% 11
+    digits <- c(digits, if (rest < 2) 0L else 11L - rest)
+  }
+  return(paste(digits[13:14], collapse = ""))
+}
+
+test_that("no CNPJ in the immune and exempt fixtures is valid", {
+  # Two numbers worked out by hand, to test the function above.
+  expect_identical(cnpj_check_digits("00000000000000"), "00")
+  expect_identical(cnpj_check_digits("99999999999962"), "62")
+  rows <- read_imunes_rows()
+  digits <- gsub("[^0-9]", "", c(rows$cnpj, rows$cod_scp))
+  digits <- unique(digits[nchar(digits) >= 13])
+  digits <- paste0(strrep("0", 14 - nchar(digits)), digits)
+  for (cnpj in digits) {
+    expect_false(substr(cnpj, 13, 14) == cnpj_check_digits(cnpj), info = cnpj)
+  }
+})
+
+test_that("the immune and exempt fixtures cover the cases found in the source", {
+  rows <- read_imunes_rows()
+  expect_equal(nrow(rows), 18)
+  expect_equal(
+    grepl("^[0-9]{2}[.][0-9]{3}[.][0-9]{3}/[0-9]{4}-[0-9]{2}$", rows$cnpj),
+    rep(TRUE, nrow(rows))
+  )
+
+  expect_in(
+    c(
+      "\"ALFA\" CENTRO DE APOIO FICTICIO",
+      "\"INSTITUTO BETA FICTICIO\"",
+      "ASSOCIAA\u0087A\u0083O GAMA FICTICIA",
+      "ESCOLA FICTICIA N\u00ba 10",
+      "LAR FICTICIO KAPA\u00a0"
+    ),
+    rows$razao_social
+  )
+
+  # Codes that lost the leading zero, in two of the CSVs, and one that kept it.
+  expect_equal(sum(nchar(rows$cnae) == 6), 3)
+  expect_length(unique(rows$file[nchar(rows$cnae) == 6]), 2)
+  expect_true("0111301" %in% rows$cnae)
+  expect_in(nchar(rows$cnae), 6:7)
+
+  expect_setequal(
+    rows$cod_scp,
+    c("0", "1", "3000001000100", "42000001000100")
+  )
+  expect_identical(rows$tipo_entidade[rows$cod_tipo_entidade == "16"], "")
+  expect_equal(sum(rows$tipo_entidade == ""), 1)
+  # The company in the other fixtures.
+  expect_equal(sum(rows$cnpj == "00.012.345/0001-09"), 1)
+
+  years <- substr(rows$dt_ini, 7, 10)
+  expect_identical(rows$f0000_ano, years)
+  expect_identical(rows$f0000_ano, substr(rows$dt_fin, 7, 10))
+})
+
+test_that("the immune and exempt fixtures need every column of the key", {
+  rows <- read_imunes_rows()
+  key <- c("cnpj", "cod_scp", "dt_ini", "dt_fin")
+  expect_identical(anyDuplicated(rows[key]), 0L)
+  for (column in setdiff(key, "cnpj")) {
+    expect_gt(
+      anyDuplicated(rows[setdiff(key, column)]),
+      0L,
+      label = paste("the first repeated key without", column)
+    )
+  }
+
+  periods <- function(cnpj) {
+    data <- rows[rows$cnpj == cnpj, c("dt_ini", "dt_fin", "forma_trib")]
+    return(paste(data$dt_ini, data$dt_fin, data$forma_trib))
+  }
+  # A year split into two periods.
+  expect_identical(
+    periods("41.000.015/0001-00"),
+    c(
+      "01/01/2023 31/08/2023 IMUNE DE IRPJ",
+      "01/09/2023 31/12/2023 IMUNE DE IRPJ"
+    )
+  )
+  # Two periods with the same start.
+  expect_identical(
+    periods("41.000.006/0001-00"),
+    c(
+      "01/01/2024 26/09/2024 ISENTO DO IRPJ",
+      "01/01/2024 31/12/2024 ISENTO DO IRPJ"
+    )
+  )
+  # Two regimes in one year.
+  expect_identical(
+    periods("41.000.007/0001-00"),
+    c(
+      "01/01/2024 31/12/2024 IMUNE DE IRPJ",
+      "01/09/2024 31/12/2024 ISENTO DO IRPJ"
+    )
+  )
+})

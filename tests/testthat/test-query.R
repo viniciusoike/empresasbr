@@ -451,3 +451,96 @@ test_that("a manifest with tables of the other source is invalid", {
     "invalid"
   )
 })
+
+# A directory with the 2026-09 month and an ECF snapshot with `tables`.
+local_month_and_ecf <- function(tables, env = parent.frame()) {
+  dir <- local_month_dir(env = env)
+  record_build("2026-09", tables = "empresas", dir = dir)
+  local_ecf_server()
+  download_ecf(dir, tables = tables)
+  record_build(tables = tables, dir = dir)
+  return(dir)
+}
+
+test_that("a snapshot can hold one ECF table or both", {
+  tables <- c("imunes_isentas", "regime_tributario")
+  expected <- list(
+    imunes_isentas = expected_imunes_rows(),
+    regime_tributario = expected_ecf_rows()
+  )
+  for (built in list(tables[1], tables[2], tables)) {
+    info <- paste(built, collapse = " and ")
+    dir <- local_month_and_ecf(built)
+    for (ecf in list(NULL, "latest", "2026-12")) {
+      con <- cnpj_connect("2026-09", dir = dir, ecf = ecf)
+      expect_setequal(DBI::dbListTables(con), c("empresas", built))
+      for (table in built) {
+        rows <- sort_ecf(dplyr::collect(dplyr::tbl(con, table)))
+        expect_equal(rows, expected[[table]], info = info)
+      }
+      DBI::dbDisconnect(con, shutdown = TRUE)
+    }
+    for (table in built) {
+      expect_equal(
+        collect_table(table, month = "2026-12", dir = dir),
+        expected[[table]],
+        info = info
+      )
+    }
+    for (table in setdiff(tables, built)) {
+      expect_error(
+        cnpj_tbl(table, dir = dir),
+        paste0(table, ".*not in the manifest")
+      )
+    }
+  }
+})
+
+test_that("companies join to their immune or exempt returns", {
+  dir <- local_month_and_ecf("imunes_isentas")
+  con <- cnpj_connect(dir = dir)
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  returns <- dplyr::tbl(con, "imunes_isentas") |>
+    dplyr::select(!"razao_social") |>
+    dplyr::mutate(
+      cnpj_basico = dplyr::sql(
+        "substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)"
+      )
+    )
+  result <- dplyr::tbl(con, "empresas") |>
+    dplyr::inner_join(returns, by = "cnpj_basico") |>
+    dplyr::collect()
+  expect_identical(result$cnpj_basico, "00012345")
+  expect_identical(result$cnpj, "00.012.345/0001-09")
+  expect_equal(result$dt_ini, as.Date("2023-01-01"))
+  expect_equal(result$dt_fin, as.Date("2023-12-31"))
+  expect_identical(result$forma_trib, "ISENTO DO IRPJ")
+})
+
+test_that("cnpj_tbl() reads the published table of immune and exempt entities", {
+  dir <- local_month_and_ecf("imunes_isentas")
+  # A manifest without padded_codes, as in earlier builds, is valid too.
+  for (legacy in c(FALSE, TRUE)) {
+    if (legacy) {
+      drop_padded_codes(file.path(dir, "ecf", "2026-12", "parquet"))
+    }
+    urls <- local_published_build(dir)
+    rows <- collect_table(
+      "imunes_isentas",
+      month = "2026-12",
+      base_url = published_url
+    )
+    expect_equal(rows, expected_imunes_rows())
+    expect_setequal(
+      urls(),
+      paste0(
+        published_url,
+        "/ecf/2026-12/parquet/",
+        c(
+          "manifest.csv",
+          "imunes_isentas/entidades-imunes-e-isentas.parquet"
+        )
+      )
+    )
+  }
+})

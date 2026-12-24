@@ -25,5 +25,7 @@ cnpj_keys <- list(
   simples = "cnpj_basico",
   # A company files one return for itself and one for each SCP. Repeated keys
   # with different regimes are conflicts to report, so the regime is not a key.
-  regime_tributario = c("ano", "cnpj", "cnpj_da_scp")
+  regime_tributario = c("ano", "cnpj", "cnpj_da_scp"),
+  # A return covers a period, and a company can split a year into several.
+  imunes_isentas = c("cnpj", "cod_scp", "dt_ini", "dt_fin")
 )

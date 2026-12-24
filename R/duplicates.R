@@ -8,7 +8,8 @@
 #'
 #' The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
 #' `cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; `ano`, `cnpj` and
-#' `cnpj_da_scp` for `regime_tributario`; and `codigo` for the lookup tables.
+#' `cnpj_da_scp` for `regime_tributario`; `cnpj`, `cod_scp`, `dt_ini` and
+#' `dt_fin` for `imunes_isentas`; and `codigo` for the lookup tables.
 #' `socios` has no key.
 #'
 #' @param table One CNPJ table with a key: any table except `socios`.

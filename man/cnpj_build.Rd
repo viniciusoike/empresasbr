@@ -8,8 +8,9 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
-month downloaded to \code{dir}. For \code{regime_tributario}, \code{month} is a snapshot.
-Use \code{"latest"} to select \code{regime_tributario} together with monthly tables.}
+month downloaded to \code{dir}. For \code{regime_tributario} and \code{imunes_isentas},
+\code{month} is a snapshot. Use \code{"latest"} to select them together with monthly
+tables.}
 
 \item{tables}{One or more tables to build. See \code{\link[=cnpj_download]{cnpj_download()}} for the
 table names.}
@@ -23,8 +24,9 @@ default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 Invisibly, the manifest rows for the selected tables: a data frame
 with the columns \code{month}, \code{table}, \code{source_file}, \code{source_bytes},
 \code{parquet_file} (relative to the Parquet directory), \code{parquet_bytes},
-\code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows}
-and \code{md5}. For ECF files, \code{month} holds the snapshot.
+\code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows},
+\code{padded_codes} and \code{md5}. \code{padded_codes} is \code{NA} for files built before the
+column existed. For ECF files, \code{month} holds the snapshot.
 }
 \description{
 Converts the downloaded ZIP files of one month or ECF snapshot to Zstandard
@@ -35,9 +37,9 @@ archive starts. ZIP files are kept.
 }
 \details{
 The conversion keeps the source columns and values. It fixes only the
-encoding, column types, invalid dates (which become \code{NA}) and decimal
-commas, and it drops NUL bytes, which some text fields use as padding.
-Identifiers stay as character.
+encoding, column types, invalid dates (which become \code{NA}), decimal commas and
+CNAE codes that lost their leading zero in \code{imunes_isentas}, and it drops NUL
+bytes, which some text fields use as padding. Identifiers stay as character.
 
 Within each source file, rows that share a key lose two kinds of duplicate:
 exact copies, and blank rows when the key also has a complete row. A row is
@@ -46,22 +48,26 @@ the same key and different values are kept. \code{socios} has no key, so only
 its exact copies are dropped.
 
 Parquet files are written to \verb{<dir>/<month>/parquet/<table>/}, next to a
-\code{manifest.csv} with the source file, row count, number of invalid dates
-and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file. Files already in
-the manifest are skipped when their size and checksum match and their
-source metadata is unchanged. Rebuilds keep the previous Parquet file
-until its replacement is ready. After the build, the function reports
-rows per table and the share of invalid dates, and warns about empty
+\code{manifest.csv} with the source file, row count, number of invalid dates and
+NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
+file. Files already in the manifest are skipped when their size and checksum
+match and their source metadata is unchanged. Rebuilds keep the previous
+Parquet file until its replacement is ready. After the build, the function
+reports rows per table and the share of invalid dates, and warns about empty
 files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns those rows.
 }
 \section{ECF snapshots}{
 
-\code{regime_tributario} is built from the ECF snapshot that \code{\link[=cnpj_download]{cnpj_download()}}
-stores in \verb{<dir>/ecf/<YYYY-MM>/}. Its Parquet files and manifest go to
-\verb{<dir>/ecf/<YYYY-MM>/parquet/}. A ZIP can hold several CSV files, and all of
-them go to the same Parquet file. The build stops if the header of a CSV
-differs from the columns the package expects. Rows that repeat a key in
-different ZIP files are kept.
+\code{regime_tributario} and \code{imunes_isentas} are built from the ECF snapshot that
+\code{\link[=cnpj_download]{cnpj_download()}} stores in \verb{<dir>/ecf/<YYYY-MM>/}. Their Parquet files and
+manifest go to \verb{<dir>/ecf/<YYYY-MM>/parquet/}. A ZIP can hold several CSV
+files, and all of them go to the same Parquet file. The build stops if the
+header of a CSV differs from the columns the package expects. Rows that
+repeat a key in different ZIP files are kept.
+
+In \code{imunes_isentas}, a six-digit \code{cnae} gets a leading zero, and
+\code{padded_codes} counts these values. Names keep the broken accents of the
+source.
 }
 
 \examples{

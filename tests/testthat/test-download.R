@@ -350,8 +350,8 @@ test_that("the ECF tables download into a dated snapshot", {
   dir <- withr::local_tempdir()
   files <- download_ecf(dir)
 
-  # The newest `entidades-*.zip` is Imunes e Isentas, of 2026-12. The CSV and
-  # the folders of 2027 do not count.
+  # The newest `entidades-*.zip` is Imunes e Isentas, of 2026-12, which is not
+  # downloaded here. The CSV and the folders of 2027 do not count.
   snapshot_dir <- file.path(dir, "ecf", "2026-12")
   expect_identical(list.files(dir), "ecf")
   expect_identical(list.files(file.path(dir, "ecf")), "2026-12")
@@ -399,7 +399,10 @@ test_that("files.csv of a snapshot lists the ECF folder with modified times", {
       "renuncia-irpj-csll-ecf.csv"
     )
   )
-  expect_identical(listing$table, c(NA, rep("regime_tributario", 3), NA))
+  expect_identical(
+    listing$table,
+    c("imunes_isentas", rep("regime_tributario", 3), NA)
+  )
   expect_equal(listing$size, c(50, 100, 200, 300, 70))
   # The column may use any text format, as long as it reads back as UTC.
   modified <- as.POSIXct(
@@ -421,6 +424,79 @@ test_that("files.csv of a snapshot lists the ECF folder with modified times", {
       ),
       tz = "UTC"
     )
+  )
+})
+
+test_that("cnpj_download() requests only the ZIP of immune and exempt entities", {
+  server <- local_ecf_server()
+  dir <- withr::local_tempdir()
+  files <- download_ecf(dir, tables = "imunes_isentas")
+
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  path <- file.path(snapshot_dir, imunes_archive)
+  bytes <- server_bytes(server, ecf_folder, imunes_archive)
+  expect_identical(
+    files,
+    data.frame(
+      month = "2026-12",
+      table = "imunes_isentas",
+      file = "entidades-imunes-e-isentas.zip",
+      size = as.numeric(length(bytes)),
+      url = paste0(ecf_url, "entidades-imunes-e-isentas.zip"),
+      path = path
+    )
+  )
+  expect_identical(server$downloads$url, files$url)
+  expect_identical(unique(server$listings), paste0(ecf_folder, "/"))
+  expect_identical(list.files(dir), "ecf")
+  expect_identical(list.files(file.path(dir, "ecf")), "2026-12")
+  expect_setequal(list.files(snapshot_dir), c(imunes_archive, "files.csv"))
+  expect_identical(file_bytes(path), bytes)
+})
+
+test_that("the ZIPs of both ECF tables go to the same snapshot", {
+  server <- local_ecf_server()
+  archives <- c(imunes_archive, names(ecf_archives))
+  tables <- c("imunes_isentas", rep("regime_tributario", 3))
+
+  # In one call.
+  dir <- withr::local_tempdir()
+  files <- download_ecf(dir, tables = c("regime_tributario", "imunes_isentas"))
+  files <- files[order(files$file), ]
+  expect_identical(files$file, archives)
+  expect_identical(files$table, tables)
+  expect_identical(
+    files$path,
+    file.path(dir, "ecf", "2026-12", archives)
+  )
+  expect_setequal(server$downloads$file, archives)
+  expect_identical(nrow(server$downloads), 4L)
+  expect_equal(file.size(files$path), files$size)
+
+  # One table after the other, without repeating a download.
+  server$downloads <- server$downloads[0, ]
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  download_ecf(dir, tables = "imunes_isentas")
+  expect_identical(nrow(server$downloads), 4L)
+  expect_identical(list.files(file.path(dir, "ecf")), "2026-12")
+  expect_setequal(
+    list.files(file.path(dir, "ecf", "2026-12")),
+    c(archives, "files.csv")
+  )
+})
+
+test_that("an entidades ZIP without a table still dates the snapshot", {
+  server <- local_ecf_server(zipped = FALSE)
+  serve_ecf(server, "entidades-outras.zip", raw(30), "2027-01-20 09:00:00")
+  dir <- withr::local_tempdir()
+  files <- download_ecf(dir, tables = c("regime_tributario", "imunes_isentas"))
+  expect_identical(unique(files$month), "2027-01")
+  expect_false("entidades-outras.zip" %in% server$downloads$file)
+  listing <- utils::read.csv(file.path(dir, "ecf", "2027-01", "files.csv"))
+  expect_identical(
+    listing$table[listing$file == "entidades-outras.zip"],
+    NA_character_
   )
 })
 

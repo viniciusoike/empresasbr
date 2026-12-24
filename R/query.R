@@ -11,10 +11,11 @@
 #' extension and require an HTTP server that supports byte-range requests.
 #'
 #' @section ECF snapshots:
-#' `regime_tributario` is not monthly. [cnpj_build()] writes it to
-#' `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the snapshot described
-#' in [cnpj_download()]. The `ecf` argument selects the snapshot to open next
-#' to the month. A published build has the same layout, with the snapshot in
+#' `regime_tributario` and `imunes_isentas` are not monthly. [cnpj_build()]
+#' writes them to `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the
+#' snapshot described in [cnpj_download()]. The `ecf` argument selects the
+#' snapshot to open next to the month. A snapshot can hold one of the tables or
+#' both. A published build has the same layout, with the snapshot in
 #' `<base_url>/ecf/<YYYY-MM>/parquet/`.
 #'
 #' @param month A month in `YYYY-MM` format. `"latest"` selects the most recent
@@ -91,8 +92,9 @@ cnpj_connect_files <- function(files) {
 #'
 #' @param table One CNPJ table name. See [cnpj_download()] for the table names.
 #' @param month A month in `YYYY-MM` format, or an ECF snapshot for
-#'   `regime_tributario`. `"latest"` selects the most recent local build of the
-#'   table's source. Remote reads require an explicit value.
+#'   `regime_tributario` and `imunes_isentas`. `"latest"` selects the most
+#'   recent local build of the table's source. Remote reads require an explicit
+#'   value.
 #' @inheritParams cnpj_connect
 #'
 #' @return A lazy `tbl_sql`.

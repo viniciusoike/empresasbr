@@ -91,8 +91,13 @@ test_that("every source entry has the required fields and types", {
     expect_false(anyNA(entry$file_patterns), info = info)
 
     expect_true(is_string(entry$encoding), info = info)
-    expect_true(is_string(entry$delimiter), info = info)
-    expect_identical(nchar(entry$delimiter), 1L, info = info)
+    # One delimiter for the source, or one per table.
+    delimiters <- unlist(entry$delimiter)
+    expect_type(delimiters, "character")
+    expect_identical(unique(nchar(delimiters)), 1L, info = info)
+    if (length(delimiters) > 1L) {
+      expect_setequal(names(delimiters), names(entry$file_patterns))
+    }
 
     # An empty string means that fields are not quoted.
     expect_type(entry$quote, "character")
@@ -123,21 +128,26 @@ test_that("the ecf entry describes the ECF folder", {
   ecf <- empresasbr_source$sources$ecf
   expect_identical(ecf$path, "Dados/Obrigacoes_Acessorias/ECF/")
   expect_identical(ecf$monthly, FALSE)
-  expect_named(ecf$file_patterns, "regime_tributario")
+  expect_named(ecf$file_patterns, c("regime_tributario", "imunes_isentas"))
   expect_identical(ecf$encoding, "UTF-8")
-  expect_identical(ecf$delimiter, ",")
+  expect_identical(ecf$delimiter[["regime_tributario"]], ",")
+  expect_identical(ecf$delimiter[["imunes_isentas"]], "|")
   expect_identical(ecf$quote, "")
   expect_identical(ecf$header, TRUE)
   # The dictionaries are in the same folder as the data.
   expect_identical(ecf$layout_url, ecf_url)
 })
 
-test_that("the ecf file pattern matches only the three Lucro archives", {
-  pattern <- empresasbr_source$sources$ecf$file_patterns[["regime_tributario"]]
-  expect_true(is_string(pattern))
+test_that("each ecf file pattern matches only the archives of its table", {
+  patterns <- empresasbr_source$sources$ecf$file_patterns
   files <- c(
     names(ecf_archives),
     "entidades-imunes-e-isentas.zip",
+    "entidades-imunes-e-isentas.zip.part",
+    "entidades-imunes-e-isentas_zip",
+    "entidades-imunes-e-isentas-dicionario.csv",
+    "novas-entidades-imunes-e-isentas.zip",
+    "imunes-e-isentas-portaria-319",
     "entidades-regime-tributario-dicionarios",
     "entidades-lucro-real.zip.part",
     "entidades-lucro-real_zip",
@@ -147,7 +157,18 @@ test_that("the ecf file pattern matches only the three Lucro archives", {
     "novas-entidades-lucro-real.zip",
     "renuncia-irpj-csll-ecf.csv"
   )
-  expect_identical(files[grepl(pattern, files)], names(ecf_archives))
+  archives <- list(
+    regime_tributario = names(ecf_archives),
+    imunes_isentas = "entidades-imunes-e-isentas.zip"
+  )
+  expect_setequal(names(patterns), names(archives))
+  for (table in names(patterns)) {
+    expect_identical(
+      files[grepl(patterns[[table]], files)],
+      archives[[table]],
+      info = table
+    )
+  }
 })
 
 test_that("every table of the schema belongs to one source", {
@@ -169,7 +190,7 @@ test_that("the pipeline reads every ECF setting from the configuration", {
     regime_tributario = "^entidades-regimes[.]zip$"
   )
   source$sources$ecf$encoding <- "ISO-8859-1"
-  source$sources$ecf$delimiter <- "|"
+  source$sources$ecf$delimiter <- c(regime_tributario = "|")
   source$sources$ecf$quote <- "'"
   source$sources$ecf$header <- FALSE
   local_mocked_bindings(empresasbr_source = source)

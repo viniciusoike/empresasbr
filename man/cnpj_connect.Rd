@@ -39,10 +39,11 @@ extension and require an HTTP server that supports byte-range requests.
 }
 \section{ECF snapshots}{
 
-\code{regime_tributario} is not monthly. \code{\link[=cnpj_build]{cnpj_build()}} writes it to
-\verb{<dir>/ecf/<YYYY-MM>/parquet/}, where \verb{<YYYY-MM>} is the snapshot described
-in \code{\link[=cnpj_download]{cnpj_download()}}. The \code{ecf} argument selects the snapshot to open next
-to the month. A published build has the same layout, with the snapshot in
+\code{regime_tributario} and \code{imunes_isentas} are not monthly. \code{\link[=cnpj_build]{cnpj_build()}}
+writes them to \verb{<dir>/ecf/<YYYY-MM>/parquet/}, where \verb{<YYYY-MM>} is the
+snapshot described in \code{\link[=cnpj_download]{cnpj_download()}}. The \code{ecf} argument selects the
+snapshot to open next to the month. A snapshot can hold one of the tables or
+both. A published build has the same layout, with the snapshot in
 \verb{<base_url>/ecf/<YYYY-MM>/parquet/}.
 }
 

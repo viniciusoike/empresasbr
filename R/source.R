@@ -32,10 +32,12 @@ empresasbr_source <- list(
       monthly = FALSE,
       snapshot_pattern = "^entidades-.*[.]zip$",
       file_patterns = c(
-        regime_tributario = "^entidades-lucro-(real|presumido|arbitrado)[.]zip$"
+        regime_tributario = "^entidades-lucro-(real|presumido|arbitrado)[.]zip$",
+        imunes_isentas = "^entidades-imunes-e-isentas[.]zip$"
       ),
       encoding = "UTF-8",
-      delimiter = ",",
+      # The tables of this source have different delimiters.
+      delimiter = c(regime_tributario = ",", imunes_isentas = "|"),
       quote = "",
       header = TRUE,
       multiple_csvs = TRUE,
@@ -61,6 +63,15 @@ cnpj_source_config <- function(source = "cnpj") {
     )
   }
   return(sources[[source]])
+}
+
+# The source configuration of a table, with the delimiter of that table.
+cnpj_table_config <- function(table) {
+  entry <- cnpj_source_config(names(cnpj_table_sources(table)))
+  if (!is.null(names(entry$delimiter))) {
+    entry$delimiter <- entry$delimiter[[table]]
+  }
+  return(entry)
 }
 
 # Splits tables by source, as a named list with one vector of tables per

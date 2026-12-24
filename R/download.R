@@ -137,27 +137,32 @@ cnpj_delete_replaced <- function(files, month_dir, call = parent.frame()) {
 #' its size matches the source listing.
 #'
 #' @section ECF snapshots:
-#' `regime_tributario` comes from the ECF files, which are not monthly. The
-#' source replaces them under the same names and keeps only the current ones.
-#' The package stores them as a snapshot in `<dir>/ecf/<YYYY-MM>/`. The label
+#' `regime_tributario` and `imunes_isentas` come from the ECF files, which are
+#' not monthly. The source replaces them under the same names and keeps only
+#' the current ones. The package stores them as a snapshot in
+#' `<dir>/ecf/<YYYY-MM>/`, and both tables share the same snapshot. The label
 #' is the month (UTC) in which the source last changed one of its
 #' `entidades-*.zip` files. The folder has the same layout as a month folder:
 #' the ZIP files, `files.csv` with the source listing, and the `parquet`
 #' directory written by [cnpj_build()]. For these files, `files.csv` also
 #' records the last-modified time.
 #'
+#' `imunes_isentas` has one row per return of an immune or exempt entity for
+#' one period. `regime_tributario` covers the other tax regimes, with one row
+#' per company, year, SCP and regime in each source file.
+#'
 #' When the source has replaced a file since the last download, the function
 #' deletes the local ZIP and downloads the new one from the start.
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
-#'   release. For `regime_tributario`, `month` is a snapshot, and only the
-#'   current one can be downloaded. Use `"latest"` to select
-#'   `regime_tributario` together with monthly tables.
+#'   release. For `regime_tributario` and `imunes_isentas`, `month` is a
+#'   snapshot, and only the current one can be downloaded. Use `"latest"` to
+#'   select them together with monthly tables.
 #' @param tables One or more tables to download: `empresas`,
 #'   `estabelecimentos`, `socios`, `cnaes`, `motivos`, `municipios`,
-#'   `naturezas`, `paises`, `qualificacoes`, `simples` or
-#'   `regime_tributario`. There is no default, because a full month takes
-#'   several gigabytes.
+#'   `naturezas`, `paises`, `qualificacoes`, `simples`, `regime_tributario` or
+#'   `imunes_isentas`. There is no default, because a full month takes several
+#'   gigabytes.
 #' @param dir Root directory for downloads. Files are stored in a
 #'   subdirectory named after the month, or in `ecf/<YYYY-MM>` for an ECF
 #'   snapshot. `NULL` uses the

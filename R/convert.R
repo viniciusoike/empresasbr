@@ -35,6 +35,21 @@ cnpj_transcode <- function(
   return(invisible(list(bytes = total, nul_bytes = nul_bytes)))
 }
 
+# Cleaning rules that read dates. `missing` holds the source sentinels for a
+# missing date. Any other value that does not parse counts as invalid.
+cnpj_date_rules <- list(
+  invalid_date_to_null = list(
+    pattern = "[0-9]{8}",
+    format = "%Y%m%d",
+    missing = c("", "0", "00000000")
+  ),
+  date_dmy = list(
+    pattern = "[0-9]{2}/[0-9]{2}/[0-9]{4}",
+    format = "%d/%m/%Y",
+    missing = ""
+  )
+)
+
 # `input` is one input of cnpj_transcode(), or a list of them for a table
 # split into several CSVs.
 cnpj_convert_csv <- function(
@@ -45,7 +60,7 @@ cnpj_convert_csv <- function(
   tmpdir = dirname(output)
 ) {
   schema <- cnpj_schema(table)
-  entry <- cnpj_source_config(names(cnpj_table_sources(table)))
+  entry <- cnpj_table_config(table)
   if (file.exists(output)) {
     cli::cli_abort("The output file already exists: {.path {output}}.")
   }
@@ -93,6 +108,17 @@ cnpj_convert_csv <- function(
     )
   )$n
   reader <- paste0("(SELECT DISTINCT * FROM ", reader, ")")
+  # The date in a text column, or NULL when the value does not follow the rule.
+  parse_date <- function(column, cleaning) {
+    rule <- cnpj_date_rules[[cleaning]]
+    return(sprintf(
+      "CASE WHEN regexp_full_match(%s, '%s') THEN CAST(try_strptime(%s, '%s') AS DATE) END",
+      column,
+      rule$pattern,
+      column,
+      rule$format
+    ))
+  }
   select <- vapply(
     seq_len(nrow(schema)),
     function(i) {
@@ -100,12 +126,13 @@ cnpj_convert_csv <- function(
       value <- switch(
         schema$cleaning[i],
         none = column,
-        invalid_date_to_null = paste0(
-          "CASE WHEN regexp_full_match(",
+        invalid_date_to_null = ,
+        date_dmy = parse_date(column, schema$cleaning[i]),
+        # Some CNAE codes lost their leading zero in the source.
+        pad_cnae = paste0(
+          "regexp_replace(",
           column,
-          ", '[0-9]{8}') THEN CAST(try_strptime(",
-          column,
-          ", '%Y%m%d') AS DATE) END"
+          ", '^([0-9]{6})$', '0\\1')"
         ),
         decimal_comma = paste0(
           "CAST(replace(NULLIF(",
@@ -120,33 +147,44 @@ cnpj_convert_csv <- function(
     },
     character(1)
   )
-  dates <- schema$column[schema$cleaning == "invalid_date_to_null"]
-  invalid_dates <- 0
-  if (length(dates) > 0L) {
-    # Empty strings, 0 and 00000000 are source sentinels for a missing date.
-    # Any other value that does not parse as YYYYMMDD counts as invalid.
-    dates <- as.character(DBI::dbQuoteIdentifier(con, dates))
-    invalid <- paste0(
-      "count(*) FILTER (WHERE NOT (",
-      dates,
-      " IN ('', '0', '00000000') OR (regexp_full_match(",
-      dates,
-      ", '[0-9]{8}') AND try_strptime(",
-      dates,
-      ", '%Y%m%d') IS NOT NULL)))"
+  # Both counts cover the source rows, before duplicates are dropped.
+  count_values <- function(conditions) {
+    if (length(conditions) == 0L) {
+      return(0)
+    }
+    counts <- paste0("count(*) FILTER (WHERE ", conditions, ")")
+    counts <- paste(counts, collapse = " + ")
+    return(
+      DBI::dbGetQuery(
+        con,
+        paste("SELECT", counts, "AS n FROM", source_reader)
+      )$n
     )
-    invalid_dates <- DBI::dbGetQuery(
-      con,
-      paste(
-        "SELECT",
-        paste(invalid, collapse = " + "),
-        "AS n FROM",
-        source_reader
-      )
-    )$n
   }
+  dates <- schema[schema$cleaning %in% names(cnpj_date_rules), ]
+  invalid_dates <- count_values(vapply(
+    seq_len(nrow(dates)),
+    function(i) {
+      column <- as.character(DBI::dbQuoteIdentifier(con, dates$column[i]))
+      missing <- cnpj_date_rules[[dates$cleaning[i]]]$missing
+      return(paste0(
+        column,
+        " NOT IN (",
+        paste(quote(missing), collapse = ", "),
+        ") AND ",
+        parse_date(column, dates$cleaning[i]),
+        " IS NULL"
+      ))
+    },
+    character(1)
+  ))
+  cnaes <- schema$column[schema$cleaning == "pad_cnae"]
+  padded_codes <- count_values(sprintf(
+    "regexp_full_match(%s, '[0-9]{6}')",
+    as.character(DBI::dbQuoteIdentifier(con, cnaes))
+  ))
   query <- paste("SELECT", paste(select, collapse = ", "), "FROM", reader)
-  dedupe <- cnpj_dedupe(query, reader, table, schema, con, duplicate_rows)
+  dedupe <- cnpj_dedupe(query, table, schema, con, duplicate_rows)
   query <- dedupe$query
   DBI::dbExecute(
     con,
@@ -170,6 +208,7 @@ cnpj_convert_csv <- function(
     nul_bytes = transcoded$nul_bytes,
     duplicate_rows = dedupe$duplicate_rows,
     blank_rows = dedupe$blank_rows,
+    padded_codes = as.numeric(padded_codes),
     csv_bytes = transcoded$bytes,
     utf8_bytes = sum(file.info(utf8)$size),
     parquet_bytes = file.info(partial)$size,
@@ -186,7 +225,7 @@ cnpj_convert_csv <- function(
 # rows, and blank rows when the key also has a complete row. A row is blank
 # when every non-key column is empty, zero or NULL. Conflicting rows are kept.
 # Tables without a key compare every column, so only exact duplicates go.
-cnpj_dedupe <- function(query, reader, table, schema, con, duplicate_rows) {
+cnpj_dedupe <- function(query, table, schema, con, duplicate_rows) {
   keys <- cnpj_keys[[table]]
   if (length(keys) == 0L) {
     keys <- schema$column
@@ -213,9 +252,9 @@ cnpj_dedupe <- function(query, reader, table, schema, con, duplicate_rows) {
   duplicated_keys <- DBI::dbGetQuery(
     con,
     paste0(
-      "SELECT count(*) AS n FROM (SELECT 1 FROM ",
-      reader,
-      " GROUP BY ",
+      "SELECT count(*) AS n FROM (SELECT 1 FROM (",
+      query,
+      ") GROUP BY ",
       key_list,
       " HAVING count(*) > 1)"
     )
@@ -229,7 +268,7 @@ cnpj_dedupe <- function(query, reader, table, schema, con, duplicate_rows) {
     seq_len(nrow(values)),
     function(i) {
       column <- as.character(DBI::dbQuoteIdentifier(con, values$column[i]))
-      if (values$cleaning[i] == "invalid_date_to_null") {
+      if (values$cleaning[i] %in% names(cnpj_date_rules)) {
         return(paste(column, "IS NULL"))
       }
       if (values$cleaning[i] %in% c("decimal_comma", "integer")) {
