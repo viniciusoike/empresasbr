@@ -1,12 +1,14 @@
 # Data dictionary
 
-The Receita Federal publishes the CNPJ tables each month. This page
-lists the columns of each table as
+The Receita Federal publishes the CNPJ tables each month. The last
+table, `regime_tributario`, comes from the ECF files, which are not
+monthly. This page lists the columns of each table as
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
 writes them to Parquet. The cleaning rule is the only change the build
 makes to a column. `none` keeps the source value, `decimal_comma` reads
-numbers written with a decimal comma, and `invalid_date_to_null` turns
-invalid dates into `NA`.
+numbers written with a decimal comma, `integer` reads whole numbers and
+turns empty values into `NA`, and `invalid_date_to_null` turns invalid
+dates into `NA`.
 
 ## empresas
 
@@ -151,6 +153,43 @@ option date. The build keeps these values.
 | opcao_mei             | VARCHAR | none                 |
 | data_opcao_mei        | DATE    | invalid_date_to_null |
 | data_exclusao_mei     | DATE    | invalid_date_to_null |
+
+## regime_tributario
+
+One row per company, year, SCP and tax regime in each source file. The
+regime is the one declared in the ECF, the annual income tax return. The
+table covers lucro real, lucro presumido and lucro arbitrado, with one
+source file each.
+
+`cnpj` is the full CNPJ with punctuation, as in `00.000.000/0000-00`.
+Its first eight digits match `cnpj_basico` in the other tables.
+`cnpj_da_scp` is the CNPJ of the SCP, a silent partnership run by the
+company. The source publishes it without leading zeros. It is `0` when
+the return is for the company itself. `quantidade_de_escrituracoes`
+counts the returns filed in the year with that regime.
+
+A company can have several rows in the same year.
+
+- It files one return for itself and one for each SCP.
+- A mixed regime, such as `LUCRO PRESUMIDO/REAL`, appears once in each
+  source file it names.
+- In a few cases, the source gives different regimes for the same
+  company, year and SCP.
+
+The build keeps all these rows. `cnpj_duplicates("regime_tributario")`
+returns the rows that share `ano`, `cnpj` and `cnpj_da_scp`.
+
+The source replaces the ECF files under the same names. The package
+stores them in a snapshot, labelled with the month in which the source
+last changed the files.
+
+| Column                      | Type    | Cleaning |
+|:----------------------------|:--------|:---------|
+| ano                         | INTEGER | integer  |
+| cnpj                        | VARCHAR | none     |
+| cnpj_da_scp                 | VARCHAR | none     |
+| forma_de_tributacao         | VARCHAR | none     |
+| quantidade_de_escrituracoes | INTEGER | integer  |
 
 ## Fixed codes
 

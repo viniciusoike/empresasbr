@@ -8,6 +8,9 @@
   releases need for their dplyr translations.
 - Added the Simples Nacional and MEI columns to `inst/schema.csv`.
 - Added the `simples` table to the download, build and query functions.
+- Added the `regime_tributario` table to the download, build and query
+  functions, and the `ecf` argument to
+  [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md).
 
 ## empresasbr 0.1.0
 

@@ -1,10 +1,11 @@
 # Build Parquet files for a month
 
-Converts the downloaded ZIP files of one month to Zstandard Parquet, one
-Parquet file per source archive. Each archive is checked with
-`unzip -t`, then its CSV is streamed out of the ZIP, converted to UTF-8
-in a temporary file and written to Parquet. The temporary file is
-deleted before the next archive starts. ZIP files are kept.
+Converts the downloaded ZIP files of one month or ECF snapshot to
+Zstandard Parquet, one Parquet file per source archive. Each archive is
+checked with `unzip -t`, then its CSV is streamed out of the ZIP,
+converted to UTF-8 in a temporary file and written to Parquet. The
+temporary file is deleted before the next archive starts. ZIP files are
+kept.
 
 ## Usage
 
@@ -17,7 +18,9 @@ cnpj_build(month = "latest", tables = NULL, dir = NULL, overwrite = FALSE)
 - month:
 
   A month in `YYYY-MM` format, or `"latest"` for the most recent month
-  downloaded to `dir`.
+  downloaded to `dir`. For `regime_tributario`, `month` is a snapshot.
+  Use `"latest"` to select `regime_tributario` together with monthly
+  tables.
 
 - tables:
 
@@ -42,7 +45,7 @@ Invisibly, the manifest rows for the selected tables: a data frame with
 the columns `month`, `table`, `source_file`, `source_bytes`,
 `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
 `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows` and
-`md5`.
+`md5`. For ECF files, `month` holds the snapshot.
 
 ## Details
 
@@ -67,6 +70,16 @@ function reports rows per table and the share of invalid dates, and
 warns about empty files and duplicated keys.
 [`cnpj_duplicates()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_duplicates.md)
 returns those rows.
+
+## ECF snapshots
+
+`regime_tributario` is built from the ECF snapshot that
+[`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
+stores in `<dir>/ecf/<YYYY-MM>/`. Its Parquet files and manifest go to
+`<dir>/ecf/<YYYY-MM>/parquet/`. A ZIP can hold several CSV files, and
+all of them go to the same Parquet file. The build stops if the header
+of a CSV differs from the columns the package expects. Rows that repeat
+a key in different ZIP files are kept.
 
 ## Examples
 

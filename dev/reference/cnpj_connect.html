@@ -56,7 +56,7 @@ containing <code>&lt;month&gt;/parquet/manifest.csv</code> and the paths listed 
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cnpj_connect</span><span class="op">(</span>month <span class="op">=</span> <span class="st">"latest"</span>, dir <span class="op">=</span> <span class="cn">NULL</span>, base_url <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cnpj_connect</span><span class="op">(</span>month <span class="op">=</span> <span class="st">"latest"</span>, dir <span class="op">=</span> <span class="cn">NULL</span>, base_url <span class="op">=</span> <span class="cn">NULL</span>, ecf <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -77,16 +77,34 @@ default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></d
 <dd><p>Optional HTTP(S) URL of a published build root. When given,
 <code>dir</code> is not used.</p></dd>
 
+
+<dt id="arg-ecf">ecf<a class="anchor" aria-label="anchor" href="#arg-ecf"></a></dt>
+<dd><p>ECF snapshot to open with the month, in <code>YYYY-MM</code> format. For
+local builds, <code>NULL</code> opens the most recent snapshot if there is one, and
+<code>"latest"</code> stops if there is none. For remote builds, <code>NULL</code> opens no
+snapshot, and <code>"latest"</code> is not accepted.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>A DuckDB DBI connection with views for the tables in the manifest.</p>
+    <p>A DuckDB DBI connection with views for the tables in the manifest
+of the month and in the manifest of the ECF snapshot.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Keep the connection open while using lazy tables, then call
 <code><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">DBI::dbDisconnect()</a></code> when finished. Remote reads use DuckDB's <code>httpfs</code>
 extension and require an HTTP server that supports byte-range requests.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>
+
+
+<p><code>regime_tributario</code> is not monthly. <code><a href="cnpj_build.html">cnpj_build()</a></code> writes it to
+<code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>, where <code>&lt;YYYY-MM&gt;</code> is the snapshot described
+in <code><a href="cnpj_download.html">cnpj_download()</a></code>. The <code>ecf</code> argument selects the snapshot to open next
+to the month. A published build has the same layout, with the snapshot in
+<code>&lt;base_url&gt;/ecf/&lt;YYYY-MM&gt;/parquet/</code>.</p>
     </div>
 
     <div class="section level2">

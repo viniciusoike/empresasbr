@@ -71,13 +71,15 @@
 
     
     
-<p>The Receita Federal publishes the CNPJ tables each month. This page
-lists the columns of each table as <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> writes them
-to Parquet. The cleaning rule is the only change the build makes to a
-column. <code>none</code> keeps the source value,
-<code>decimal_comma</code> reads numbers written with a decimal comma,
-and <code>invalid_date_to_null</code> turns invalid dates into
-<code>NA</code>.</p>
+<p>The Receita Federal publishes the CNPJ tables each month. The last
+table, <code>regime_tributario</code>, comes from the ECF files, which
+are not monthly. This page lists the columns of each table as
+<code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> writes them to Parquet. The cleaning rule is
+the only change the build makes to a column. <code>none</code> keeps the
+source value, <code>decimal_comma</code> reads numbers written with a
+decimal comma, <code>integer</code> reads whole numbers and turns empty
+values into <code>NA</code>, and <code>invalid_date_to_null</code> turns
+invalid dates into <code>NA</code>.</p>
 <div class="section level2">
 <h2 id="empresas">empresas<a class="anchor" aria-label="anchor" href="#empresas"></a>
 </h2>
@@ -559,6 +561,71 @@ option date. The build keeps these values.</p>
 <td align="left">data_exclusao_mei</td>
 <td align="left">DATE</td>
 <td align="left">invalid_date_to_null</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="section level2">
+<h2 id="regime_tributario">regime_tributario<a class="anchor" aria-label="anchor" href="#regime_tributario"></a>
+</h2>
+<p>One row per company, year, SCP and tax regime in each source file.
+The regime is the one declared in the ECF, the annual income tax return.
+The table covers lucro real, lucro presumido and lucro arbitrado, with
+one source file each.</p>
+<p><code>cnpj</code> is the full CNPJ with punctuation, as in
+<code>00.000.000/0000-00</code>. Its first eight digits match
+<code>cnpj_basico</code> in the other tables. <code>cnpj_da_scp</code>
+is the CNPJ of the SCP, a silent partnership run by the company. The
+source publishes it without leading zeros. It is <code>0</code> when the
+return is for the company itself.
+<code>quantidade_de_escrituracoes</code> counts the returns filed in the
+year with that regime.</p>
+<p>A company can have several rows in the same year.</p>
+<ul>
+<li>It files one return for itself and one for each SCP.</li>
+<li>A mixed regime, such as <code>LUCRO PRESUMIDO/REAL</code>, appears
+once in each source file it names.</li>
+<li>In a few cases, the source gives different regimes for the same
+company, year and SCP.</li>
+</ul>
+<p>The build keeps all these rows.
+<code>cnpj_duplicates("regime_tributario")</code> returns the rows that
+share <code>ano</code>, <code>cnpj</code> and
+<code>cnpj_da_scp</code>.</p>
+<p>The source replaces the ECF files under the same names. The package
+stores them in a snapshot, labelled with the month in which the source
+last changed the files.</p>
+<table class="table">
+<thead><tr class="header">
+<th align="left">Column</th>
+<th align="left">Type</th>
+<th align="left">Cleaning</th>
+</tr></thead>
+<tbody>
+<tr class="odd">
+<td align="left">ano</td>
+<td align="left">INTEGER</td>
+<td align="left">integer</td>
+</tr>
+<tr class="even">
+<td align="left">cnpj</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">cnpj_da_scp</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="even">
+<td align="left">forma_de_tributacao</td>
+<td align="left">VARCHAR</td>
+<td align="left">none</td>
+</tr>
+<tr class="odd">
+<td align="left">quantidade_de_escrituracoes</td>
+<td align="left">INTEGER</td>
+<td align="left">integer</td>
 </tr>
 </tbody>
 </table>

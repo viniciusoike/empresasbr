@@ -30,8 +30,9 @@ cnpj_tbl(table, month = "latest", dir = NULL, base_url = NULL)
 
 - month:
 
-  A month in `YYYY-MM` format. `"latest"` selects the most recent
-  locally built month; remote reads require an explicit month.
+  A month in `YYYY-MM` format, or an ECF snapshot for
+  `regime_tributario`. `"latest"` selects the most recent local build of
+  the table's source. Remote reads require an explicit value.
 
 - dir:
 

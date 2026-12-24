@@ -16,20 +16,23 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 - month:
 
   A month in `YYYY-MM` format, or `"latest"` for the most recent
-  release.
+  release. For `regime_tributario`, `month` is a snapshot, and only the
+  current one can be downloaded. Use `"latest"` to select
+  `regime_tributario` together with monthly tables.
 
 - tables:
 
   One or more tables to download: `empresas`, `estabelecimentos`,
   `socios`, `cnaes`, `motivos`, `municipios`, `naturezas`, `paises`,
-  `qualificacoes` or `simples`. There is no default, because a full
-  month takes several gigabytes.
+  `qualificacoes`, `simples` or `regime_tributario`. There is no
+  default, because a full month takes several gigabytes.
 
 - dir:
 
   Root directory for downloads. Files are stored in a subdirectory named
-  after the month. `NULL` uses the `empresasbr.cache_dir` option or,
-  when the option is unset, the user cache directory given by
+  after the month, or in `ecf/<YYYY-MM>` for an ECF snapshot. `NULL`
+  uses the `empresasbr.cache_dir` option or, when the option is unset,
+  the user cache directory given by
   [`tools::R_user_dir()`](https://rdrr.io/r/tools/userdir.html).
 
 - max_tries:
@@ -39,9 +42,25 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 
 ## Value
 
-Invisibly, the data frame returned by
+Invisibly, a data frame with one row per file of the selected tables. It
+has the columns of
 [`cnpj_files()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_files.md)
-for the selected tables, with an extra `path` column.
+and an extra `path` column. For ECF files, `month` holds the snapshot.
+
+## ECF snapshots
+
+`regime_tributario` comes from the ECF files, which are not monthly. The
+source replaces them under the same names and keeps only the current
+ones. The package stores them as a snapshot in `<dir>/ecf/<YYYY-MM>/`.
+The label is the month (UTC) in which the source last changed one of its
+`entidades-*.zip` files. The folder has the same layout as a month
+folder: the ZIP files, `files.csv` with the source listing, and the
+`parquet` directory written by
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md).
+For these files, `files.csv` also records the last-modified time.
+
+When the source has replaced a file since the last download, the
+function deletes the local ZIP and downloads the new one from the start.
 
 ## Examples
 

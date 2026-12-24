@@ -1,7 +1,8 @@
 # List the files of a month
 
 Lists the ZIP files published for one month, with their sizes in the
-source listing.
+source listing. The ECF files are not monthly, so they do not appear
+here.
 
 ## Usage
 

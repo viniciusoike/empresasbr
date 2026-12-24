@@ -21,8 +21,9 @@ cnpj_duplicates(table, month = "latest", dir = NULL, base_url = NULL)
 
 - month:
 
-  A month in `YYYY-MM` format. `"latest"` selects the most recent
-  locally built month; remote reads require an explicit month.
+  A month in `YYYY-MM` format, or an ECF snapshot for
+  `regime_tributario`. `"latest"` selects the most recent local build of
+  the table's source. Remote reads require an explicit value.
 
 - dir:
 
@@ -45,8 +46,9 @@ collecting the results with
 ## Details
 
 The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
-`cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; and `codigo` for the
-lookup tables. `socios` has no key.
+`cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; `ano`, `cnpj` and
+`cnpj_da_scp` for `regime_tributario`; and `codigo` for the lookup
+tables. `socios` has no key.
 
 ## Examples
 

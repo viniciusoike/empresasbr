@@ -10,7 +10,7 @@ paths listed in it.
 ## Usage
 
 ``` r
-cnpj_connect(month = "latest", dir = NULL, base_url = NULL)
+cnpj_connect(month = "latest", dir = NULL, base_url = NULL, ecf = NULL)
 ```
 
 ## Arguments
@@ -32,9 +32,17 @@ cnpj_connect(month = "latest", dir = NULL, base_url = NULL)
   Optional HTTP(S) URL of a published build root. When given, `dir` is
   not used.
 
+- ecf:
+
+  ECF snapshot to open with the month, in `YYYY-MM` format. For local
+  builds, `NULL` opens the most recent snapshot if there is one, and
+  `"latest"` stops if there is none. For remote builds, `NULL` opens no
+  snapshot, and `"latest"` is not accepted.
+
 ## Value
 
-A DuckDB DBI connection with views for the tables in the manifest.
+A DuckDB DBI connection with views for the tables in the manifest of the
+month and in the manifest of the ECF snapshot.
 
 ## Details
 
@@ -42,6 +50,17 @@ Keep the connection open while using lazy tables, then call
 [`DBI::dbDisconnect()`](https://dbi.r-dbi.org/reference/dbDisconnect.html)
 when finished. Remote reads use DuckDB's `httpfs` extension and require
 an HTTP server that supports byte-range requests.
+
+## ECF snapshots
+
+`regime_tributario` is not monthly.
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+writes it to `<dir>/ecf/<YYYY-MM>/parquet/`, where `<YYYY-MM>` is the
+snapshot described in
+[`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md).
+The `ecf` argument selects the snapshot to open next to the month. A
+published build has the same layout, with the snapshot in
+`<base_url>/ecf/<YYYY-MM>/parquet/`.
 
 ## Examples
 

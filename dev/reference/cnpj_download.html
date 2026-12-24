@@ -62,19 +62,23 @@ its size matches the source listing.</p>
 
 <dl><dt id="arg-month">month<a class="anchor" aria-label="anchor" href="#arg-month"></a></dt>
 <dd><p>A month in <code>YYYY-MM</code> format, or <code>"latest"</code> for the most recent
-release.</p></dd>
+release. For <code>regime_tributario</code>, <code>month</code> is a snapshot, and only the
+current one can be downloaded. Use <code>"latest"</code> to select
+<code>regime_tributario</code> together with monthly tables.</p></dd>
 
 
 <dt id="arg-tables">tables<a class="anchor" aria-label="anchor" href="#arg-tables"></a></dt>
 <dd><p>One or more tables to download: <code>empresas</code>,
 <code>estabelecimentos</code>, <code>socios</code>, <code>cnaes</code>, <code>motivos</code>, <code>municipios</code>,
-<code>naturezas</code>, <code>paises</code>, <code>qualificacoes</code> or <code>simples</code>. There is no
-default, because a full month takes several gigabytes.</p></dd>
+<code>naturezas</code>, <code>paises</code>, <code>qualificacoes</code>, <code>simples</code> or
+<code>regime_tributario</code>. There is no default, because a full month takes
+several gigabytes.</p></dd>
 
 
 <dt id="arg-dir">dir<a class="anchor" aria-label="anchor" href="#arg-dir"></a></dt>
 <dd><p>Root directory for downloads. Files are stored in a
-subdirectory named after the month. <code>NULL</code> uses the
+subdirectory named after the month, or in <code>ecf/&lt;YYYY-MM&gt;</code> for an ECF
+snapshot. <code>NULL</code> uses the
 <code>empresasbr.cache_dir</code> option or, when the option is unset, the user
 cache directory given by <code><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">tools::R_user_dir()</a></code>.</p></dd>
 
@@ -86,8 +90,24 @@ attempts grow from 2 seconds to 5 minutes.</p></dd>
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
-    <p>Invisibly, the data frame returned by <code><a href="cnpj_files.html">cnpj_files()</a></code> for the
-selected tables, with an extra <code>path</code> column.</p>
+    <p>Invisibly, a data frame with one row per file of the selected
+tables. It has the columns of <code><a href="cnpj_files.html">cnpj_files()</a></code> and an extra <code>path</code> column.
+For ECF files, <code>month</code> holds the snapshot.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>
+
+
+<p><code>regime_tributario</code> comes from the ECF files, which are not monthly. The
+source replaces them under the same names and keeps only the current ones.
+The package stores them as a snapshot in <code>&lt;dir&gt;/ecf/&lt;YYYY-MM&gt;/</code>. The label
+is the month (UTC) in which the source last changed one of its
+<code>entidades-*.zip</code> files. The folder has the same layout as a month folder:
+the ZIP files, <code>files.csv</code> with the source listing, and the <code>parquet</code>
+directory written by <code><a href="cnpj_build.html">cnpj_build()</a></code>. For these files, <code>files.csv</code> also
+records the last-modified time.</p>
+<p>When the source has replaced a file since the last download, the function
+deletes the local ZIP and downloads the new one from the start.</p>
     </div>
 
     <div class="section level2">
