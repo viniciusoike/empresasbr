@@ -8,15 +8,15 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format, or \code{"latest"} for the most recent
-release. For \code{regime_tributario}, \code{month} is a snapshot, and only the
-current one can be downloaded. Use \code{"latest"} to select
-\code{regime_tributario} together with monthly tables.}
+release. For \code{regime_tributario} and \code{imunes_isentas}, \code{month} is a
+snapshot, and only the current one can be downloaded. Use \code{"latest"} to
+select them together with monthly tables.}
 
 \item{tables}{One or more tables to download: \code{empresas},
 \code{estabelecimentos}, \code{socios}, \code{cnaes}, \code{motivos}, \code{municipios},
-\code{naturezas}, \code{paises}, \code{qualificacoes}, \code{simples} or
-\code{regime_tributario}. There is no default, because a full month takes
-several gigabytes.}
+\code{naturezas}, \code{paises}, \code{qualificacoes}, \code{simples}, \code{regime_tributario} or
+\code{imunes_isentas}. There is no default, because a full month takes several
+gigabytes.}
 
 \item{dir}{Root directory for downloads. Files are stored in a
 subdirectory named after the month, or in \verb{ecf/<YYYY-MM>} for an ECF
@@ -40,14 +40,19 @@ its size matches the source listing.
 }
 \section{ECF snapshots}{
 
-\code{regime_tributario} comes from the ECF files, which are not monthly. The
-source replaces them under the same names and keeps only the current ones.
-The package stores them as a snapshot in \verb{<dir>/ecf/<YYYY-MM>/}. The label
+\code{regime_tributario} and \code{imunes_isentas} come from the ECF files, which are
+not monthly. The source replaces them under the same names and keeps only
+the current ones. The package stores them as a snapshot in
+\verb{<dir>/ecf/<YYYY-MM>/}, and both tables share the same snapshot. The label
 is the month (UTC) in which the source last changed one of its
 \verb{entidades-*.zip} files. The folder has the same layout as a month folder:
 the ZIP files, \code{files.csv} with the source listing, and the \code{parquet}
 directory written by \code{\link[=cnpj_build]{cnpj_build()}}. For these files, \code{files.csv} also
 records the last-modified time.
+
+\code{imunes_isentas} has one row per return of an immune or exempt entity for
+one period. \code{regime_tributario} covers the other tax regimes, with one row
+per company, year, SCP and regime in each source file.
 
 When the source has replaced a file since the last download, the function
 deletes the local ZIP and downloads the new one from the start.

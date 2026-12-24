@@ -71,3 +71,15 @@ regime_tributario,2,cnpj,VARCHAR,none
 regime_tributario,3,cnpj_da_scp,VARCHAR,none
 regime_tributario,4,forma_de_tributacao,VARCHAR,none
 regime_tributario,5,quantidade_de_escrituracoes,INTEGER,integer
+imunes_isentas,1,cnpj,VARCHAR,none
+imunes_isentas,2,razao_social,VARCHAR,none
+imunes_isentas,3,cod_scp,VARCHAR,none
+imunes_isentas,4,dt_ini,DATE,date_dmy
+imunes_isentas,5,dt_fin,DATE,date_dmy
+imunes_isentas,6,forma_trib,VARCHAR,none
+imunes_isentas,7,cod_tipo_entidade,VARCHAR,none
+imunes_isentas,8,tipo_entidade,VARCHAR,none
+imunes_isentas,9,sit_especial,VARCHAR,none
+imunes_isentas,10,cnae,VARCHAR,pad_cnae
+imunes_isentas,11,cod_nat,VARCHAR,none
+imunes_isentas,12,f0000_ano,INTEGER,integer

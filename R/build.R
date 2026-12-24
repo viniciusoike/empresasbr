@@ -7,9 +7,9 @@
 #' archive starts. ZIP files are kept.
 #'
 #' The conversion keeps the source columns and values. It fixes only the
-#' encoding, column types, invalid dates (which become `NA`) and decimal
-#' commas, and it drops NUL bytes, which some text fields use as padding.
-#' Identifiers stay as character.
+#' encoding, column types, invalid dates (which become `NA`), decimal commas and
+#' CNAE codes that lost their leading zero in `imunes_isentas`, and it drops NUL
+#' bytes, which some text fields use as padding. Identifiers stay as character.
 #'
 #' Within each source file, rows that share a key lose two kinds of duplicate:
 #' exact copies, and blank rows when the key also has a complete row. A row is
@@ -18,25 +18,30 @@
 #' its exact copies are dropped.
 #'
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
-#' `manifest.csv` with the source file, row count, number of invalid dates
-#' and NUL bytes, dropped rows, and the MD5 checksum of each Parquet file. Files already in
-#' the manifest are skipped when their size and checksum match and their
-#' source metadata is unchanged. Rebuilds keep the previous Parquet file
-#' until its replacement is ready. After the build, the function reports
-#' rows per table and the share of invalid dates, and warns about empty
+#' `manifest.csv` with the source file, row count, number of invalid dates and
+#' NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
+#' file. Files already in the manifest are skipped when their size and checksum
+#' match and their source metadata is unchanged. Rebuilds keep the previous
+#' Parquet file until its replacement is ready. After the build, the function
+#' reports rows per table and the share of invalid dates, and warns about empty
 #' files and duplicated keys. [cnpj_duplicates()] returns those rows.
 #'
 #' @section ECF snapshots:
-#' `regime_tributario` is built from the ECF snapshot that [cnpj_download()]
-#' stores in `<dir>/ecf/<YYYY-MM>/`. Its Parquet files and manifest go to
-#' `<dir>/ecf/<YYYY-MM>/parquet/`. A ZIP can hold several CSV files, and all of
-#' them go to the same Parquet file. The build stops if the header of a CSV
-#' differs from the columns the package expects. Rows that repeat a key in
-#' different ZIP files are kept.
+#' `regime_tributario` and `imunes_isentas` are built from the ECF snapshot that
+#' [cnpj_download()] stores in `<dir>/ecf/<YYYY-MM>/`. Their Parquet files and
+#' manifest go to `<dir>/ecf/<YYYY-MM>/parquet/`. A ZIP can hold several CSV
+#' files, and all of them go to the same Parquet file. The build stops if the
+#' header of a CSV differs from the columns the package expects. Rows that
+#' repeat a key in different ZIP files are kept.
+#'
+#' In `imunes_isentas`, a six-digit `cnae` gets a leading zero, and
+#' `padded_codes` counts these values. Names keep the broken accents of the
+#' source.
 #'
 #' @param month A month in `YYYY-MM` format, or `"latest"` for the most recent
-#'   month downloaded to `dir`. For `regime_tributario`, `month` is a snapshot.
-#'   Use `"latest"` to select `regime_tributario` together with monthly tables.
+#'   month downloaded to `dir`. For `regime_tributario` and `imunes_isentas`,
+#'   `month` is a snapshot. Use `"latest"` to select them together with monthly
+#'   tables.
 #' @param tables One or more tables to build. See [cnpj_download()] for the
 #'   table names.
 #' @param dir Root directory used by [cnpj_download()]. `NULL` uses the same
@@ -46,8 +51,9 @@
 #' @return Invisibly, the manifest rows for the selected tables: a data frame
 #'   with the columns `month`, `table`, `source_file`, `source_bytes`,
 #'   `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
-#'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`
-#'   and `md5`. For ECF files, `month` holds the snapshot.
+#'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`,
+#'   `padded_codes` and `md5`. `padded_codes` is `NA` for files built before the
+#'   column existed. For ECF files, `month` holds the snapshot.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -219,7 +225,7 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   ready <- FALSE
   on.exit(if (!ready) unlink(partial))
   zip <- file.path(month_dir, file$file)
-  source <- cnpj_source_config(names(cnpj_table_sources(file$table)))
+  source <- cnpj_table_config(file$table)
   entries <- cnpj_zip_entry(zip, multiple = source$multiple_csvs)
   if (source$header) {
     cnpj_check_header(zip, entries, file$table, source$delimiter)
@@ -239,6 +245,7 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     nul_bytes = metrics$nul_bytes,
     duplicate_rows = metrics$duplicate_rows,
     blank_rows = metrics$blank_rows,
+    padded_codes = metrics$padded_codes,
     md5 = md5
   )
   ready <- TRUE
@@ -366,6 +373,7 @@ cnpj_manifest_columns <- c(
   nul_bytes = "numeric",
   duplicate_rows = "numeric",
   blank_rows = "numeric",
+  padded_codes = "numeric",
   md5 = "character"
 )
 
@@ -376,8 +384,9 @@ cnpj_read_manifest <- function(parquet_dir) {
     return(as.data.frame(empty))
   }
   manifest <- utils::read.csv(path, colClasses = "character")
-  # Manifests from older builds lack some columns. Their files get NA counts
-  # and are rebuilt.
+  # Manifests from older builds lack some columns. Their files get NA counts.
+  # Files without duplicate or blank counts are rebuilt. A missing
+  # `padded_codes` causes no rebuild.
   for (column in names(cnpj_manifest_columns)) {
     value <- manifest[[column]]
     if (is.null(value)) {
@@ -409,7 +418,9 @@ cnpj_write_manifest <- function(manifest, parquet_dir, month_dir) {
 cnpj_report <- function(result, manifest, parquet_dir, con) {
   date_columns <- vapply(
     unique(result$table),
-    function(table) sum(cnpj_schema(table)$cleaning == "invalid_date_to_null"),
+    function(table) {
+      return(sum(cnpj_schema(table)$cleaning %in% names(cnpj_date_rules)))
+    },
     numeric(1)
   )
   summary <- vapply(
@@ -445,6 +456,14 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
   if (any(nul)) {
     cli::cli_alert_info(
       "Dropped {sum(result$nul_bytes)} NUL byte{?s} from {.file {result$source_file[nul]}}."
+    )
+  }
+  # Rows from older builds have no count.
+  padded <- !is.na(result$padded_codes) & result$padded_codes > 0
+  if (any(padded)) {
+    codes <- cnpj_count(sum(result$padded_codes[padded]), "CNAE code")
+    cli::cli_alert_info(
+      "Padded {codes} with a leading zero in {.file {result$source_file[padded]}}."
     )
   }
   dropped <- c(

@@ -1496,6 +1496,29 @@ test_that("duplicates and blank rows follow the rules for immune entities", {
   expect_length(built$warnings, 0)
 })
 
+test_that("blank rows are matched by the dates stored, not the source text", {
+  # Both dates are invalid, so both rows have the same key in the Parquet file.
+  complete <- imunes_row(dt_ini = "31/02/2024")
+  blank <- imunes_row(
+    dt_ini = "2024-01-31",
+    razao_social = "",
+    forma_trib = "",
+    cod_tipo_entidade = "",
+    tipo_entidade = "",
+    sit_especial = "",
+    cnae = "",
+    cod_nat = "",
+    f0000_ano = "0"
+  )
+  built <- build_imunes(list(
+    "imunes-e-isentas-2025.csv" = imunes_csv(complete, blank)
+  ))
+  expect_equal(built$manifest$rows, 1)
+  expect_equal(built$manifest$blank_rows, 1)
+  expect_equal(built$manifest$invalid_dates, 2)
+  expect_length(built$warnings, 0)
+})
+
 test_that("the old layout of the immune and exempt ZIP stops the build", {
   layouts <- list(
     # The CSV that the source published until December 2026.
