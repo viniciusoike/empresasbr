@@ -7,7 +7,7 @@
 cnpj_tbl(table, month = "latest", dir = NULL, base_url = NULL)
 }
 \arguments{
-\item{table}{One of the nine CNPJ table names.}
+\item{table}{One CNPJ table name. See \code{\link[=cnpj_download]{cnpj_download()}} for the table names.}
 
 \item{month}{A month in \code{YYYY-MM} format. \code{"latest"} selects the most recent
 locally built month; remote reads require an explicit month.}

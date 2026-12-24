@@ -30,9 +30,9 @@ source files. The build keeps every such row and warns about them; this
 function shows them.
 }
 \details{
-The keys are \code{cnpj_basico} for \code{empresas}; \code{cnpj_basico}, \code{cnpj_ordem}
-and \code{cnpj_dv} for \code{estabelecimentos}; and \code{codigo} for the lookup tables.
-\code{socios} has no key.
+The keys are \code{cnpj_basico} for \code{empresas} and \code{simples}; \code{cnpj_basico},
+\code{cnpj_ordem} and \code{cnpj_dv} for \code{estabelecimentos}; and \code{codigo} for the
+lookup tables. \code{socios} has no key.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

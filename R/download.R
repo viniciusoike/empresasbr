@@ -28,7 +28,7 @@ cnpj_months <- function() {
 #'
 #' @return A data frame with one row per file and the columns `month`,
 #'   `table`, `file`, `size` (bytes) and `url`. `table` is `NA` for files
-#'   outside the nine CNPJ tables, such as `Simples.zip`.
+#'   that belong to none of the package's tables.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_files()
@@ -71,8 +71,8 @@ cnpj_files <- function(month = "latest") {
 #' @inheritParams cnpj_files
 #' @param tables One or more tables to download: `empresas`,
 #'   `estabelecimentos`, `socios`, `cnaes`, `motivos`, `municipios`,
-#'   `naturezas`, `paises` or `qualificacoes`. There is no default, because
-#'   a full month takes several gigabytes.
+#'   `naturezas`, `paises`, `qualificacoes` or `simples`. There is no
+#'   default, because a full month takes several gigabytes.
 #' @param dir Root directory for downloads. Files are stored in a
 #'   subdirectory named after the month. `NULL` uses the
 #'   `empresasbr.cache_dir` option or, when the option is unset, the user

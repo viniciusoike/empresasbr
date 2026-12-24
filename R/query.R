@@ -60,7 +60,7 @@ cnpj_connect_files <- function(files) {
 #' `DBI::dbDisconnect(dbplyr::remote_con(query))`. That connection also holds
 #' the month's lookup tables, which [cnpj_add_labels()] uses.
 #'
-#' @param table One of the nine CNPJ table names.
+#' @param table One CNPJ table name. See [cnpj_download()] for the table names.
 #' @inheritParams cnpj_connect
 #'
 #' @return A lazy `tbl_sql`.
