@@ -182,3 +182,272 @@ test_that("query validation rejects missing builds and unsafe manifests", {
   )
   expect_error(cnpj_connect(month = "2026-09", dir = dir), "unsafe")
 })
+
+# ECF snapshots --------------------------------------------------------------
+
+test_that("cnpj_tbl() reads the newest or an explicit ECF snapshot", {
+  dir <- local_two_snapshots()
+  dir.create(file.path(dir, "ecf", "2027-01"))
+  collect_ecf <- function(...) {
+    query <- cnpj_tbl("regime_tributario", dir = dir, ...)
+    on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+    expect_s3_class(query, "tbl_sql")
+    return(sort_ecf(dplyr::collect(query)))
+  }
+  expect_identical(collect_ecf(), expected_ecf_rows())
+  expect_identical(collect_ecf(month = "2026-12"), expected_ecf_rows())
+  old <- collect_ecf(month = "2026-10")
+  expect_equal(nrow(old), 15)
+  expect_true("99.000.099/0001-00" %in% old$cnpj)
+  expect_false("29.000.009/0001-00" %in% old$cnpj)
+})
+
+test_that("cnpj_tbl() needs only the Parquet files of a snapshot", {
+  dir <- local_two_snapshots()
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  unlink(file.path(snapshot_dir, c(names(ecf_archives), "files.csv")))
+  query <- cnpj_tbl("regime_tributario", dir = dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  expect_equal(nrow(dplyr::collect(query)), 23L)
+})
+
+test_that("cnpj_tbl() stops for an ECF snapshot that was not built", {
+  empty <- withr::local_tempdir()
+  # A month folder is not a snapshot.
+  dir <- local_month_dir()
+  suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  two <- local_two_snapshots()
+  cases <- list(
+    list(dir = empty, month = "latest"),
+    list(dir = dir, month = "latest"),
+    list(dir = dir, month = "2026-09"),
+    list(dir = two, month = "2026-08")
+  )
+  # So that a valid call works in every case.
+  local_ecf_server()
+  for (case in cases) {
+    err <- tryCatch(
+      cnpj_tbl("regime_tributario", month = case$month, dir = case$dir),
+      error = identity
+    )
+    expect_s3_class(err, "error")
+    expect_no_match(conditionMessage(err), "must contain CNPJ table names")
+    if (case$month != "latest") {
+      expect_match(conditionMessage(err), case$month, fixed = TRUE)
+    }
+    for (hint in hinted_downloads(err)) {
+      expect_identical(
+        unique(run_hint(hint, withr::local_tempdir())$month),
+        "2026-12"
+      )
+    }
+  }
+})
+
+test_that("cnpj_tbl() reads a published ECF snapshot", {
+  dir <- local_two_snapshots()
+  urls <- local_published_build(dir)
+  # A trailing slash in `base_url` is ignored.
+  for (base_url in c(published_url, paste0(published_url, "/"))) {
+    query <- cnpj_tbl(
+      "regime_tributario",
+      month = "2026-12",
+      base_url = base_url
+    )
+    result <- sort_ecf(dplyr::collect(query))
+    DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE)
+    expect_identical(result, expected_ecf_rows())
+  }
+  tree <- paste0(published_url, "/ecf/2026-12/parquet/")
+  expect_setequal(
+    urls(),
+    paste0(
+      tree,
+      c(
+        "manifest.csv",
+        "regime_tributario/entidades-lucro-arbitrado.parquet",
+        "regime_tributario/entidades-lucro-presumido.parquet",
+        "regime_tributario/entidades-lucro-real.parquet"
+      )
+    )
+  )
+})
+
+test_that("a published ECF snapshot must be named", {
+  dir <- local_two_snapshots()
+  urls <- local_published_build(dir)
+  expect_error(
+    cnpj_tbl("regime_tributario", base_url = published_url),
+    "YYYY-MM"
+  )
+  expect_length(urls(), 0)
+})
+
+# A directory with the 2026-09 month and the two ECF snapshots, all built.
+local_month_and_snapshots <- function(env = parent.frame()) {
+  dir <- local_month_dir(env = env)
+  suppressMessages(
+    cnpj_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
+  )
+  file.copy(file.path(local_two_snapshots(), "ecf"), dir, recursive = TRUE)
+  return(dir)
+}
+
+# The tables on a connection and the number of tax regime rows.
+describe_connection <- function(con) {
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  tables <- sort(DBI::dbListTables(con))
+  rows <- 0
+  if ("regime_tributario" %in% tables) {
+    rows <- DBI::dbGetQuery(
+      con,
+      "SELECT count(*) AS n FROM regime_tributario"
+    )$n
+  }
+  return(list(tables = tables, rows = rows))
+}
+
+test_that("cnpj_connect() joins companies to their tax regime", {
+  dir <- local_month_and_snapshots()
+  con <- cnpj_connect("2026-09", dir = dir)
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  regimes <- dplyr::tbl(con, "regime_tributario") |>
+    dplyr::mutate(
+      cnpj_basico = dplyr::sql(
+        "substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)"
+      )
+    )
+  result <- dplyr::tbl(con, "empresas") |>
+    dplyr::inner_join(regimes, by = "cnpj_basico") |>
+    dplyr::collect()
+  expect_identical(result$cnpj_basico, "00012345")
+  expect_identical(result$razao_social, "Raz\u00e3o \"\u00c1rvore\"")
+  expect_identical(result$cnpj, "00.012.345/0001-09")
+  expect_identical(result$ano, 2023L)
+  expect_identical(result$forma_de_tributacao, "LUCRO PRESUMIDO")
+})
+
+test_that("cnpj_connect() opens the ECF snapshot named in `ecf`", {
+  expect_identical(
+    names(formals(cnpj_connect)),
+    c(
+      "month",
+      "dir",
+      "base_url",
+      "ecf"
+    )
+  )
+  expect_null(formals(cnpj_connect)$ecf)
+
+  dir <- local_month_and_snapshots()
+  both <- c("cnaes", "empresas", "regime_tributario")
+  newest <- list(tables = both, rows = 23)
+  expect_equal(describe_connection(cnpj_connect(dir = dir)), newest)
+  expect_equal(
+    describe_connection(cnpj_connect("2026-09", dir = dir, ecf = "latest")),
+    newest
+  )
+  expect_equal(
+    describe_connection(cnpj_connect(dir = dir, ecf = "2026-12")),
+    newest
+  )
+  expect_equal(
+    describe_connection(cnpj_connect(dir = dir, ecf = "2026-10")),
+    list(tables = both, rows = 15)
+  )
+  expect_error(cnpj_connect(dir = dir, ecf = "2026-11"), "2026-11")
+  for (ecf in list("2026-9", c("2026-10", "2026-12"), NA_character_, 202612)) {
+    expect_error(cnpj_connect(dir = dir, ecf = ecf), "ecf")
+  }
+})
+
+test_that("cnpj_connect() opens a month without an ECF snapshot", {
+  dir <- local_month_dir()
+  suppressMessages(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  month_only <- list(tables = "cnaes", rows = 0)
+  expect_equal(describe_connection(cnpj_connect(dir = dir)), month_only)
+  expect_error(cnpj_connect(dir = dir, ecf = "latest"), "ECF|ecf")
+  expect_error(cnpj_connect(dir = dir, ecf = "2026-12"), "2026-12")
+
+  # A snapshot that was downloaded but not built cannot be opened.
+  local_ecf_server()
+  download_ecf(dir)
+  expect_equal(describe_connection(cnpj_connect(dir = dir)), month_only)
+  expect_error(cnpj_connect(dir = dir, ecf = "latest"), "ECF|ecf")
+})
+
+test_that("cnpj_connect() opens a published ECF snapshot only when named", {
+  dir <- local_month_and_snapshots()
+  urls <- local_published_build(dir)
+  expect_equal(
+    describe_connection(cnpj_connect("2026-09", base_url = published_url)),
+    list(tables = c("cnaes", "empresas"), rows = 0)
+  )
+  expect_false(any(grepl("/ecf/", urls(), fixed = TRUE)))
+  expect_error(
+    cnpj_connect("2026-09", base_url = published_url, ecf = "latest"),
+    "YYYY-MM"
+  )
+  expect_false(any(grepl("/ecf/", urls(), fixed = TRUE)))
+
+  expect_equal(
+    describe_connection(
+      cnpj_connect("2026-09", base_url = published_url, ecf = "2026-10")
+    ),
+    list(tables = c("cnaes", "empresas", "regime_tributario"), rows = 15)
+  )
+  expect_true(
+    paste0(published_url, "/ecf/2026-10/parquet/manifest.csv") %in% urls()
+  )
+  expect_false(any(grepl("2026-12", urls(), fixed = TRUE)))
+  expect_error(
+    cnpj_connect("2026-09", base_url = published_url, ecf = "2026-08"),
+    "ecf/2026-08"
+  )
+})
+
+test_that("a manifest with tables of the other source is invalid", {
+  dir <- local_month_and_snapshots()
+  # Adds a row for `table` to a manifest, with a Parquet file that exists.
+  add_table <- function(folder, table) {
+    parquet_dir <- file.path(dir, folder, "parquet")
+    path <- file.path(parquet_dir, "manifest.csv")
+    manifest <- utils::read.csv(path)
+    row <- manifest[1, ]
+    row$table <- table
+    row$parquet_file <- paste0(table, "/", table, ".parquet")
+    dir.create(file.path(parquet_dir, table))
+    file.copy(
+      file.path(parquet_dir, manifest$parquet_file[[1]]),
+      file.path(parquet_dir, row$parquet_file)
+    )
+    utils::write.csv(rbind(manifest, row), path, row.names = FALSE)
+  }
+
+  add_table("ecf/2026-12", "motivos")
+  expect_error(cnpj_tbl("regime_tributario", dir = dir), "invalid")
+  expect_error(cnpj_connect(dir = dir, ecf = "2026-12"), "invalid")
+  # The other snapshot and the month are intact.
+  expect_equal(
+    describe_connection(cnpj_connect(dir = dir, ecf = "2026-10"))$rows,
+    15
+  )
+
+  add_table("2026-09", "regime_tributario")
+  expect_error(cnpj_tbl("cnaes", dir = dir), "invalid")
+  expect_error(cnpj_connect(dir = dir, ecf = "2026-10"), "invalid")
+
+  local_published_build(dir)
+  expect_error(
+    cnpj_tbl("cnaes", month = "2026-09", base_url = published_url),
+    "invalid"
+  )
+  expect_error(
+    cnpj_tbl(
+      "regime_tributario",
+      month = "2026-12",
+      base_url = published_url
+    ),
+    "invalid"
+  )
+})

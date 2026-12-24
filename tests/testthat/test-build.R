@@ -739,3 +739,400 @@ test_that("manifests without duplicate counts are rebuilt", {
   expect_false(any(grepl("Skipping", messages)))
   expect_equal(manifest$duplicate_rows, 0)
 })
+
+# ECF snapshots --------------------------------------------------------------
+
+test_that("cnpj_build() converts the ECF tax regime ZIPs", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  manifest <- build_ecf(dir)
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  parquet_dir <- file.path(snapshot_dir, "parquet")
+
+  expect_named(manifest, names(cnpj_manifest_columns))
+  manifest <- manifest[order(manifest$source_file), ]
+  rownames(manifest) <- NULL
+  names <- sub("[.]zip$", "", names(ecf_archives))
+  paths <- file.path(
+    parquet_dir,
+    "regime_tributario",
+    paste0(names, ".parquet")
+  )
+  expect_true(all(file.exists(paths)))
+  expect_equal(
+    manifest,
+    data.frame(
+      month = "2026-12",
+      table = "regime_tributario",
+      source_file = names(ecf_archives),
+      source_bytes = file.size(file.path(snapshot_dir, names(ecf_archives))),
+      parquet_file = paste0("regime_tributario/", names, ".parquet"),
+      parquet_bytes = file.size(paths),
+      # Lucro Presumido has two CSVs, with 3 and 6 rows.
+      rows = c(5, 9, 9),
+      invalid_dates = 0,
+      nul_bytes = 0,
+      duplicate_rows = 0,
+      blank_rows = 0,
+      md5 = unname(tools::md5sum(paths))
+    )
+  )
+  saved <- utils::read.csv(file.path(parquet_dir, "manifest.csv"))
+  expect_named(saved, names(manifest))
+  expect_equal(saved[order(saved$source_file), ], manifest, ignore_attr = TRUE)
+
+  for (i in seq_along(paths)) {
+    expect_identical(
+      sort_ecf(read_parquet(paths[[i]])),
+      expected_ecf_rows(names(ecf_archives[[i]])),
+      info = names[[i]]
+    )
+  }
+
+  # The snapshot holds nothing else, and there is no month folder.
+  expect_identical(list.files(dir), "ecf")
+  expect_setequal(
+    list.files(snapshot_dir),
+    c(names(ecf_archives), "files.csv", "parquet")
+  )
+  expect_setequal(
+    list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
+    c("regime_tributario", "manifest.csv")
+  )
+  expect_length(list.files(file.path(parquet_dir, "regime_tributario")), 3)
+})
+
+test_that("the tax regime Parquet has the types of the schema", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  build_ecf(dir)
+  paths <- list.files(
+    file.path(dir, "ecf", "2026-12", "parquet", "regime_tributario"),
+    full.names = TRUE
+  )
+  expect_length(paths, 3)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  schema <- cnpj_schema("regime_tributario")
+  for (path in paths) {
+    types <- DBI::dbGetQuery(
+      con,
+      paste0(
+        "DESCRIBE SELECT * FROM read_parquet(",
+        DBI::dbQuoteString(con, path),
+        ")"
+      )
+    )
+    expect_identical(types$column_name, schema$column, info = path)
+    expect_identical(types$column_type, schema$type, info = path)
+  }
+  arbitrado <- read_parquet(paths[[1]])
+  expect_type(arbitrado$ano, "integer")
+  expect_type(arbitrado$quantidade_de_escrituracoes, "integer")
+  # Lucro Arbitrado.csv ends its lines with CRLF.
+  text <- c(names(arbitrado), unlist(arbitrado))
+  expect_false(any(grepl("\r", text, fixed = TRUE)))
+})
+
+# Builds Lucro Presumido from the CSVs given, next to the other two fixtures.
+# Returns the manifest row and the rows stored.
+build_presumido <- function(entries, env = parent.frame()) {
+  server <- local_ecf_server(env = env)
+  archive <- "entidades-lucro-presumido.zip"
+  serve_ecf_zip(server, archive, entries, "2026-12-05 07:00:00")
+  dir <- withr::local_tempdir(.local_envir = env)
+  download_ecf(dir)
+  manifest <- build_ecf(dir)
+  row <- manifest[manifest$source_file == archive, ]
+  path <- file.path(dir, "ecf", "2026-12", "parquet", row$parquet_file)
+  return(list(manifest = row, data = sort_ecf(read_parquet(path))))
+}
+
+test_that("CSVs of one ZIP may differ in line endings and in the last newline", {
+  built <- build_presumido(list(
+    "Lucro Presumido 2022.csv" = sub(
+      "\n$",
+      "",
+      ecf_csv("2022,11.000.011/0001-00,0,LUCRO PRESUMIDO,1")
+    ),
+    "Lucro Presumido 2023.csv" = ecf_csv(
+      "2023,11.000.011/0001-00,0,LUCRO PRESUMIDO,1",
+      eol = "\r\n"
+    ),
+    "Lucro Presumido 2024.csv" = ecf_csv(
+      "2024,11.000.011/0001-00,0,LUCRO PRESUMIDO,1"
+    )
+  ))
+  expect_equal(built$manifest$rows, 3)
+  expect_identical(built$data$ano, 2022:2024)
+  expect_identical(built$data$forma_de_tributacao, rep("LUCRO PRESUMIDO", 3))
+  expect_identical(built$data$quantidade_de_escrituracoes, rep(1L, 3))
+})
+
+test_that("empty integers become NA and text keeps the source's characters", {
+  built <- build_presumido(list(
+    "Lucro Presumido 2024.csv" = ecf_csv(
+      "2024,11.000.011/0001-00,0,LUCRO PRESUMIDO,",
+      ",12.000.012/0001-00,,LUCRO PRESUMIDO,2",
+      # ECF fields are not quoted, so a quote is part of the value.
+      "2024,13.000.013/0001-00,000100,\"LUCRO\" PRESUMIDO,1",
+      "2024,14.000.014/0001-00,0,\"LUCRO PRESUMIDO\",1"
+    )
+  ))
+  data <- built$data[order(built$data$cnpj), ]
+  expect_identical(data$ano, c(2024L, NA, 2024L, 2024L))
+  expect_identical(data$quantidade_de_escrituracoes, c(NA, 2L, 1L, 1L))
+  expect_identical(data$cnpj_da_scp, c("0", "", "000100", "0"))
+  expect_identical(
+    data$forma_de_tributacao,
+    c(
+      "LUCRO PRESUMIDO",
+      "LUCRO PRESUMIDO",
+      "\"LUCRO\" PRESUMIDO",
+      "\"LUCRO PRESUMIDO\""
+    )
+  )
+})
+
+test_that("multibyte UTF-8 characters survive in files read in chunks", {
+  # About 2 MB of two-byte characters, more than the build reads at once. The
+  # row length is odd, so a chunk is bound to end inside a character.
+  n <- 20000L
+  regime <- strrep("\u00c9", 40)
+  rows <- sprintf("2024,%018d,0,%s,1", seq_len(n), enc2utf8(regime))
+  expect_gt(sum(nchar(rows, type = "bytes")), 2 * 1024^2)
+  built <- build_presumido(list("Lucro Presumido 2024.csv" = ecf_csv(rows)))
+  expect_equal(built$manifest$rows, n)
+  expect_identical(unique(built$data$forma_de_tributacao), regime)
+})
+
+test_that("ECF duplicates and blank rows follow the rules within each ZIP", {
+  built <- build_presumido(list(
+    "Lucro Presumido 2023.csv" = ecf_csv(
+      # Exact copies in one CSV and across the CSVs of the ZIP.
+      "2023,11.000.011/0001-00,0,LUCRO PRESUMIDO,1",
+      "2023,11.000.011/0001-00,0,LUCRO PRESUMIDO,1",
+      # Blank rows that repeat the key of a complete row.
+      "2023,12.000.012/0001-00,0,LUCRO PRESUMIDO,1",
+      "2023,12.000.012/0001-00,0,,0",
+      "2023,12.000.012/0001-00,0,,",
+      # A blank row alone is kept.
+      "2023,13.000.013/0001-00,0,,0"
+    ),
+    "Lucro Presumido 2024.csv" = ecf_csv(
+      "2023,11.000.011/0001-00,0,LUCRO PRESUMIDO,1",
+      # Conflicts are kept.
+      "2023,14.000.014/0001-00,0,LUCRO PRESUMIDO,1",
+      "2023,14.000.014/0001-00,0,LUCRO PRESUMIDO,2"
+    )
+  ))
+  expect_equal(built$manifest$rows, 5)
+  expect_equal(built$manifest$duplicate_rows, 2)
+  expect_equal(built$manifest$blank_rows, 2)
+  expect_identical(
+    built$data$cnpj,
+    sprintf("%d.000.0%d/0001-00", c(11:14, 14L), c(11:14, 14L))
+  )
+  expect_identical(
+    built$data$quantidade_de_escrituracoes,
+    c(1L, 1L, 0L, 1L, 2L)
+  )
+})
+
+test_that("a CSV with another header stops the build and publishes nothing", {
+  row <- "2024,11.000.011/0001-00,0,LUCRO PRESUMIDO,1"
+  layouts <- list(
+    renamed = c(sub("cnpj_da_scp", "cod_scp", ecf_header), row),
+    missing = c(
+      sub(",quantidade_de_escrituracoes", "", ecf_header),
+      sub(",1$", "", row)
+    ),
+    extra = c(paste0(ecf_header, ",uf"), paste0(row, ",SP")),
+    reordered = c(
+      sub("cnpj,cnpj_da_scp", "cnpj_da_scp,cnpj", ecf_header),
+      "2024,0,11.000.011/0001-00,LUCRO PRESUMIDO,1"
+    ),
+    absent = row
+  )
+  server <- local_ecf_server()
+  archive <- "entidades-lucro-presumido.zip"
+  fresh_dir <- withr::local_tempdir()
+  built_dir <- withr::local_tempdir()
+  download_ecf(built_dir)
+  original <- build_ecf(built_dir)
+  original <- original[original$source_file == archive, ]
+  output <- file.path("ecf", "2026-12", "parquet", original$parquet_file)
+
+  for (i in seq_along(layouts)) {
+    info <- names(layouts)[[i]]
+    # The first CSV of the ZIP is valid.
+    serve_ecf_zip(
+      server,
+      archive,
+      list(
+        "Lucro Presumido 2023.csv" = fixture_text("lucro_presumido_2023.csv"),
+        "Lucro Presumido 2024.csv" = paste0(layouts[[i]], "\n", collapse = "")
+      ),
+      paste0("2026-12-0", i, " 07:00:00")
+    )
+    for (dir in c(fresh_dir, built_dir)) {
+      download_ecf(dir)
+      err <- tryCatch(build_ecf(dir, overwrite = TRUE), error = identity)
+      expect_s3_class(err, "error")
+      message <- conditionMessage(err)
+      expect_match(message, archive, fixed = TRUE, info = info)
+      expect_match(
+        message,
+        "Lucro Presumido 2024.csv",
+        fixed = TRUE,
+        info = info
+      )
+      expect_no_match(message, "Lucro Presumido 2023.csv", fixed = TRUE)
+      parquet_dir <- file.path(dir, "ecf", "2026-12", "parquet")
+      expect_false(dir.exists(file.path(parquet_dir, ".tmp")), info = info)
+    }
+
+    expect_false(file.exists(file.path(fresh_dir, output)), info = info)
+    manifest <- file.path(fresh_dir, "ecf", "2026-12", "parquet/manifest.csv")
+    if (file.exists(manifest)) {
+      expect_false(archive %in% utils::read.csv(manifest)$source_file)
+    }
+    expect_identical(
+      unname(tools::md5sum(file.path(built_dir, output))),
+      original$md5,
+      info = info
+    )
+    manifest <- utils::read.csv(
+      file.path(built_dir, "ecf", "2026-12", "parquet", "manifest.csv")
+    )
+    expect_equal(
+      manifest[manifest$source_file == archive, ],
+      original,
+      ignore_attr = TRUE,
+      info = info
+    )
+  }
+})
+
+test_that("cnpj_build() skips ECF files already built", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  original <- build_ecf(dir)
+  paths <- file.path(dir, "ecf", "2026-12", "parquet", original$parquet_file)
+  Sys.setFileTime(paths, as.POSIXct("2026-12-20 10:00:00", tz = "UTC"))
+  modified <- file.mtime(paths)
+  expect_identical(build_ecf(dir), original)
+  expect_identical(file.mtime(paths), modified)
+  expect_identical(build_ecf(dir, overwrite = TRUE)$rows, original$rows)
+  expect_true(all(file.mtime(paths) != modified))
+})
+
+test_that("cnpj_build() selects the newest or an explicit ECF snapshot", {
+  dir <- local_two_snapshots()
+  # A folder without a listing is not a snapshot.
+  dir.create(file.path(dir, "ecf", "2027-01"))
+  expect_identical(build_ecf(dir)$month, rep("2026-12", 3))
+  old <- build_ecf(dir, month = "2026-10")
+  expect_identical(old$month, rep("2026-10", 3))
+  expect_equal(old$rows[old$source_file == "entidades-lucro-real.zip"], 1)
+})
+
+test_that("cnpj_build() keeps the two sources in their own folders", {
+  server <- local_ecf_server()
+  serve_month(server, "2026-09", c("Cnaes.zip", "Empresas0.zip"))
+  dir <- withr::local_tempdir()
+  tables <- c("cnaes", "regime_tributario")
+  suppressMessages(cnpj_download(tables = tables, dir = dir))
+  server$listings <- character()
+
+  # An explicit month has two meanings, even when both folders exist.
+  for (month in c("2026-09", "2026-12")) {
+    expect_error(
+      cnpj_build(month, tables = tables, dir = dir),
+      "latest",
+      info = month
+    )
+  }
+  expect_false(dir.exists(file.path(dir, "2026-09", "parquet")))
+  expect_false(dir.exists(file.path(dir, "ecf", "2026-12", "parquet")))
+
+  manifest <- suppressWarnings(suppressMessages(
+    cnpj_build(tables = tables, dir = dir)
+  ))
+  expect_length(server$listings, 0)
+  expect_named(manifest, names(cnpj_manifest_columns))
+  manifest <- manifest[order(manifest$source_file), ]
+  expect_identical(manifest$source_file, c("Cnaes.zip", names(ecf_archives)))
+  expect_identical(manifest$month, c("2026-09", rep("2026-12", 3)))
+  expect_equal(manifest$rows, c(1, 5, 9, 9))
+
+  read_manifest <- function(...) {
+    return(utils::read.csv(file.path(dir, ..., "parquet", "manifest.csv")))
+  }
+  expect_identical(read_manifest("2026-09")$table, "cnaes")
+  expect_identical(
+    read_manifest("ecf", "2026-12")$table,
+    rep("regime_tributario", 3)
+  )
+  expect_setequal(list.files(dir), c("2026-09", "ecf"))
+})
+
+test_that("ECF build errors suggest a download that works", {
+  tables <- "regime_tributario"
+  server <- local_ecf_server()
+
+  # Nothing downloaded, a snapshot that is not there, and an incomplete ZIP.
+  empty <- withr::local_tempdir()
+  other <- withr::local_tempdir()
+  download_ecf(other)
+  partial <- withr::local_tempdir()
+  download_ecf(partial)
+  zip <- file.path(partial, "ecf", "2026-12", "entidades-lucro-real.zip")
+  writeBin(file_bytes(zip)[1:100], zip)
+  cases <- list(
+    list(dir = empty, month = "latest"),
+    list(dir = other, month = "2026-10"),
+    list(dir = partial, month = "latest"),
+    list(dir = partial, month = "2026-12")
+  )
+  for (case in cases) {
+    err <- tryCatch(
+      cnpj_build(case$month, tables = tables, dir = case$dir),
+      error = identity
+    )
+    expect_s3_class(err, "error")
+    hints <- hinted_downloads(err)
+    expect_length(hints, 1)
+    expect_no_match(conditionMessage(err), "cnpj_months")
+    for (hint in hints) {
+      files <- run_hint(hint, case$dir)
+      expect_setequal(files$file, names(ecf_archives))
+      expect_identical(unique(files$month), "2026-12")
+    }
+    expect_equal(sum(build_ecf(case$dir)$rows), 23)
+    if (identical(case$dir, partial)) {
+      writeBin(file_bytes(zip)[1:100], zip)
+    }
+  }
+})
+
+test_that("an incomplete old snapshot does not suggest downloading it again", {
+  dir <- local_two_snapshots()
+  local_ecf_server()
+  unlink(file.path(dir, "ecf", "2026-10", "entidades-lucro-real.zip"))
+  err <- tryCatch(build_ecf(dir, month = "2026-10"), error = identity)
+  expect_s3_class(err, "error")
+  expect_match(
+    conditionMessage(err),
+    "entidades-lucro-real.zip",
+    fixed = TRUE
+  )
+  # The source replaced those files, so only the current snapshot downloads.
+  for (hint in hinted_downloads(err)) {
+    expect_no_match(hint, "2026-10")
+    expect_identical(unique(run_hint(hint, dir)$month), "2026-12")
+  }
+})

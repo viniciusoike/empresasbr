@@ -65,6 +65,8 @@ test_that("every source entry has the required fields and types", {
     "file_patterns",
     "encoding",
     "delimiter",
+    "quote",
+    "header",
     "layout_url"
   )
   for (name in names(sources)) {
@@ -91,6 +93,12 @@ test_that("every source entry has the required fields and types", {
     expect_true(is_string(entry$encoding), info = info)
     expect_true(is_string(entry$delimiter), info = info)
     expect_identical(nchar(entry$delimiter), 1L, info = info)
+
+    # An empty string means that fields are not quoted.
+    expect_type(entry$quote, "character")
+    expect_length(entry$quote, 1L)
+    expect_true(nchar(entry$quote) %in% 0:1, info = info)
+    expect_true(isTRUE(entry$header) || isFALSE(entry$header), info = info)
     expect_true(is_string(entry$layout_url), info = info)
     expect_match(entry$layout_url, "^https://", info = info)
   }
@@ -103,10 +111,101 @@ test_that("the cnpj entry describes the monthly CNPJ folder", {
   expect_named(cnpj$file_patterns, cnpj_tables)
   expect_identical(cnpj$encoding, "ISO-8859-1")
   expect_identical(cnpj$delimiter, ";")
+  expect_identical(cnpj$quote, "\"")
+  expect_identical(cnpj$header, FALSE)
   expect_identical(
     cnpj$layout_url,
     "https://www.gov.br/receitafederal/dados/cnpj-metadados.pdf"
   )
+})
+
+test_that("the ecf entry describes the ECF folder", {
+  ecf <- empresasbr_source$sources$ecf
+  expect_identical(ecf$path, "Dados/Obrigacoes_Acessorias/ECF/")
+  expect_identical(ecf$monthly, FALSE)
+  expect_named(ecf$file_patterns, "regime_tributario")
+  expect_identical(ecf$encoding, "UTF-8")
+  expect_identical(ecf$delimiter, ",")
+  expect_identical(ecf$quote, "")
+  expect_identical(ecf$header, TRUE)
+})
+
+test_that("the ecf file pattern matches only the three Lucro archives", {
+  pattern <- empresasbr_source$sources$ecf$file_patterns[["regime_tributario"]]
+  expect_true(is_string(pattern))
+  files <- c(
+    names(ecf_archives),
+    "entidades-imunes-e-isentas.zip",
+    "entidades-regime-tributario-dicionarios",
+    "entidades-lucro-real.zip.part",
+    "entidades-lucro-real_zip",
+    "entidades-lucro-real.csv",
+    "entidades-lucro.zip",
+    "novas-entidades-lucro-real.zip",
+    "renuncia-irpj-csll-ecf.csv"
+  )
+  expect_identical(files[grepl(pattern, files)], names(ecf_archives))
+})
+
+test_that("every table of the schema belongs to one source", {
+  schema <- utils::read.csv(system.file("schema.csv", package = "empresasbr"))
+  tables <- lapply(
+    unname(empresasbr_source$sources),
+    function(entry) names(entry$file_patterns)
+  )
+  expect_identical(anyDuplicated(unlist(tables)), 0L)
+  expect_setequal(unlist(tables), unique(schema$table))
+})
+
+test_that("the pipeline reads every ECF setting from the configuration", {
+  skip_if_not(nzchar(Sys.which("zip")), "zip is not installed")
+  skip_if_not(nzchar(Sys.which("unzip")), "unzip is not installed")
+  source <- empresasbr_source
+  source$sources$ecf$path <- "Dados/Nova/Pasta/"
+  source$sources$ecf$file_patterns <- c(
+    regime_tributario = "^entidades-regimes[.]zip$"
+  )
+  source$sources$ecf$encoding <- "ISO-8859-1"
+  source$sources$ecf$delimiter <- "|"
+  source$sources$ecf$quote <- "'"
+  source$sources$ecf$header <- FALSE
+  local_mocked_bindings(empresasbr_source = source)
+
+  server <- local_source_server()
+  csv_dir <- withr::local_tempdir()
+  csv <- file.path(csv_dir, "Regimes.csv")
+  # The label is "L|É" in ISO-8859-1.
+  writeBin(
+    c(
+      charToRaw("2024|11.000.011/0001-00|0|'L|"),
+      as.raw(0xc9),
+      charToRaw("'|1\n")
+    ),
+    csv
+  )
+  zip <- file.path(csv_dir, "entidades-regimes.zip")
+  utils::zip(zip, csv, flags = "-jq0")
+  serve_file(
+    server,
+    "Dados/Nova/Pasta",
+    basename(zip),
+    file_bytes(zip),
+    "2026-12-08 14:20:30"
+  )
+
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  expect_identical(
+    server$downloads$url,
+    paste0(cnpj_root, "Dados/Nova/Pasta/entidades-regimes.zip")
+  )
+  build_ecf(dir)
+  query <- cnpj_tbl("regime_tributario", dir = dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  result <- dplyr::collect(query)
+  expect_identical(result$ano, 2024L)
+  expect_identical(result$cnpj, "11.000.011/0001-00")
+  expect_identical(result$forma_de_tributacao, "L|\u00c9")
 })
 
 test_that("each cnpj file pattern matches only its own archives", {

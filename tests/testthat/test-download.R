@@ -342,3 +342,287 @@ test_that("files larger than the listing stop the download", {
   )
   expect_length(calls(), 0)
 })
+
+# ECF snapshots --------------------------------------------------------------
+
+test_that("the ECF tables download into a dated snapshot", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  files <- download_ecf(dir)
+
+  # The newest `entidades-*.zip` is Imunes e Isentas, of 2026-12. The CSV and
+  # the folders of 2027 do not count.
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  expect_identical(list.files(dir), "ecf")
+  expect_identical(list.files(file.path(dir, "ecf")), "2026-12")
+  expect_setequal(
+    list.files(snapshot_dir),
+    c(names(ecf_archives), "files.csv")
+  )
+  for (archive in names(ecf_archives)) {
+    expect_identical(
+      file_bytes(file.path(snapshot_dir, archive)),
+      server_bytes(server, ecf_folder, archive)
+    )
+  }
+
+  expect_identical(unique(server$listings), paste0(ecf_folder, "/"))
+  expect_setequal(server$downloads$url, paste0(ecf_url, names(ecf_archives)))
+  expect_identical(nrow(server$downloads), 3L)
+  expect_true(server$options$failonerror)
+  expect_identical(
+    server$options$userpwd,
+    paste0(empresasbr_source$share_token, ":")
+  )
+
+  files <- files[order(files$file), ]
+  expect_identical(files$month, rep("2026-12", 3))
+  expect_identical(files$table, rep("regime_tributario", 3))
+  expect_identical(files$file, names(ecf_archives))
+  expect_equal(files$size, c(100, 200, 300))
+  expect_identical(files$url, paste0(ecf_url, names(ecf_archives)))
+  expect_identical(files$path, file.path(snapshot_dir, names(ecf_archives)))
+})
+
+test_that("files.csv of a snapshot lists the ECF folder with modified times", {
+  local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  listing <- utils::read.csv(file.path(dir, "ecf", "2026-12", "files.csv"))
+  expect_named(listing, c("table", "file", "size", "modified"))
+  listing <- listing[order(listing$file), ]
+  expect_identical(
+    listing$file,
+    c(
+      "entidades-imunes-e-isentas.zip",
+      names(ecf_archives),
+      "renuncia-irpj-csll-ecf.csv"
+    )
+  )
+  expect_identical(listing$table, c(NA, rep("regime_tributario", 3), NA))
+  expect_equal(listing$size, c(50, 100, 200, 300, 70))
+  # The column may use any text format, as long as it reads back as UTC.
+  modified <- as.POSIXct(
+    sub("(Z|[+]00:?00| UTC| GMT)$", "", listing$modified),
+    tz = "UTC",
+    tryFormats = c(
+      "%Y-%m-%dT%H:%M:%OS",
+      "%Y-%m-%d %H:%M:%OS",
+      "%a, %d %b %Y %H:%M:%S"
+    )
+  )
+  expect_equal(
+    modified,
+    as.POSIXct(
+      c(
+        "2026-12-08 14:20:30",
+        rep("2026-03-13 18:05:10", 3),
+        "2027-02-03 10:00:00"
+      ),
+      tz = "UTC"
+    )
+  )
+})
+
+test_that("the snapshot label is the month in UTC", {
+  server <- local_ecf_server(zipped = FALSE)
+  serve_ecf(
+    server,
+    "entidades-lucro-real.zip",
+    raw(10),
+    "2027-01-01 01:30:00"
+  )
+  dir <- withr::local_tempdir()
+  # Still 2026 in Brazil.
+  withr::local_timezone("America/Sao_Paulo")
+  expect_identical(unique(download_ecf(dir)$month), "2027-01")
+  expect_identical(list.files(file.path(dir, "ecf")), "2027-01")
+})
+
+test_that("modified times are read in any locale", {
+  locale <- "pt_BR.UTF-8"
+  available <- withr::with_locale(
+    c(LC_TIME = "C"),
+    suppressWarnings(nzchar(Sys.setlocale("LC_TIME", locale)))
+  )
+  skip_if_not(available, "the pt_BR locale is not installed")
+  local_ecf_server(zipped = FALSE)
+  withr::local_locale(c(LC_TIME = locale))
+  dir <- withr::local_tempdir()
+  # December is "dez" in Portuguese, but "Dec" in the listing.
+  expect_identical(unique(download_ecf(dir)$month), "2026-12")
+})
+
+test_that("cnpj_download() accepts only the current snapshot", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  for (month in c("2026-10", "2027-02")) {
+    err <- tryCatch(download_ecf(dir, month = month), error = identity)
+    expect_s3_class(err, "error")
+    expect_match(conditionMessage(err), "2026-12", info = month)
+    # cnpj_months() lists the months of the other source.
+    expect_no_match(conditionMessage(err), "cnpj_months")
+    expect_identical(nrow(server$downloads), 0L)
+    expect_false(dir.exists(file.path(dir, "ecf", month)))
+    for (hint in hinted_downloads(err)) {
+      expect_no_error(run_hint(hint, withr::local_tempdir()))
+    }
+    server$downloads <- server$downloads[0, ]
+  }
+  files <- download_ecf(dir, month = "2026-12")
+  expect_identical(files$month, rep("2026-12", 3))
+  expect_identical(nrow(server$downloads), 3L)
+})
+
+test_that("cnpj_download() rejects an invalid snapshot before network calls", {
+  server <- local_ecf_server(zipped = FALSE)
+  expect_error(
+    download_ecf(withr::local_tempdir(), month = "2026-9"),
+    "YYYY-MM"
+  )
+  expect_length(server$listings, 0)
+})
+
+test_that("an explicit month cannot select tables of both sources", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  tables <- c("cnaes", "regime_tributario")
+  # Not even when the month is the latest of both.
+  for (month in c("2026-09", "2026-12")) {
+    expect_error(
+      cnpj_download(month, tables = tables, dir = dir),
+      "latest",
+      info = month
+    )
+  }
+  expect_length(server$listings, 0)
+  expect_identical(nrow(server$downloads), 0L)
+  expect_length(list.files(dir), 0)
+})
+
+test_that("\"latest\" downloads the tables of both sources", {
+  server <- local_ecf_server()
+  serve_month(server, "2026-08", "Cnaes.zip")
+  serve_month(server, "2026-09")
+  dir <- withr::local_tempdir()
+  # The order of the tables does not matter.
+  files <- suppressMessages(cnpj_download(
+    tables = c("regime_tributario", "cnaes", "empresas"),
+    dir = dir
+  ))
+  files <- files[order(files$file), ]
+  expect_identical(
+    files$file,
+    c("Cnaes.zip", "Empresas0.zip", names(ecf_archives))
+  )
+  expect_identical(
+    files$table,
+    c("cnaes", "empresas", rep("regime_tributario", 3))
+  )
+  expect_identical(files$month, c(rep("2026-09", 2), rep("2026-12", 3)))
+  expect_identical(
+    files$path,
+    c(
+      file.path(dir, "2026-09", c("Cnaes.zip", "Empresas0.zip")),
+      file.path(dir, "ecf", "2026-12", names(ecf_archives))
+    )
+  )
+  expect_equal(file.size(files$path), files$size)
+  expect_setequal(basename(server$downloads$url), files$file)
+
+  expect_setequal(list.files(dir), c("2026-09", "ecf"))
+  monthly <- utils::read.csv(file.path(dir, "2026-09", "files.csv"))
+  expect_named(monthly, c("table", "file", "size"))
+  expect_setequal(monthly$file, fixture_archives)
+  snapshot <- utils::read.csv(file.path(dir, "ecf", "2026-12", "files.csv"))
+  expect_true(all(names(ecf_archives) %in% snapshot$file))
+  expect_false(any(fixture_archives %in% snapshot$file))
+})
+
+test_that("a replaced ECF file downloads from the start", {
+  archive <- "entidades-lucro-presumido.zip"
+  for (size in c(larger = 350, smaller = 40, same = 200)) {
+    # The old version is complete, or stopped halfway.
+    for (kept in c(200, 90)) {
+      info <- paste(size, "new bytes,", kept, "old bytes")
+      server <- local_ecf_server(zipped = FALSE)
+      dir <- withr::local_tempdir()
+      download_ecf(dir)
+      path <- file.path(dir, "ecf", "2026-12", archive)
+      writeBin(file_bytes(path)[seq_len(kept)], path)
+      server$downloads <- server$downloads[0, ]
+
+      replacement <- rep(as.raw(0xff), size)
+      serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
+      download_ecf(dir)
+      expect_identical(server$downloads$file, archive, info = info)
+      expect_identical(server$downloads$offset, 0, info = info)
+      expect_identical(file_bytes(path), replacement, info = info)
+      listing <- utils::read.csv(file.path(dir, "ecf", "2026-12", "files.csv"))
+      expect_equal(listing$size[listing$file == archive], size, info = info)
+
+      # The new version is now the known one.
+      download_ecf(dir)
+      expect_identical(nrow(server$downloads), 1L, info = info)
+    }
+  }
+})
+
+test_that("an interrupted replacement resumes the new version", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  archive <- "entidades-lucro-real.zip"
+  replacement <- rep(as.raw(0xff), 400)
+  serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
+  server$cut <- stats::setNames(150, archive)
+  server$downloads <- server$downloads[0, ]
+  expect_error(download_ecf(dir, max_tries = 1), archive, fixed = TRUE)
+  path <- file.path(dir, "ecf", "2026-12", archive)
+  expect_identical(file_bytes(path), replacement[1:150])
+
+  server$cut <- numeric()
+  download_ecf(dir)
+  expect_identical(server$downloads$file, rep(archive, 2))
+  expect_equal(server$downloads$offset, c(0, 150))
+  expect_identical(file_bytes(path), replacement)
+})
+
+test_that("unchanged ECF files are skipped when complete and resume otherwise", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  server$downloads <- server$downloads[0, ]
+  download_ecf(dir)
+  expect_identical(nrow(server$downloads), 0L)
+
+  archive <- "entidades-lucro-real.zip"
+  path <- file.path(dir, "ecf", "2026-12", archive)
+  bytes <- file_bytes(path)
+  writeBin(bytes[1:120], path)
+  download_ecf(dir)
+  expect_identical(server$downloads$file, archive)
+  expect_equal(server$downloads$offset, 120)
+  expect_identical(file_bytes(path), bytes)
+})
+
+test_that("a newer ECF file starts a new snapshot and keeps the old one", {
+  server <- local_ecf_server(zipped = FALSE)
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  old <- list.files(file.path(dir, "ecf", "2026-12"), full.names = TRUE)
+  checksums <- tools::md5sum(old)
+  server$downloads <- server$downloads[0, ]
+
+  serve_ecf(
+    server,
+    "entidades-lucro-real.zip",
+    rep(as.raw(0xff), 10),
+    "2027-03-02 07:00:00"
+  )
+  files <- download_ecf(dir)
+  expect_identical(unique(files$month), "2027-03")
+  expect_identical(nrow(server$downloads), 3L)
+  expect_equal(server$downloads$offset, c(0, 0, 0))
+  expect_identical(tools::md5sum(old), checksums)
+})

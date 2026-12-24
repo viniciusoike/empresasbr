@@ -34,14 +34,9 @@ test_that("transcoding reads from a connection", {
 test_that("every fixture converts with the schema and preserves source text", {
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
-  tables <- unique(
-    utils::read.csv(system.file("schema.csv", package = "empresasbr"))$table
-  )
-  for (table in tables) {
-    # The converter does not read headers or `,` as delimiter until #26.
-    if (table == "regime_tributario") {
-      next
-    }
+  # The CSVs of regime_tributario have a header and come several to a ZIP, so
+  # test-build.R covers that table through cnpj_build().
+  for (table in all_tables) {
     path <- tempfile(fileext = ".parquet")
     result <- cnpj_convert_csv(
       test_path("fixtures", paste0(table, ".csv")),

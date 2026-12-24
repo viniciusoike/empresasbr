@@ -73,3 +73,59 @@ test_that("the build warns about duplicated keys in every keyed table", {
     transform = hide_dir(dir)
   )
 })
+
+test_that("ECF keys repeated within and across files are kept and returned", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  warnings <- character()
+  manifest <- withCallingHandlers(
+    suppressMessages(cnpj_build(tables = "regime_tributario", dir = dir)),
+    warning = function(w) {
+      warnings <<- c(warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  # Every row of the fixtures is in the build.
+  expect_equal(sum(manifest$rows), 23)
+  expect_length(warnings, 1)
+  expect_match(warnings, "\"regime_tributario\" has 6 duplicated keys")
+  expect_match(warnings, "cnpj_duplicates(\"regime_tributario\")", fixed = TRUE)
+
+  query <- cnpj_duplicates("regime_tributario", dir = dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  expect_s3_class(query, "tbl_sql")
+  result <- sort_ecf(dplyr::collect(query))
+  expect_named(result, cnpj_schema("regime_tributario")$column)
+  regimes <- split(result$forma_de_tributacao, result$cnpj)
+  expect_identical(
+    regimes,
+    list(
+      # The same mixed regime, once in each file it names.
+      "22.000.002/0001-00" = rep("LUCRO PRESUMIDO/ARBITRADO", 2),
+      "23.000.003/0001-00" = rep("LUCRO REAL/ARBITRADO", 2),
+      "24.000.004/0001-00" = rep("LUCRO PRESUMIDO/REAL/ARBITRADO", 3),
+      "25.000.005/0001-00" = rep("LUCRO PRESUMIDO/REAL", 2),
+      # Different regimes within Lucro Presumido, one of them also in Lucro
+      # Real.
+      "26.000.006/0001-00" = c(
+        "LUCRO PRESUMIDO",
+        "LUCRO PRESUMIDO/REAL",
+        "LUCRO PRESUMIDO/REAL"
+      ),
+      # Different regimes in two files.
+      "27.000.007/0001-00" = c("LUCRO PRESUMIDO", "LUCRO REAL")
+    )
+  )
+})
+
+test_that("cnpj_duplicates() reads an explicit ECF snapshot", {
+  dir <- local_two_snapshots()
+  query <- cnpj_duplicates("regime_tributario", month = "2026-10", dir = dir)
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  # Without the Lucro Real of 2026-12, fewer keys repeat.
+  expect_setequal(
+    dplyr::collect(query)$cnpj,
+    c("22.000.002/0001-00", "24.000.004/0001-00", "26.000.006/0001-00")
+  )
+})
