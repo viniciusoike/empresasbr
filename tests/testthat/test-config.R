@@ -128,6 +128,8 @@ test_that("the ecf entry describes the ECF folder", {
   expect_identical(ecf$delimiter, ",")
   expect_identical(ecf$quote, "")
   expect_identical(ecf$header, TRUE)
+  # The dictionaries are in the same folder as the data.
+  expect_identical(ecf$layout_url, ecf_url)
 })
 
 test_that("the ecf file pattern matches only the three Lucro archives", {
@@ -140,6 +142,7 @@ test_that("the ecf file pattern matches only the three Lucro archives", {
     "entidades-lucro-real.zip.part",
     "entidades-lucro-real_zip",
     "entidades-lucro-real.csv",
+    "entidades-lucro-real-dicionario.csv",
     "entidades-lucro.zip",
     "novas-entidades-lucro-real.zip",
     "renuncia-irpj-csll-ecf.csv"

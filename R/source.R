@@ -39,7 +39,7 @@ empresasbr_source <- list(
       quote = "",
       header = TRUE,
       multiple_csvs = TRUE,
-      layout_url = "https://arquivos.receitafederal.gov.br/public.php/webdav/Dados/Obrigacoes_Acessorias/ECF/entidades-regime-tributario-dicionarios/"
+      layout_url = "https://arquivos.receitafederal.gov.br/public.php/webdav/Dados/Obrigacoes_Acessorias/ECF/"
     )
   )
 )
