@@ -47,6 +47,21 @@ local_month_dir <- function(
   return(dir)
 }
 
+# Builds Simples.zip from the CSV fixture, with an inner file name like the
+# source's. The bytes are rewritten with LF line endings, as in the source,
+# because a Windows checkout may convert the fixture to CRLF.
+local_simples_zip <- function(env = parent.frame()) {
+  testthat::skip_if_not(nzchar(Sys.which("zip")), "zip is not installed")
+  testthat::skip_if_not(nzchar(Sys.which("unzip")), "unzip is not installed")
+  dir <- withr::local_tempdir(.local_envir = env)
+  rows <- readLines(test_path("fixtures", "simples.csv"))
+  csv <- file.path(dir, "F.K03200$W.SIMPLES.CSV.D61114")
+  writeBin(charToRaw(paste0(rows, "\n", collapse = "")), csv)
+  zip <- file.path(dir, "Simples.zip")
+  utils::zip(zip, csv, flags = "-jq0")
+  return(zip)
+}
+
 hide_dir <- function(dir) {
   normalized <- gsub("\\", "/", dir, fixed = TRUE)
   return(function(x) {
