@@ -623,6 +623,19 @@ test_that("cnpj_tbl() ignores an incomplete table that the query does not use", 
   expect_incomplete(cnpj_tbl("cnaes", dir = dir), "cnaes", "2026-09")
 })
 
+test_that("a missing file of an incomplete table does not block other tables", {
+  dir <- local_incomplete_month()
+  unlink(file.path(dir, "2026-09", "parquet", "empresas"), recursive = TRUE)
+  expect_equal(nrow(collect_table("cnaes", dir = dir)), 1)
+  expect_warning(con <- cnpj_connect(dir = dir), "empresas")
+  expect_identical(describe_connection(con)$tables, "cnaes")
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+
+  # A missing file of a complete table still stops the query.
+  unlink(file.path(dir, "2026-09", "parquet", "cnaes"), recursive = TRUE)
+  expect_error(cnpj_tbl("cnaes", dir = dir), "missing files")
+})
+
 test_that("cnpj_connect() leaves incomplete tables out with a warning", {
   dir <- local_incomplete_month()
   drop_sources(file.path(dir, "2026-09"))

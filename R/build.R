@@ -196,14 +196,12 @@ cnpj_build <- function(
     # with files still to convert is incomplete, and it loses the rows of their
     # previous versions, so that the next build converts them.
     waiting <- files[todo[-seq_len(k)], , drop = FALSE]
-    waiting <- waiting[waiting$table == file$table, , drop = FALSE]
-    if (nrow(waiting) > 0L) {
-      outdated <- manifest$parquet_file %in% waiting$parquet_file
-      manifest <- manifest[!outdated, , drop = FALSE]
-      manifest$table_complete[manifest$table == file$table] <- FALSE
-    } else {
-      manifest <- cnpj_complete_tables(manifest, files, file$table)
-    }
+    manifest <- cnpj_update_tables(
+      manifest,
+      tables = file$table,
+      done = setdiff(files$parquet_file, waiting$parquet_file),
+      complete = !file$table %in% waiting$table
+    )
     tryCatch(
       cnpj_write_manifest(manifest, parquet_dir, month_dir),
       error = function(error) {
@@ -224,7 +222,12 @@ cnpj_build <- function(
     unlink(previous)
   }
 
-  manifest <- cnpj_complete_tables(manifest, files, tables)
+  manifest <- cnpj_update_tables(
+    manifest,
+    tables = tables,
+    done = files$parquet_file,
+    complete = TRUE
+  )
   cnpj_write_manifest(manifest, parquet_dir, month_dir)
 
   result <- manifest[match(files$parquet_file, manifest$parquet_file), ]
@@ -233,12 +236,12 @@ cnpj_build <- function(
   return(invisible(result))
 }
 
-# Marks tables as complete and drops their rows for files that are no longer in
-# the source listing.
-cnpj_complete_tables <- function(manifest, files, tables) {
-  listed <- manifest$parquet_file %in% files$parquet_file
-  manifest <- manifest[!manifest$table %in% tables | listed, , drop = FALSE]
-  manifest$table_complete[manifest$table %in% tables] <- TRUE
+# Sets `table_complete` for tables and keeps only their rows for the Parquet
+# files in `done`. This drops files that left the source listing.
+cnpj_update_tables <- function(manifest, tables, done, complete) {
+  kept <- !manifest$table %in% tables | manifest$parquet_file %in% done
+  manifest <- manifest[kept, , drop = FALSE]
+  manifest$table_complete[manifest$table %in% tables] <- complete
   return(manifest)
 }
 

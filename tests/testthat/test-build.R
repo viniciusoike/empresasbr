@@ -897,6 +897,29 @@ test_that("a rebuild that fails on its first file keeps the previous table", {
   expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
 })
 
+test_that("a rebuild drops a file that left the listing, even if it stops", {
+  extra <- c(empresas = "Empresas1.zip", empresas = "Empresas2.zip")
+  dir <- local_month_dir(extra = extra)
+  record_build("2026-09", tables = "empresas", dir = dir)
+  listing_path <- file.path(dir, "2026-09", "files.csv")
+  original <- file_bytes(listing_path)
+  listing <- utils::read.csv(listing_path)
+  listing <- listing[listing$file != "Empresas2.zip", ]
+  utils::write.csv(listing, listing_path, row.names = FALSE)
+  repair <- break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
+  fail_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+  expect_identical(completeness(saved_manifest(dir)), "Empresas0.zip FALSE")
+
+  # The file returns to the listing. Its Parquet file is from the older build.
+  repair()
+  writeBin(original, listing_path)
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 2)
+  expect_match(converted, "Empresas2.zip", fixed = TRUE, all = FALSE)
+  expect_identical(built$manifest$table_complete, rep(TRUE, 3))
+})
+
 test_that("a complete table never has a file that left the listing", {
   dir <- local_month_dir(
     extra = c(empresas = "Empresas1.zip", empresas = "Empresas2.zip")

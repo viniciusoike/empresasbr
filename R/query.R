@@ -291,9 +291,13 @@ cnpj_query_files <- function(
   if (anyDuplicated(manifest$parquet_file)) {
     cli::cli_abort("The Parquet manifest lists a file more than once.")
   }
+  # Older manifests lack `table_complete`, so their tables count as complete.
+  stopped <- manifest$table[manifest$table_complete %in% FALSE]
+  incomplete <- manifest$table %in% stopped
   if (is.null(base_url)) {
     paths <- file.path(parquet_dir, manifest$parquet_file)
-    if (!all(file.exists(paths))) {
+    # No query reads an incomplete table, so its files may be missing.
+    if (!all(file.exists(paths[!incomplete]))) {
       cli::cli_abort(
         "The Parquet manifest lists missing files in {.path {parquet_dir}}."
       )
@@ -301,13 +305,11 @@ cnpj_query_files <- function(
   } else {
     paths <- paste0(parquet_dir, "/", manifest$parquet_file)
   }
-  # Older manifests lack `table_complete`, so their tables count as complete.
-  stopped <- manifest$table[manifest$table_complete %in% FALSE]
   return(data.frame(
     month = manifest$month,
     table = manifest$table,
     path = paths,
-    incomplete = manifest$table %in% stopped
+    incomplete = incomplete
   ))
 }
 
