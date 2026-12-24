@@ -59,3 +59,10 @@ paises,1,codigo,VARCHAR,none
 paises,2,descricao,VARCHAR,none
 qualificacoes,1,codigo,VARCHAR,none
 qualificacoes,2,descricao,VARCHAR,none
+simples,1,cnpj_basico,VARCHAR,none
+simples,2,opcao_simples,VARCHAR,none
+simples,3,data_opcao_simples,DATE,invalid_date_to_null
+simples,4,data_exclusao_simples,DATE,invalid_date_to_null
+simples,5,opcao_mei,VARCHAR,none
+simples,6,data_opcao_mei,DATE,invalid_date_to_null
+simples,7,data_exclusao_mei,DATE,invalid_date_to_null
