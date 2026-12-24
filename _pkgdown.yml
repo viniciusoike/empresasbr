@@ -32,6 +32,8 @@ reference:
       - cnpj_add_cnpj
       - cnpj_add_ibge
       - cnpj_add_labels
+      - cnpj_add_simples
+      - cnpj_add_regime
       - cnpj_cnaes_secundarias
 
 articles:
