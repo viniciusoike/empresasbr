@@ -306,12 +306,11 @@ cnpj_add_regime <- function(x, ano) {
 
   regimes <- returns |>
     dplyr::filter(.data$ano == !!year) |>
-    # `cnpj` has punctuation, as in 00.000.000/0000-00.
+    # `cnpj` has punctuation, as in 00.000.000/0000-00. Use the digits only, so
+    # a change of format at the source does not break the join.
     dplyr::mutate(
-      cnpj_basico = paste0(
-        substr(.data$cnpj, 1L, 2L),
-        substr(.data$cnpj, 4L, 6L),
-        substr(.data$cnpj, 8L, 10L)
+      cnpj_basico = dbplyr::sql(
+        "substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)"
       )
     ) |>
     dplyr::group_by(.data$cnpj_basico) |>
@@ -336,11 +335,15 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
   con <- dbplyr::remote_con(x)
   missing <- tables[!vapply(tables, DBI::dbExistsTable, logical(1), conn = con)]
   if (length(missing) > 0L) {
+    ecf <- names(cnpj_table_sources(missing)) == "ecf"
     cli::cli_abort(
       c(
         "Table{?s} {.val {missing}} {?is/are} not on the connection of {.arg x}.",
         i = "Build {cli::qty(missing)}{?it/them} with {.fn cnpj_build}, then create {.arg x} from {.fn cnpj_connect}.",
-        i = "{.fn cnpj_tbl} opens one table only."
+        i = "{.fn cnpj_tbl} opens one table only.",
+        i = if (ecf) {
+          "With {.arg base_url}, {.fn cnpj_connect} opens the ECF tables only if {.arg ecf} names their snapshot."
+        }
       ),
       call = call
     )

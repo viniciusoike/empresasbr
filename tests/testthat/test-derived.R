@@ -608,6 +608,21 @@ test_that("cnpj_add_regime() ignores the returns of SCPs", {
   )
 })
 
+test_that("cnpj_add_regime() matches companies whatever the CNPJ format", {
+  unpunctuated <- lucro_rows(2024, "53000001", "LUCRO REAL")
+  unpunctuated$cnpj <- gsub("[^0-9]", "", unpunctuated$cnpj)
+  con <- local_regime_con(lucro = unpunctuated)
+  companies <- c("51000001", "53000001")
+  DBI::dbWriteTable(con, "companies", data.frame(cnpj_basico = companies))
+  expect_identical(
+    company_values(
+      cnpj_add_regime(dplyr::tbl(con, "companies"), 2024),
+      "regime_tributario"
+    ),
+    c("51000001" = "LUCRO ARBITRADO", "53000001" = "LUCRO REAL")
+  )
+})
+
 test_that("cnpj_add_simples() joins different values of a repeated company", {
   con <- local_regime_con()
   DBI::dbWriteTable(
@@ -812,6 +827,21 @@ test_that("the helpers name the tables missing from the connection", {
     cnpj_add_regime(query, 2024),
     c("regime_tributario", "imunes_isentas")
   )
+})
+
+test_that("the missing table hint covers a published build", {
+  dir <- local_regime_build()
+  local_published_build(dir)
+  # A published build has no ECF tables unless `ecf` names the snapshot.
+  con <- cnpj_connect("2026-09", base_url = published_url)
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  companies <- dplyr::tbl(con, "estabelecimentos")
+  expect_match(error_text(cnpj_add_regime(companies, 2024)), "`ecf`")
+
+  # `simples` is monthly, so `ecf` does not help.
+  other <- local_derived_con()
+  message <- error_text(cnpj_add_simples(dplyr::tbl(other, "empresas")))
+  expect_no_match(message, "`ecf`")
 })
 
 test_that("cnpj_add_regime() does not need the simples table", {
