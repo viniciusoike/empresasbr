@@ -192,9 +192,14 @@ cnpj_build <- function(
       manifest[manifest$parquet_file != row$parquet_file, , drop = FALSE],
       row
     )
-    # Every write leaves a correct `table_complete`, in case the build stops.
-    waiting <- files$table[todo[-seq_len(k)]]
-    if (file$table %in% waiting) {
+    # Every write leaves a correct manifest, in case the build stops. A table
+    # with files still to convert is incomplete, and it loses the rows of their
+    # previous versions, so that the next build converts them.
+    waiting <- files[todo[-seq_len(k)], , drop = FALSE]
+    waiting <- waiting[waiting$table == file$table, , drop = FALSE]
+    if (nrow(waiting) > 0L) {
+      outdated <- manifest$parquet_file %in% waiting$parquet_file
+      manifest <- manifest[!outdated, , drop = FALSE]
       manifest$table_complete[manifest$table == file$table] <- FALSE
     } else {
       manifest <- cnpj_complete_tables(manifest, files, file$table)

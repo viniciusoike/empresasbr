@@ -831,19 +831,51 @@ test_that("an interrupted build continues with the missing file", {
 test_that("a rebuild that stops midway leaves the table incomplete", {
   dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
   record_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
-  break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
+  repair <- break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
   fail_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+  # The old version of Empresas1.zip is not part of the new build.
   expect_identical(
     completeness(saved_manifest(dir)),
-    c("Empresas0.zip FALSE", "Cnaes.zip TRUE", "Empresas1.zip FALSE")
+    c("Empresas0.zip FALSE", "Cnaes.zip TRUE")
   )
   expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
 
-  # Both Parquet files match the source, so a new call converts nothing.
+  # A new call converts the file that the rebuild did not reach, even without
+  # `overwrite`, so the table never mixes old and new files.
+  repair()
   built <- record_build("2026-09", tables = "empresas", dir = dir)
-  expect_no_match(built$messages, "Converting")
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 1)
+  expect_match(converted, "Empresas1.zip", fixed = TRUE)
   expect_identical(built$manifest$table_complete, c(TRUE, TRUE))
   expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
+})
+
+test_that("a manifest that fails on the last file leaves the table incomplete", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  manifest_path <- file.path(dir, "2026-09", "parquet", "manifest.csv")
+  rename <- base::file.rename
+  writes <- 0
+  local_mocked_bindings(
+    file.rename = function(from, to) {
+      if (identical(to, manifest_path)) {
+        writes <<- writes + 1
+        if (writes == 2) {
+          return(FALSE)
+        }
+      }
+      return(rename(from, to))
+    },
+    .package = "base"
+  )
+  expect_error(
+    record_build("2026-09", tables = "empresas", dir = dir),
+    "Could not publish the manifest"
+  )
+  expect_identical(completeness(saved_manifest(dir)), "Empresas0.zip FALSE")
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  expect_identical(built$manifest$table_complete, c(TRUE, TRUE))
 })
 
 test_that("a rebuild that fails on its first file keeps the previous table", {
@@ -1177,15 +1209,10 @@ test_that("a CSV with another header stops the build and publishes nothing", {
     manifest <- utils::read.csv(
       file.path(built_dir, "ecf", "2026-12", "parquet", "manifest.csv")
     )
-    # The build replaced Lucro Arbitrado before it stopped.
-    expected <- original
-    expected$table_complete <- FALSE
-    expect_equal(
-      manifest[manifest$source_file == archive, ],
-      expected,
-      ignore_attr = TRUE,
-      info = info
-    )
+    # The build replaced Lucro Arbitrado before it stopped, so the manifest
+    # lists only the files of the new build.
+    expect_false(archive %in% manifest$source_file, info = info)
+    expect_false(any(manifest$table_complete), info = info)
   }
 })
 

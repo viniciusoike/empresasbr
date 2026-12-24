@@ -632,7 +632,10 @@ test_that("cnpj_connect() leaves incomplete tables out with a warning", {
   }
 
   dir <- local_incomplete_month(tables = "empresas")
-  expect_error(suppressWarnings(cnpj_connect(dir = dir)), "complete")
+  local_published_build(dir)
+  no_table <- "No\\s+table\\s+is\\s+complete"
+  expect_error(cnpj_connect(dir = dir), no_table)
+  expect_error(cnpj_connect("2026-09", base_url = published_url), no_table)
 })
 
 test_that("an incomplete published build is reported", {
