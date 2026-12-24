@@ -34,8 +34,8 @@ test_that("transcoding reads from a connection", {
 test_that("every fixture converts with the schema and preserves source text", {
   con <- DBI::dbConnect(duckdb::duckdb())
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
-  # The CSVs of regime_tributario have a header and come several to a ZIP, so
-  # test-build.R covers that table through cnpj_build().
+  # The CSVs of the ECF tables have a header and come several to a ZIP, so
+  # test-build.R covers those tables through cnpj_build().
   for (table in all_tables) {
     path <- tempfile(fileext = ".parquet")
     result <- cnpj_convert_csv(

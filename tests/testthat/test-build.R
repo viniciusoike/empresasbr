@@ -30,11 +30,13 @@ test_that("cnpj_build() converts every table and writes a manifest", {
       "nul_bytes",
       "duplicate_rows",
       "blank_rows",
+      "padded_codes",
       "md5"
     )
   )
   expect_equal(manifest$duplicate_rows, rep(0, 10))
   expect_equal(manifest$blank_rows, rep(0, 10))
+  expect_equal(manifest$padded_codes, rep(0, 10))
   expect_identical(manifest$table, names(fixture_archives))
   expect_identical(
     manifest$parquet_file,
@@ -99,6 +101,7 @@ test_that("cnpj_build() converts Simples from its ZIP", {
       nul_bytes = 0,
       duplicate_rows = 0,
       blank_rows = 0,
+      padded_codes = 0,
       md5 = unname(tools::md5sum(path))
     )
   )
@@ -740,6 +743,44 @@ test_that("manifests without duplicate counts are rebuilt", {
   expect_equal(manifest$duplicate_rows, 0)
 })
 
+test_that("a month built before padded_codes existed is not converted again", {
+  dir <- local_month_dir()
+  tables <- c("empresas", "cnaes")
+  original <- record_build("2026-09", tables = tables, dir = dir)$manifest
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  paths <- file.path(parquet_dir, original$parquet_file)
+  Sys.setFileTime(paths, as.POSIXct("2026-12-20 10:00:00", tz = "UTC"))
+  modified <- file.mtime(paths)
+  drop_padded_codes(parquet_dir)
+  empresas <- collect_table("empresas", month = "2026-09", dir = dir)
+  expect_identical(empresas$cnpj_basico, "00012345")
+
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_match(built$messages, "Skipping 2 files", all = FALSE)
+  expect_no_match(built$messages, "Converting")
+  expect_length(padded_message(built$messages), 0)
+  expect_length(built$warnings, 0)
+  expect_identical(built$manifest$padded_codes, c(NA_real_, NA_real_))
+  others <- setdiff(names(original), "padded_codes")
+  expect_equal(built$manifest[others], original[others])
+  expect_identical(file.mtime(paths), modified)
+
+  # Rows added later have the count, next to the rows without it.
+  drop_padded_codes(parquet_dir)
+  built <- record_build("2026-09", tables = c(tables, "simples"), dir = dir)
+  expect_identical(
+    grep("Converting", built$messages, value = TRUE),
+    grep("Simples.zip", built$messages, value = TRUE, fixed = TRUE)
+  )
+  expect_identical(file.mtime(paths), modified)
+  saved <- utils::read.csv(file.path(parquet_dir, "manifest.csv"))
+  expect_named(saved, names(original))
+  expect_identical(saved$table, c("empresas", "simples", "cnaes"))
+  expect_equal(saved$padded_codes, c(NA, 0, NA))
+  expect_equal(nrow(collect_table("simples", dir = dir)), 8)
+  expect_equal(collect_table("empresas", dir = dir), empresas)
+})
+
 # ECF snapshots --------------------------------------------------------------
 
 test_that("cnpj_build() converts the ECF tax regime ZIPs", {
@@ -775,6 +816,7 @@ test_that("cnpj_build() converts the ECF tax regime ZIPs", {
       nul_bytes = 0,
       duplicate_rows = 0,
       blank_rows = 0,
+      padded_codes = 0,
       md5 = unname(tools::md5sum(paths))
     )
   )
@@ -1175,4 +1217,381 @@ test_that("an incomplete old snapshot does not suggest downloading it again", {
     expect_no_match(hint, "2026-10")
     expect_identical(unique(run_hint(hint, dir)$month), "2026-12")
   }
+})
+
+# Immune and exempt entities -------------------------------------------------
+
+test_that("cnpj_build() converts the ZIP of immune and exempt entities", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir, tables = "imunes_isentas")
+  built <- record_build(tables = "imunes_isentas", dir = dir)
+  # No period of the fixtures repeats a key.
+  expect_length(built$warnings, 0)
+
+  parquet_dir <- file.path(dir, "ecf", "2026-12", "parquet")
+  parquet_file <- "imunes_isentas/entidades-imunes-e-isentas.parquet"
+  path <- file.path(parquet_dir, parquet_file)
+  expect_equal(
+    built$manifest,
+    data.frame(
+      month = "2026-12",
+      table = "imunes_isentas",
+      source_file = imunes_archive,
+      source_bytes = file.size(file.path(dir, "ecf/2026-12", imunes_archive)),
+      parquet_file = parquet_file,
+      parquet_bytes = file.size(path),
+      # The three CSVs have 5, 10 and 3 rows.
+      rows = 18,
+      invalid_dates = 0,
+      nul_bytes = 0,
+      duplicate_rows = 0,
+      blank_rows = 0,
+      padded_codes = 3,
+      md5 = unname(tools::md5sum(path))
+    )
+  )
+  saved <- utils::read.csv(file.path(parquet_dir, "manifest.csv"))
+  expect_equal(saved, built$manifest)
+  expect_setequal(
+    list.files(parquet_dir, recursive = TRUE, all.files = TRUE),
+    c(parquet_file, "manifest.csv")
+  )
+
+  data <- read_parquet(path)
+  expect_equal(sort_ecf(data), expected_imunes_rows())
+  con <- DBI::dbConnect(duckdb::duckdb())
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  types <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "DESCRIBE SELECT * FROM read_parquet(",
+      DBI::dbQuoteString(con, path),
+      ")"
+    )
+  )
+  schema <- cnpj_schema("imunes_isentas")
+  expect_identical(types$column_name, schema$column)
+  expect_identical(types$column_type, schema$type)
+})
+
+test_that("names of immune and exempt entities keep the source's bytes", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir, tables = "imunes_isentas")
+  record_build(tables = "imunes_isentas", dir = dir)
+  data <- collect_table("imunes_isentas", dir = dir)
+  name <- function(cnpj) {
+    return(unique(data$razao_social[data$cnpj == cnpj]))
+  }
+  # A quote at the start is part of the name.
+  expect_identical(
+    name("41.000.001/0001-00"),
+    "\"ALFA\" CENTRO DE APOIO FICTICIO"
+  )
+  expect_identical(name("41.000.002/0001-00"), "\"INSTITUTO BETA FICTICIO\"")
+  # The accents are broken in the source, and the build does not repair them.
+  expect_identical(
+    charToRaw(name("41.000.003/0001-00")),
+    c(
+      charToRaw("ASSOCIAA"),
+      as.raw(c(0xc2, 0x87)),
+      charToRaw("A"),
+      as.raw(c(0xc2, 0x83)),
+      charToRaw("O GAMA FICTICIA")
+    )
+  )
+  expect_identical(name("41.000.010/0002-00"), "ESCOLA FICTICIA N\u00ba 10")
+  # The no-break space at the end stays.
+  expect_identical(name("41.000.011/0001-00"), "LAR FICTICIO KAPA\u00a0")
+
+  # A label that the source leaves empty is not a missing value.
+  expect_identical(data$tipo_entidade[data$cod_tipo_entidade == "16"], "")
+  expect_setequal(
+    data$cod_scp[data$cnpj == "41.000.008/0001-00"],
+    c("0", "42000001000100", "3000001000100")
+  )
+  expect_setequal(data$cod_scp[data$cnpj == "41.000.003/0001-00"], c("0", "1"))
+})
+
+test_that("periods of immune and exempt entities are day, month and year", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir, tables = "imunes_isentas")
+  record_build(tables = "imunes_isentas", dir = dir)
+  data <- collect_table("imunes_isentas", dir = dir)
+  expect_s3_class(data$dt_ini, "Date")
+  expect_s3_class(data$dt_fin, "Date")
+  expect_type(data$f0000_ano, "integer")
+
+  split <- data[data$cnpj == "41.000.015/0001-00", ]
+  expect_equal(split$dt_ini, as.Date(c("2023-01-01", "2023-09-01")))
+  expect_equal(split$dt_fin, as.Date(c("2023-08-31", "2023-12-31")))
+  same_start <- data[data$cnpj == "41.000.006/0001-00", ]
+  expect_equal(same_start$dt_ini, as.Date(rep("2024-01-01", 2)))
+  expect_equal(same_start$dt_fin, as.Date(c("2024-09-26", "2024-12-31")))
+  regimes <- data[data$cnpj == "41.000.007/0001-00", ]
+  expect_equal(regimes$dt_ini, as.Date(c("2024-01-01", "2024-09-01")))
+  expect_identical(regimes$forma_trib, c("IMUNE DE IRPJ", "ISENTO DO IRPJ"))
+})
+
+test_that("cnae is padded only when it has six digits", {
+  codes <- c(
+    "161001",
+    "111301",
+    "0111301",
+    "9499500",
+    "11301",
+    "94995000",
+    "16100A",
+    "1610-0",
+    "16100 ",
+    ""
+  )
+  row <- function(i) {
+    cnpj <- sprintf("41.000.%03d/0001-00", i)
+    # Other columns with six digits stay as they are.
+    return(imunes_row(cnpj = cnpj, cod_scp = "199999", cnae = codes[i]))
+  }
+  built <- build_imunes(list(
+    "imunes-e-isentas-2023-2024.csv" = imunes_csv(row(1:4)),
+    "imunes-e-isentas-2025.csv" = imunes_csv(row(5:10))
+  ))
+  expect_identical(
+    built$data$cnae[order(built$data$cnpj)],
+    c("0161001", "0111301", codes[3:10])
+  )
+  expect_identical(unique(built$data$cod_scp), "199999")
+  expect_equal(built$manifest$padded_codes, 2)
+})
+
+test_that("cnpj_build() reports the number of padded codes", {
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir, tables = c("regime_tributario", "imunes_isentas"))
+  built <- record_build(tables = "imunes_isentas", dir = dir)
+  message <- padded_message(built$messages)
+  expect_length(message, 1)
+  expect_match(message, "\\b3 ([A-Za-z]+ )*codes\\b")
+  expect_match(message, imunes_archive, fixed = TRUE)
+
+  # Only the ZIP with padded codes is named.
+  built <- record_build(
+    tables = c("regime_tributario", "imunes_isentas"),
+    dir = dir,
+    overwrite = TRUE
+  )
+  expect_equal(
+    built$manifest$padded_codes,
+    ifelse(built$manifest$table == "imunes_isentas", 3, 0)
+  )
+  message <- padded_message(built$messages)
+  expect_length(message, 1)
+  expect_match(message, "\\b3 ([A-Za-z]+ )*codes\\b")
+  expect_match(message, imunes_archive, fixed = TRUE)
+  expect_no_match(message, "entidades-lucro")
+
+  one <- build_imunes(list(
+    "imunes-e-isentas-2025.csv" = imunes_csv(imunes_row(cnae = "161001"))
+  ))
+  message <- padded_message(one$messages)
+  expect_length(message, 1)
+  expect_match(message, "\\b1 ([A-Za-z]+ )*code\\b")
+})
+
+test_that("a build without padded codes does not mention them", {
+  none <- build_imunes(list(
+    "imunes-e-isentas-2025.csv" = imunes_csv(imunes_row(cnae = "0161001"))
+  ))
+  expect_equal(none$manifest$padded_codes, 0)
+  expect_length(padded_message(none$messages), 0)
+
+  local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  built <- record_build(tables = "regime_tributario", dir = dir)
+  expect_equal(built$manifest$padded_codes, c(0, 0, 0))
+  expect_length(padded_message(built$messages), 0)
+})
+
+test_that("invalid dates of immune and exempt entities become NA and count", {
+  invalid <- c(
+    "2024-01-31",
+    "31/02/2024",
+    "29/02/2023",
+    "01/31/2024",
+    "00/00/0000",
+    "20240131",
+    "31/01/24",
+    "1/2/2024",
+    "31/01/2024 00:00"
+  )
+  # Each invalid value goes once in each column.
+  n <- length(invalid)
+  cnpj <- sprintf("41.000.%03d/0001-00", seq_len(2 * n + 3))
+  built <- build_imunes(list(
+    "imunes-e-isentas-2023-2024.csv" = imunes_csv(
+      imunes_row(cnpj = cnpj[1:n], dt_ini = invalid),
+      imunes_row(cnpj = cnpj[n + 1:n], dt_fin = invalid)
+    ),
+    "imunes-e-isentas-2025.csv" = imunes_csv(
+      # Leap day.
+      imunes_row(cnpj = cnpj[2 * n + 1], dt_ini = "29/02/2024"),
+      # An empty date is missing, not invalid.
+      imunes_row(cnpj = cnpj[2 * n + 2], dt_fin = ""),
+      # Both dates of one row.
+      imunes_row(
+        cnpj = cnpj[2 * n + 3],
+        dt_ini = "31/02/2024",
+        dt_fin = "2024-12-31"
+      )
+    )
+  ))
+  expect_equal(built$manifest$rows, 2 * n + 3)
+  expect_equal(built$manifest$invalid_dates, 2 * n + 2)
+  data <- built$data[order(built$data$cnpj), ]
+  start <- as.Date("2024-01-01")
+  end <- as.Date("2024-12-31")
+  missing <- as.Date(NA)
+  expect_equal(
+    data$dt_ini,
+    c(rep(missing, n), rep(start, n), as.Date("2024-02-29"), start, missing)
+  )
+  expect_equal(
+    data$dt_fin,
+    c(rep(end, n), rep(missing, n), end, missing, missing)
+  )
+  # 20 of the 42 dates of 21 rows.
+  expect_match(
+    built$messages,
+    "21 rows, 20 invalid dates (47.62% of date values)",
+    fixed = TRUE,
+    all = FALSE
+  )
+})
+
+test_that("duplicates and blank rows follow the rules for immune entities", {
+  copy <- imunes_row(cnpj = "41.000.001/0001-00")
+  complete <- imunes_row(cnpj = "41.000.002/0001-00")
+  blank <- imunes_row(
+    cnpj = "41.000.002/0001-00",
+    razao_social = "",
+    forma_trib = "",
+    cod_tipo_entidade = "",
+    tipo_entidade = "",
+    sit_especial = "",
+    cnae = "",
+    cod_nat = "",
+    f0000_ano = "0"
+  )
+  built <- build_imunes(list(
+    # Exact copies in one CSV and across the CSVs of the ZIP.
+    "imunes-e-isentas-2023-2024.csv" = imunes_csv(copy, copy, complete),
+    "imunes-e-isentas-2025.csv" = imunes_csv(copy, blank)
+  ))
+  expect_equal(built$manifest$rows, 2)
+  expect_equal(built$manifest$duplicate_rows, 2)
+  expect_equal(built$manifest$blank_rows, 1)
+  expect_identical(built$data$razao_social, rep("ENTIDADE FICTICIA", 2))
+  expect_length(built$warnings, 0)
+})
+
+test_that("the old layout of the immune and exempt ZIP stops the build", {
+  layouts <- list(
+    # The CSV that the source published until December 2026.
+    "Imunes e Isentas.csv" = ecf_csv(
+      "2024,41.000.001/0001-00,0,ISENTO DO IRPJ,1"
+    ),
+    # The new columns with another delimiter.
+    "imunes-e-isentas-2025.csv" = gsub("|", ",", imunes_csv(), fixed = TRUE)
+  )
+  server <- local_ecf_server()
+  for (i in seq_along(layouts)) {
+    csv <- names(layouts)[[i]]
+    serve_ecf_zip(
+      server,
+      imunes_archive,
+      layouts[i],
+      paste0("2026-12-0", i, " 07:00:00")
+    )
+    dir <- withr::local_tempdir()
+    download_ecf(dir, tables = "imunes_isentas")
+    err <- tryCatch(
+      record_build(tables = "imunes_isentas", dir = dir),
+      error = identity
+    )
+    expect_s3_class(err, "error")
+    expect_match(conditionMessage(err), imunes_archive, fixed = TRUE)
+    expect_match(conditionMessage(err), csv, fixed = TRUE)
+    parquet_dir <- file.path(dir, "ecf", "2026-12", "parquet")
+    expect_length(list.files(parquet_dir, recursive = TRUE), 0)
+  }
+})
+
+test_that("a snapshot built before imunes_isentas existed gains the table", {
+  server <- local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  original <- build_ecf(dir)
+  snapshot_dir <- file.path(dir, "ecf", "2026-12")
+  parquet_dir <- file.path(snapshot_dir, "parquet")
+  paths <- file.path(parquet_dir, original$parquet_file)
+  zips <- file.path(snapshot_dir, original$source_file)
+  Sys.setFileTime(zips, as.POSIXct("2026-12-19 10:00:00", tz = "UTC"))
+  Sys.setFileTime(paths, as.POSIXct("2026-12-20 10:00:00", tz = "UTC"))
+  modified <- file.mtime(paths)
+  # The listing and the manifest as the earlier version wrote them.
+  listing <- utils::read.csv(file.path(snapshot_dir, "files.csv"))
+  listing$table[listing$file == imunes_archive] <- NA
+  utils::write.csv(
+    listing,
+    file.path(snapshot_dir, "files.csv"),
+    row.names = FALSE
+  )
+  drop_padded_codes(parquet_dir)
+  regime <- collect_table("regime_tributario", dir = dir)
+  expect_identical(regime, expected_ecf_rows())
+
+  built <- record_build(tables = "regime_tributario", dir = dir)
+  expect_match(built$messages, "Skipping 3 files", all = FALSE)
+  expect_no_match(built$messages, "Converting")
+  expect_length(padded_message(built$messages), 0)
+  expect_identical(built$manifest$padded_codes, rep(NA_real_, 3))
+  drop_padded_codes(parquet_dir)
+
+  # The error for the new table suggests a call that downloads only its ZIP.
+  err <- tryCatch(
+    record_build(tables = "imunes_isentas", dir = dir),
+    error = identity
+  )
+  expect_s3_class(err, "error")
+  hints <- hinted_downloads(err)
+  expect_length(hints, 1)
+  server$downloads <- server$downloads[0, ]
+  for (hint in hints) {
+    run_hint(hint, dir)
+  }
+  expect_identical(server$downloads$file, imunes_archive)
+
+  built <- record_build(
+    tables = c("regime_tributario", "imunes_isentas"),
+    dir = dir
+  )
+  expect_match(built$messages, "Skipping 3 files", all = FALSE)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 1)
+  expect_match(converted, imunes_archive, fixed = TRUE)
+  expect_match(padded_message(built$messages), "\\b3 ([A-Za-z]+ )*codes\\b")
+  expect_identical(file.mtime(paths), modified)
+  expect_identical(unname(tools::md5sum(paths)), original$md5)
+
+  saved <- utils::read.csv(file.path(parquet_dir, "manifest.csv"))
+  saved <- saved[order(saved$source_file), ]
+  expect_identical(saved$source_file, c(imunes_archive, names(ecf_archives)))
+  expect_equal(saved$padded_codes, c(3, NA, NA, NA))
+  expect_identical(collect_table("regime_tributario", dir = dir), regime)
+  expect_equal(
+    collect_table("imunes_isentas", dir = dir),
+    expected_imunes_rows()
+  )
 })

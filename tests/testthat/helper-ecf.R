@@ -14,26 +14,46 @@ ecf_archives <- list(
   )
 )
 
-# Builds a directory with the three ECF ZIPs, named and dated as in the source.
-local_ecf_dir <- function(env = parent.frame()) {
+# The ZIP of immune and exempt entities, which has its own table. Its CNPJs end
+# in wrong check digits too.
+imunes_archives <- list(
+  "entidades-imunes-e-isentas.zip" = c(
+    "imunes-e-isentas-2015-2016.csv" = "imunes_isentas_2015_2016.csv",
+    "imunes-e-isentas-2023-2024.csv" = "imunes_isentas_2023_2024.csv",
+    "imunes-e-isentas-2025.csv" = "imunes_isentas_2025.csv"
+  )
+)
+imunes_archive <- names(imunes_archives)
+
+# Builds a directory with the three Lucro ZIPs, or with the ZIPs in `archives`,
+# named and dated as in the source.
+local_ecf_dir <- function(
+  archives = ecf_archives,
+  date = "2026-01-15",
+  env = parent.frame()
+) {
   testthat::skip_if_not(nzchar(Sys.which("zip")), "zip is not installed")
   testthat::skip_if_not(nzchar(Sys.which("unzip")), "unzip is not installed")
   dir <- withr::local_tempdir(.local_envir = env)
   csv_dir <- withr::local_tempdir()
-  for (archive in names(ecf_archives)) {
-    entries <- ecf_archives[[archive]]
+  for (archive in names(archives)) {
+    entries <- archives[[archive]]
     csv <- file.path(csv_dir, names(entries))
     file.copy(test_path("fixtures", entries), csv)
-    Sys.setFileTime(csv, as.POSIXct("2026-01-15 12:00:00"))
+    Sys.setFileTime(csv, as.POSIXct(paste(date, "12:00:00")))
     utils::zip(file.path(dir, archive), csv, flags = "-jq0")
   }
   return(dir)
 }
 
+local_imunes_dir <- function(env = parent.frame()) {
+  return(local_ecf_dir(imunes_archives, date = "2026-09-19", env = env))
+}
+
 # Reads every entry of the ECF ZIPs as raw bytes, named by entry.
-read_ecf_bytes <- function(dir) {
+read_ecf_bytes <- function(dir, archives = ecf_archives) {
   bytes <- list()
-  for (archive in names(ecf_archives)) {
+  for (archive in names(archives)) {
     path <- file.path(dir, archive)
     entries <- utils::unzip(path, list = TRUE)
     for (i in seq_len(nrow(entries))) {
@@ -64,12 +84,26 @@ ecf_folder <- "Dados/Obrigacoes_Acessorias/ECF"
 ecf_url <- paste0(empresasbr_source$root, ecf_folder, "/")
 ecf_header <-
   "ano,cnpj,cnpj_da_scp,forma_de_tributacao,quantidade_de_escrituracoes"
+imunes_columns <- c(
+  "cnpj",
+  "razao_social",
+  "cod_scp",
+  "dt_ini",
+  "dt_fin",
+  "forma_trib",
+  "cod_tipo_entidade",
+  "tipo_entidade",
+  "sit_especial",
+  "cnae",
+  "cod_nat",
+  "f0000_ano"
+)
 
 # A source server with the ECF folder. The newest `entidades-*.zip` is Imunes e
-# Isentas, which the package does not read yet, from December 2026. As in the
-# source, the folder also holds a file and folders of other kinds; here they
-# are newer than every ZIP. With `zipped = FALSE`, the Lucro ZIPs are short
-# sequences of bytes, for tests that only download them.
+# Isentas, from December 2026. As in the source, the folder also holds a file
+# and folders that belong to no table; here they are newer than every ZIP. With
+# `zipped = FALSE`, the ZIPs are short sequences of bytes, for tests that only
+# download them.
 local_ecf_server <- function(zipped = TRUE, env = parent.frame()) {
   server <- local_source_server(env = env)
   if (zipped) {
@@ -77,17 +111,14 @@ local_ecf_server <- function(zipped = TRUE, env = parent.frame()) {
     for (archive in names(ecf_archives)) {
       serve_ecf(server, archive, file_bytes(file.path(dir, archive)))
     }
+    imunes <- file_bytes(file.path(local_imunes_dir(), imunes_archive))
   } else {
     for (i in seq_along(ecf_archives)) {
       serve_ecf(server, names(ecf_archives)[[i]], rep(as.raw(i), 100 * i))
     }
+    imunes <- raw(50)
   }
-  serve_ecf(
-    server,
-    "entidades-imunes-e-isentas.zip",
-    raw(50),
-    "2026-12-08 14:20:30"
-  )
+  serve_ecf(server, imunes_archive, imunes, "2026-12-08 14:20:30")
   serve_ecf(
     server,
     "renuncia-irpj-csll-ecf.csv",
@@ -127,6 +158,32 @@ ecf_csv <- function(..., eol = "\n") {
   return(paste0(c(ecf_header, ...), eol, collapse = ""))
 }
 
+# The text of a CSV of immune and exempt entities.
+imunes_csv <- function(...) {
+  header <- paste(imunes_columns, collapse = "|")
+  return(paste0(c(header, ...), "\n", collapse = ""))
+}
+
+# Lines of that CSV. The arguments replace the values of the columns they name.
+imunes_row <- function(...) {
+  values <- list(
+    cnpj = "41.000.001/0001-00",
+    razao_social = "ENTIDADE FICTICIA",
+    cod_scp = "0",
+    dt_ini = "01/01/2024",
+    dt_fin = "31/12/2024",
+    forma_trib = "ISENTO DO IRPJ",
+    cod_tipo_entidade = "99",
+    tipo_entidade = "OUTRAS",
+    sit_especial = "NORMAL (SEM OCORRENCIA DE SITUACAO ESPECIAL OU EVENTO)",
+    cnae = "9499500",
+    cod_nat = "3999",
+    f0000_ano = "2024"
+  )
+  values <- utils::modifyList(values, list(...))
+  return(enc2utf8(do.call(paste, c(unname(values), sep = "|"))))
+}
+
 fixture_text <- function(file) {
   return(rawToChar(file_bytes(test_path("fixtures", file))))
 }
@@ -146,10 +203,64 @@ serve_month <- function(server, month, files = fixture_archives) {
   return(invisible(server))
 }
 
-download_ecf <- function(dir, ...) {
-  return(suppressMessages(
-    cnpj_download(tables = "regime_tributario", dir = dir, ...)
-  ))
+download_ecf <- function(dir, ..., tables = "regime_tributario") {
+  return(suppressMessages(cnpj_download(tables = tables, dir = dir, ...)))
+}
+
+# Runs cnpj_build() and keeps its messages and warnings, each on one line.
+record_build <- function(...) {
+  messages <- character()
+  warnings <- character()
+  one_line <- function(condition) {
+    return(trimws(gsub("[[:space:]]+", " ", conditionMessage(condition))))
+  }
+  manifest <- withCallingHandlers(
+    cnpj_build(...),
+    message = function(m) {
+      messages <<- c(messages, one_line(m))
+      invokeRestart("muffleMessage")
+    },
+    warning = function(w) {
+      warnings <<- c(warnings, one_line(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  return(list(manifest = manifest, messages = messages, warnings = warnings))
+}
+
+# Builds the CSVs given as the ZIP of immune and exempt entities. Returns the
+# result of record_build() and the rows stored.
+build_imunes <- function(entries, env = parent.frame()) {
+  server <- local_ecf_server(env = env)
+  serve_ecf_zip(server, imunes_archive, entries, "2026-12-09 07:00:00")
+  dir <- withr::local_tempdir(.local_envir = env)
+  download_ecf(dir, tables = "imunes_isentas")
+  built <- record_build(tables = "imunes_isentas", dir = dir)
+  built$dir <- dir
+  built$data <- collect_table("imunes_isentas", dir = dir)
+  return(built)
+}
+
+# The rows of a table, sorted by every column.
+collect_table <- function(table, ...) {
+  query <- cnpj_tbl(table, ...)
+  on.exit(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  return(sort_ecf(dplyr::collect(query)))
+}
+
+# The message about padded codes, or none.
+padded_message <- function(messages) {
+  return(grep("padd", messages, ignore.case = TRUE, value = TRUE))
+}
+
+# Removes `padded_codes` from a manifest, as in the builds made before the
+# column existed.
+drop_padded_codes <- function(parquet_dir) {
+  path <- file.path(parquet_dir, "manifest.csv")
+  manifest <- utils::read.csv(path, colClasses = "character")
+  manifest$padded_codes <- NULL
+  utils::write.csv(manifest, path, row.names = FALSE)
+  return(invisible(path))
 }
 
 # The fixtures repeat keys across files, so every build of them warns.
@@ -211,6 +322,32 @@ expected_ecf_rows <- function(entries = NULL) {
   rows$quantidade_de_escrituracoes <- as.integer(
     rows$quantidade_de_escrituracoes
   )
+  return(sort_ecf(rows))
+}
+
+# The fields of the immune and exempt fixtures as text, split byte by byte, with
+# the entry in `file`.
+read_imunes_rows <- function() {
+  bytes <- read_ecf_bytes(local_imunes_dir(), imunes_archives)
+  rows <- lapply(names(bytes), function(file) {
+    lines <- strsplit(rawToChar(bytes[[file]]), "\n", useBytes = TRUE)[[1]]
+    fields <- strsplit(lines[-1], "|", fixed = TRUE, useBytes = TRUE)
+    data <- as.data.frame(do.call(rbind, fields))
+    names(data) <- imunes_columns
+    data[] <- lapply(data, `Encoding<-`, "UTF-8")
+    return(cbind(file = file, data))
+  })
+  return(do.call(rbind, rows))
+}
+
+# The rows expected from those fixtures, as the build should store them.
+expected_imunes_rows <- function() {
+  rows <- read_imunes_rows()
+  rows$file <- NULL
+  rows$dt_ini <- as.Date(rows$dt_ini, format = "%d/%m/%Y")
+  rows$dt_fin <- as.Date(rows$dt_fin, format = "%d/%m/%Y")
+  rows$cnae[rows$cnae == "161001"] <- "0161001"
+  rows$f0000_ano <- as.integer(rows$f0000_ano)
   return(sort_ecf(rows))
 }
 
