@@ -571,11 +571,8 @@ test_that("queries stop at a table whose build did not finish", {
   expect_equal(nrow(older), 1)
 })
 
-test_that("the suggested build calls run as printed for any directory", {
-  dir <- file.path(withr::local_tempdir(), "a {b}  c")
-  dir.create(dir)
-  source <- local_month_and_snapshots()
-  file.copy(list.files(source, full.names = TRUE), dir, recursive = TRUE)
+test_that("the suggested build calls finish the build", {
+  dir <- local_month_and_snapshots()
   for (period in c("2026-09", "ecf/2026-12")) {
     manifest <- saved_manifest(dir, period)
     manifest$table_complete <- FALSE
@@ -587,11 +584,14 @@ test_that("the suggested build calls run as printed for any directory", {
   withr::local_options(cli.condition_width = 60)
   err <- expect_error(cnpj_connect(dir = dir), "complete")
   text <- conditionMessage(err)
+  expect_match(text, "with\\s+the\\s+same\\s+`dir`")
   calls <- regmatches(text, gregexpr("cnpj_build\\([^`]+\\)", text))[[1]]
   # The month and the ECF snapshot need separate calls.
   expect_length(calls, 2)
   for (call in calls) {
-    suppressMessages(suppressWarnings(eval(str2lang(call))))
+    call <- str2lang(call)
+    call$dir <- dir
+    suppressMessages(suppressWarnings(eval(call)))
   }
   expect_no_warning(con <- cnpj_connect(dir = dir))
   expect_setequal(

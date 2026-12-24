@@ -66,53 +66,45 @@ cnpj_connect <- function(
 
   incomplete <- unique(files$table[files$incomplete])
   if (length(incomplete) > 0L) {
-    calls <- cnpj_finish_calls(files, incomplete, dir)
-    hint <- c(
-      i = if (is.null(base_url)) {
-        "Run {.code {calls}} to finish the build{?s}."
-      }
-    )
+    hint <- if (is.null(base_url)) cnpj_finish_hint(files, incomplete, dir)
     build <- if (is.null(base_url)) "local build" else "published build"
     if (all(files$incomplete)) {
       cli::cli_abort(c(
         "No table is complete in the {build} for {.val {unique(files$month)}}.",
-        hint
+        i = hint
       ))
     }
     cli::cli_warn(c(
       "Left out {.val {incomplete}}, because {?its/their} {build} is incomplete.",
-      hint
+      i = hint
     ))
   }
   return(cnpj_connect_files(files[!files$incomplete, , drop = FALSE]))
 }
 
-# The cnpj_build() calls that finish incomplete tables of a local build, one per
-# source. `dir` is the value that the user gave.
-cnpj_finish_calls <- function(files, tables, dir) {
-  dir_arg <- ""
-  if (!is.null(dir)) {
-    # cli wraps messages at spaces, which would put a line break inside the path.
-    path <- gsub(" ", "\\x20", deparse1(dir), fixed = TRUE)
-    dir_arg <- paste0(", dir = ", path)
-  }
+# The advice to finish incomplete tables of a local build. Monthly and ECF tables
+# need separate cnpj_build() calls.
+cnpj_finish_hint <- function(files, tables, dir) {
   calls <- vapply(
     cnpj_table_sources(tables),
     function(tables) {
-      month <- deparse1(files$month[match(tables[[1]], files$table)])
-      tables <- deparse1(tables)
+      month <- files$month[match(tables[[1]], files$table)]
       return(paste0(
         "cnpj_build(month = ",
-        month,
+        deparse1(month),
         ", tables = ",
-        tables,
-        dir_arg,
+        deparse1(tables),
         ")"
       ))
     },
     character(1)
   )
-  return(unname(calls))
+  same_dir <- if (!is.null(dir)) " with the same {.arg dir}"
+  return(cli::format_inline(paste0(
+    "Run {.code {unname(calls)}}",
+    same_dir,
+    " to finish the build."
+  )))
 }
 
 cnpj_connect_files <- function(files) {
@@ -213,14 +205,12 @@ cnpj_connect_tables <- function(
   incomplete <- intersect(tables, files$table[files$incomplete])
   if (length(incomplete) > 0L) {
     build <- if (is.null(base_url)) "local build" else "published build"
-    calls <- cnpj_finish_calls(files, incomplete, dir)
+    hint <- if (is.null(base_url)) cnpj_finish_hint(files, incomplete, dir)
     month <- files$month[[1]]
     cli::cli_abort(
       c(
         "{cli::qty(incomplete)}Table{?s} {.val {incomplete}} {?is/are} incomplete in the {build} for {.val {month}}.",
-        i = if (is.null(base_url)) {
-          "Run {.code {calls}} to finish the build."
-        }
+        i = hint
       ),
       call = call
     )
