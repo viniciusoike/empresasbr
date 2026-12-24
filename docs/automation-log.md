@@ -96,3 +96,75 @@ Went well: not recorded.
 Went wrong: PR #49 replaced the `NEWS.md` summary that PR #48 had merged two
 and a half hours earlier, so two PRs prepared the same release.
 Protocol change: none recorded at the time.
+
+## #23 Encode the Simples layout and build fixtures (2026-12-24)
+
+Stages: spec by the orchestrator (Opus 5.6) 02:49 UTC, tests Opus 5.6 02:53,
+implementation Opus 5.6 02:54, check Sonnet 5.6, review Fable 5.2 02:58. PR
+#51 opened 03:01, merged 16:09.
+Review rounds: reviewer 1 (approved; one non-blocking finding, rejected);
+CodeRabbit skipped.
+Vinicius touches: merged the PR.
+Went well: the spec asked for one fixture row per case in the spike notes, so
+the reviewer could check each case in the CSV itself.
+Went wrong: the reviewer reported a missing test that already existed in two
+files. GitHub had no macOS runner and cancelled that check three times.
+Protocol change: Opus 5.6 writes, Sonnet 5.6 checks and Fable 5.2 reviews.
+Vinicius chose these models for milestone 0.2.0.
+
+## #25 Encode the ECF layouts and build fixtures, part 1 (2026-12-24)
+
+Stages: same models as #23. Spec 02:49 UTC, tests 02:52, implementation
+02:54, review 02:58, fixes 03:01. PR #52 opened 03:01, merged 16:11.
+Review rounds: reviewer 1 (approved; two non-blocking findings, fixed);
+CodeRabbit skipped.
+Vinicius touches: approved the download of the new Imunes e Isentas file;
+merged the PR.
+Went well: the spec stage compared the source with the spike and found that
+one file had changed layout on 2026-12-08. The PR covered only the other three
+files, and the issue stayed open.
+Went wrong: the spike's measurements were out of date after nine days.
+Protocol change: before the spec of an issue that reads a source file, compare
+its listed size with the recorded one.
+
+## #24 Download, build and query Simples (2026-12-24)
+
+Stages: same models. Spec 16:12 UTC, tests 16:18, implementation 16:22,
+review 16:31. PR #54 opened 16:37, merged 17:15.
+Review rounds: reviewer 1 (approved, no findings); CodeRabbit skipped.
+Vinicius touches: merged the PR.
+Went well: the check stage built a generated file of 51 million rows, so size
+and memory were known without downloading the real one.
+Went wrong: nothing in this issue. It showed that the scripts in `tools/` had
+failed since #21 (see #53).
+Protocol change: none.
+
+## #53 Month build and spike scripts fail since the configuration was renamed (2026-12-24)
+
+Stages: tests and fix by the orchestrator (Opus 5.6), review Fable 5.2 16:41
+UTC. PR #55 opened 16:38, merged 18:52.
+Review rounds: reviewer 1 (approved; two non-blocking findings, one fixed and
+one left as an older problem); CodeRabbit skipped.
+Vinicius touches: chose a separate PR for the fix; merged it.
+Went well: the new tests run both scripts on fixtures with a mocked network.
+Went wrong: #21 broke the scripts in October. No test ran them, so nobody
+noticed for two months.
+Protocol change: when an issue renames an internal object, search `tools/` and
+`data-raw/` as well as `R/` and `tests/`.
+
+## #26 Download, build and query ECF tax regime files (2026-12-24)
+
+Stages: same models. Proposal 02:49 UTC, approved by 16:16, final spec 17:17,
+tests 17:30, implementation 17:38, review 17:53, fixes 17:59. PR #56 opened
+17:59, merged 19:34.
+Review rounds: reviewer 1 (one blocking and three non-blocking findings, all
+fixed); the orchestrator checked the fixes without a second review;
+CodeRabbit skipped.
+Vinicius touches: approved the snapshot layout and the download of the three
+Lucro files; told the orchestrator to merge without the macOS check.
+Went well: the real files matched the spike's row count and the source values.
+Went wrong: the reviewer's fix for stale Parquet files was not enough, because
+curl gives a ZIP the source's date; the implementer found this by testing it.
+GitHub cancelled the macOS check five times.
+Protocol change: when an issue changes how real data is read, ask to test the
+smallest real file before the PR opens.
