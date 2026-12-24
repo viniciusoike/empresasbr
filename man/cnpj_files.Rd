@@ -13,7 +13,7 @@ release.}
 \value{
 A data frame with one row per file and the columns \code{month},
 \code{table}, \code{file}, \code{size} (bytes) and \code{url}. \code{table} is \code{NA} for files
-outside the nine CNPJ tables, such as \code{Simples.zip}.
+that belong to none of the package's tables.
 }
 \description{
 Lists the ZIP files published for one month, with their sizes in the

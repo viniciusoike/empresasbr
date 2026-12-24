@@ -203,7 +203,7 @@ Fixed-code labels cover `situacao_cadastral`, `matriz_filial` and
 Both sources sit on the same WebDAV share and token as the CNPJ registry.
 See [Simples and ECF spike notes](docs/phase-6.md).
 
-- [ ] Simples Nacional and MEI: add `Simples.zip` from each monthly folder
+- [x] Simples Nacional and MEI: add `Simples.zip` from each monthly folder
       as a tenth table. Encode its layout, build fixtures and include it in
       `cnpj_download()`, `cnpj_build()` and `cnpj_tbl()`.
 - [ ] Tax regime: download, build and query

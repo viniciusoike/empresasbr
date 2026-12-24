@@ -8,7 +8,8 @@ cnpj_tables <- c(
   "municipios",
   "naturezas",
   "paises",
-  "qualificacoes"
+  "qualificacoes",
+  "simples"
 )
 
 is_string <- function(x) {
@@ -110,7 +111,7 @@ test_that("the cnpj entry describes the monthly CNPJ folder", {
 
 test_that("each cnpj file pattern matches only its own archives", {
   patterns <- empresasbr_source$sources$cnpj$file_patterns
-  files <- c(fixture_archives, simples = "Simples.zip", outro = "Empresas.zip")
+  files <- c(fixture_archives, outros = "Outros.zip", outro = "Empresas.zip")
   for (table in names(patterns)) {
     expect_identical(
       names(files)[grepl(patterns[[table]], files)],
@@ -120,6 +121,10 @@ test_that("each cnpj file pattern matches only its own archives", {
   }
   expect_true(grepl(patterns[["empresas"]], "Empresas12.zip"))
   expect_false(grepl(patterns[["empresas"]], "Empresas0.zip.part"))
+  expect_false(any(grepl(
+    patterns[["simples"]],
+    c("Simples.zip.part", "Simples0.zip", "Simples_zip", "NaoSimples.zip")
+  )))
 })
 
 test_that("the month pattern accepts YYYY-MM only", {

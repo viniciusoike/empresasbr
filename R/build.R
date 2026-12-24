@@ -265,7 +265,10 @@ cnpj_local_files <- function(month_dir, tables, call = parent.frame()) {
   missing <- setdiff(tables, files$table)
   if (length(missing) > 0L) {
     cli::cli_abort(
-      "The {month} listing has no files for {.val {missing}}.",
+      c(
+        "The {month} listing has no files for {.val {missing}}.",
+        i = "Run {.code cnpj_download(month = \"{month}\", tables = {deparse1(missing)})} to update the listing and download them."
+      ),
       call = call
     )
   }

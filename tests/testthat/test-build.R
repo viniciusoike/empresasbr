@@ -33,8 +33,8 @@ test_that("cnpj_build() converts every table and writes a manifest", {
       "md5"
     )
   )
-  expect_equal(manifest$duplicate_rows, rep(0, 9))
-  expect_equal(manifest$blank_rows, rep(0, 9))
+  expect_equal(manifest$duplicate_rows, rep(0, 10))
+  expect_equal(manifest$blank_rows, rep(0, 10))
   expect_identical(manifest$table, names(fixture_archives))
   expect_identical(
     manifest$parquet_file,
@@ -45,7 +45,10 @@ test_that("cnpj_build() converts every table and writes a manifest", {
   )
   paths <- file.path(parquet_dir, manifest$parquet_file)
   expect_true(all(file.exists(paths)))
-  expect_equal(manifest$rows, rep(1, 9))
+  expect_equal(
+    manifest$rows,
+    ifelse(names(fixture_archives) == "simples", 8, 1)
+  )
   expect_equal(manifest$parquet_bytes, unname(file.size(paths)))
   expect_identical(manifest$md5, unname(tools::md5sum(paths)))
   expect_equal(
@@ -72,6 +75,80 @@ test_that("cnpj_build() converts every table and writes a manifest", {
     list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
     c(names(fixture_archives), "manifest.csv")
   )
+})
+
+test_that("cnpj_build() converts Simples from its ZIP", {
+  dir <- local_month_dir()
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "simples", dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  path <- file.path(parquet_dir, "simples", "simples.parquet")
+  expect_true(file.exists(path))
+  expect_identical(
+    manifest,
+    data.frame(
+      month = "2026-09",
+      table = "simples",
+      source_file = "Simples.zip",
+      source_bytes = file.size(file.path(dir, "2026-09", "Simples.zip")),
+      parquet_file = "simples/simples.parquet",
+      parquet_bytes = file.size(path),
+      rows = 8,
+      invalid_dates = 0,
+      nul_bytes = 0,
+      duplicate_rows = 0,
+      blank_rows = 0,
+      md5 = unname(tools::md5sum(path))
+    )
+  )
+  expect_equal(cnpj_read_manifest(parquet_dir), manifest)
+  expect_identical(nrow(read_parquet(path)), 8L)
+})
+
+test_that("Simples does not change the manifest rows of the other tables", {
+  others <- setdiff(names(fixture_archives), "simples")
+  dir <- local_month_dir()
+  all <- suppressMessages(cnpj_build("2026-09", tables = all_tables, dir = dir))
+  legacy_dir <- local_month_dir(legacy_listing = TRUE)
+  legacy <- suppressMessages(
+    cnpj_build("2026-09", tables = others, dir = legacy_dir)
+  )
+  expect_identical(legacy$table, others)
+  expect_setequal(all$table, c(others, "simples"))
+  without_simples <- all[all$table != "simples", ]
+  rownames(without_simples) <- NULL
+  expect_equal(without_simples, legacy)
+})
+
+test_that("adding Simples to a built month keeps the other tables", {
+  others <- setdiff(names(fixture_archives), "simples")
+  dir <- local_month_dir()
+  original <- suppressMessages(
+    cnpj_build("2026-09", tables = others, dir = dir)
+  )
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  paths <- file.path(parquet_dir, original$parquet_file)
+  modified <- file.mtime(paths)
+  converted <- character()
+  convert <- cnpj_convert_csv
+  local_mocked_bindings(cnpj_convert_csv = function(csv, output, table, ...) {
+    converted <<- c(converted, table)
+    return(convert(csv, output, table, ...))
+  })
+
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "simples", dir = dir)
+  )
+  expect_identical(manifest$table, "simples")
+  expect_identical(converted, "simples")
+  saved <- cnpj_read_manifest(parquet_dir)
+  expect_identical(saved$table, names(fixture_archives))
+  kept <- saved[saved$table != "simples", ]
+  rownames(kept) <- NULL
+  expect_equal(kept, original)
+  expect_identical(unname(tools::md5sum(paths)), original$md5)
+  expect_identical(file.mtime(paths), modified)
 })
 
 test_that("cnpj_build() reports rows and validation results", {
@@ -440,6 +517,40 @@ test_that("cnpj_build() stops when downloads are missing or incomplete", {
   expect_false(dir.exists(file.path(dir, "2026-09", "parquet")))
 })
 
+test_that("cnpj_build() gives the download call for tables not in the listing", {
+  dir <- local_month_dir(legacy_listing = TRUE)
+  # cnaes is in the listing, so the call names only the missing table.
+  err <- tryCatch(
+    cnpj_build(tables = c("cnaes", "simples"), dir = dir),
+    error = identity
+  )
+  expect_s3_class(err, "error")
+  expect_match(
+    conditionMessage(err),
+    "The 2026-09 listing has no files for \"simples\"",
+    fixed = TRUE
+  )
+  expect_match(
+    conditionMessage(err),
+    'cnpj_download(month = "2026-09", tables = "simples")',
+    fixed = TRUE
+  )
+  expect_false(dir.exists(file.path(dir, "2026-09", "parquet")))
+
+  path <- file.path(dir, "2026-09", "files.csv")
+  listing <- utils::read.csv(path)
+  utils::write.csv(
+    listing[listing$file != "Cnaes.zip", ],
+    path,
+    row.names = FALSE
+  )
+  expect_error(
+    cnpj_build("2026-09", tables = c("cnaes", "simples"), dir = dir),
+    'cnpj_download(month = "2026-09", tables = c("cnaes", "simples"))',
+    fixed = TRUE
+  )
+})
+
 test_that("cnpj_build() validates its arguments", {
   dir <- local_month_dir()
   expect_snapshot(error = TRUE, cnpj_build(dir = dir))
@@ -447,7 +558,7 @@ test_that("cnpj_build() validates its arguments", {
     error = TRUE,
     cnpj_build("2026-9", tables = "cnaes", dir = dir)
   )
-  expect_snapshot(error = TRUE, cnpj_build(tables = "simples", dir = dir))
+  expect_snapshot(error = TRUE, cnpj_build(tables = "clientes", dir = dir))
   empty <- withr::local_tempdir()
   expect_snapshot(
     error = TRUE,

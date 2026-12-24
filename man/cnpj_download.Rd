@@ -12,8 +12,8 @@ release.}
 
 \item{tables}{One or more tables to download: \code{empresas},
 \code{estabelecimentos}, \code{socios}, \code{cnaes}, \code{motivos}, \code{municipios},
-\code{naturezas}, \code{paises} or \code{qualificacoes}. There is no default, because
-a full month takes several gigabytes.}
+\code{naturezas}, \code{paises}, \code{qualificacoes} or \code{simples}. There is no
+default, because a full month takes several gigabytes.}
 
 \item{dir}{Root directory for downloads. Files are stored in a
 subdirectory named after the month. \code{NULL} uses the

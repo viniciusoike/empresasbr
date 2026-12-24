@@ -10,10 +10,11 @@ month_listing <- data.frame(
     "Empresas0.zip",
     "Empresas1.zip",
     "Cnaes.zip",
-    "Simples.zip"
+    "Simples.zip",
+    "Outros.zip"
   ),
-  size = c(NA, 10, 20, 5, 7),
-  directory = c(TRUE, FALSE, FALSE, FALSE, FALSE)
+  size = c(NA, 10, 20, 5, 7, 3),
+  directory = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE)
 )
 
 mock_source <- function(env = parent.frame()) {
@@ -104,16 +105,22 @@ test_that("cnpj_files() resolves the latest month and maps tables", {
   files <- cnpj_files()
   expect_identical(paths(), c("", "2026-09/"))
   expect_named(files, c("month", "table", "file", "size", "url"))
-  expect_identical(files$month, rep("2026-09", 4))
+  expect_identical(files$month, rep("2026-09", 5))
   expect_identical(
     files$table,
-    c("empresas", "empresas", "cnaes", NA_character_)
+    c("empresas", "empresas", "cnaes", "simples", NA_character_)
   )
   expect_identical(
     files$file,
-    c("Empresas0.zip", "Empresas1.zip", "Cnaes.zip", "Simples.zip")
+    c(
+      "Empresas0.zip",
+      "Empresas1.zip",
+      "Cnaes.zip",
+      "Simples.zip",
+      "Outros.zip"
+    )
   )
-  expect_equal(files$size, c(10, 20, 5, 7))
+  expect_equal(files$size, c(10, 20, 5, 7, 3))
   expect_identical(
     files$url[[1]],
     paste0(
@@ -140,7 +147,7 @@ test_that("cnpj_files() validates the month", {
 test_that("cnpj_download() validates tables before network calls", {
   paths <- mock_source()
   expect_snapshot(error = TRUE, cnpj_download())
-  expect_snapshot(error = TRUE, cnpj_download(tables = "simples"))
+  expect_snapshot(error = TRUE, cnpj_download(tables = "clientes"))
   expect_snapshot(error = TRUE, cnpj_download(tables = character()))
   expect_length(paths(), 0)
 })
@@ -195,6 +202,44 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
   expect_identical(
     call$options$userpwd,
     paste0(empresasbr_source$share_token, ":")
+  )
+})
+
+test_that("cnpj_download() requests only Simples.zip and updates the listing", {
+  mock_source()
+  calls <- mock_curl(full_size)
+  dir <- withr::local_tempdir()
+  month_dir <- file.path(dir, "2026-09")
+  dir.create(month_dir)
+  # Version 0.1.0 wrote Simples.zip with an empty table.
+  utils::write.csv(
+    data.frame(
+      table = c("empresas", "empresas", "cnaes", NA, NA),
+      file = month_listing$name[-1],
+      size = month_listing$size[-1]
+    ),
+    file.path(month_dir, "files.csv"),
+    row.names = FALSE
+  )
+
+  files <- suppressMessages(cnpj_download(tables = "simples", dir = dir))
+  expect_identical(files$table, "simples")
+  expect_identical(files$file, "Simples.zip")
+  expect_identical(files$path, file.path(month_dir, "Simples.zip"))
+  expect_equal(file.size(files$path), 7)
+  expect_length(calls(), 1)
+  expect_identical(calls()[[1]]$destfiles, files$path)
+  expect_identical(
+    calls()[[1]]$urls,
+    cnpj_source_url("cnpj", "2026-09", "Simples.zip")
+  )
+  expect_setequal(list.files(month_dir), c("Simples.zip", "files.csv"))
+
+  listing <- utils::read.csv(file.path(month_dir, "files.csv"))
+  expect_identical(listing$file, month_listing$name[-1])
+  expect_identical(
+    listing$table,
+    c("empresas", "empresas", "cnaes", "simples", NA)
   )
 })
 

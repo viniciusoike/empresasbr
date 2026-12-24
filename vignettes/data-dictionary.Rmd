@@ -29,7 +29,7 @@ show_table <- function(table) {
 }
 ```
 
-The Receita Federal publishes nine CNPJ tables each month. This page lists
+The Receita Federal publishes the CNPJ tables each month. This page lists
 the columns of each table as `cnpj_build()` writes them to Parquet. The
 cleaning rule is the only change the build makes to a column. `none` keeps
 the source value, `decimal_comma` reads numbers written with a decimal comma,
@@ -106,6 +106,20 @@ One row per qualification code for partners and legal representatives.
 
 ```{r}
 show_table("qualificacoes")
+```
+
+## simples
+
+One row per company that ever opted for Simples Nacional or MEI, identified
+by `cnpj_basico`.
+
+`opcao_simples` and `opcao_mei` are `S` for companies in the regime and `N`
+for the others. A company marked `S` can have an exclusion date in the
+future. In a few rows, the exclusion date falls one day before the option
+date. The build keeps these values.
+
+```{r}
+show_table("simples")
 ```
 
 ## Fixed codes

@@ -6,9 +6,9 @@
 #' source files. The build keeps every such row and warns about them; this
 #' function shows them.
 #'
-#' The keys are `cnpj_basico` for `empresas`; `cnpj_basico`, `cnpj_ordem`
-#' and `cnpj_dv` for `estabelecimentos`; and `codigo` for the lookup tables.
-#' `socios` has no key.
+#' The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
+#' `cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; and `codigo` for the
+#' lookup tables. `socios` has no key.
 #'
 #' @param table One CNPJ table with a key: any table except `socios`.
 #' @inheritParams cnpj_connect

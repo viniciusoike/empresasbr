@@ -5,6 +5,7 @@
 * Raised the minimum dbplyr version to 2.6.0, which recent duckdb releases
   need for their dplyr translations.
 * Added the Simples Nacional and MEI columns to `inst/schema.csv`.
+* Added the `simples` table to the download, build and query functions.
 
 # empresasbr 0.1.0
 

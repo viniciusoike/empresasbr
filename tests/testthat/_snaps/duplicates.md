@@ -1,3 +1,16 @@
+# conflicting Simples rows are kept, reported and returned
+
+    Code
+      manifest <- cnpj_build("2026-09", tables = "simples", dir = dir)
+    Message
+      i Converting 'Simples.zip' (1 of 1).
+      v Built 1 Parquet file in '<dir>/2026-09/parquet'.
+      simples: 1 file, 3 rows, 0 invalid dates (0.00% of date values)
+    Condition
+      Warning:
+      "simples" has 1 duplicated key (cnpj_basico).
+      i Run `cnpj_duplicates("simples")` to see the rows.
+
 # cnpj_duplicates() rejects tables without a key
 
     Code
