@@ -25,8 +25,9 @@ Invisibly, the manifest rows for the selected tables: a data frame
 with the columns \code{month}, \code{table}, \code{source_file}, \code{source_bytes},
 \code{parquet_file} (relative to the Parquet directory), \code{parquet_bytes},
 \code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows},
-\code{padded_codes} and \code{md5}. \code{padded_codes} is \code{NA} for files built before the
-column existed. For ECF files, \code{month} holds the snapshot.
+\code{padded_codes}, \code{table_complete} and \code{md5}. \code{padded_codes} is \code{NA} for files
+built before the column existed. \code{table_complete} is \code{TRUE} in the returned
+rows, because the build finished. For ECF files, \code{month} holds the snapshot.
 }
 \description{
 Converts the downloaded ZIP files of one month or ECF snapshot to Zstandard
@@ -55,6 +56,12 @@ match and their source metadata is unchanged. Rebuilds keep the previous
 Parquet file until its replacement is ready. After the build, the function
 reports rows per table and the share of invalid dates, and warns about empty
 files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns those rows.
+
+If a build stops after it converts some files of a table, \code{table_complete} is
+\code{FALSE} in all manifest rows of that table, and queries do not read it. Call
+\code{cnpj_build()} again to convert the remaining files and complete the table. If
+a build stops before it converts any file of a table, the previous version
+stays available.
 }
 \section{ECF snapshots}{
 

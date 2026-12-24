@@ -33,6 +33,12 @@ own connection open. Disconnect it after collecting the results with
 \code{DBI::dbDisconnect(dbplyr::remote_con(query))}. That connection also holds
 the month's lookup tables, which \code{\link[=cnpj_add_labels]{cnpj_add_labels()}} uses.
 }
+\details{
+The function stops if the build of \code{table} did not finish. For a local build,
+the error gives the \code{\link[=cnpj_build]{cnpj_build()}} call that finishes it. \code{"latest"} does not
+fall back to an older month. If a lookup table is incomplete, the connection
+leaves it out.
+}
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 query <- cnpj_tbl("estabelecimentos")

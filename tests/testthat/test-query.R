@@ -571,6 +571,35 @@ test_that("queries stop at a table whose build did not finish", {
   expect_equal(nrow(older), 1)
 })
 
+test_that("the suggested build calls run as printed for any directory", {
+  dir <- file.path(withr::local_tempdir(), "a {b}  c")
+  dir.create(dir)
+  source <- local_month_and_snapshots()
+  file.copy(list.files(source, full.names = TRUE), dir, recursive = TRUE)
+  for (period in c("2026-09", "ecf/2026-12")) {
+    manifest <- saved_manifest(dir, period)
+    manifest$table_complete <- FALSE
+    path <- file.path(dir, period, "parquet", "manifest.csv")
+    utils::write.csv(manifest, path, row.names = FALSE)
+  }
+
+  # A narrow console wraps the message, and the calls must survive that.
+  withr::local_options(cli.condition_width = 60)
+  err <- expect_error(cnpj_connect(dir = dir), "complete")
+  text <- conditionMessage(err)
+  calls <- regmatches(text, gregexpr("cnpj_build\\([^`]+\\)", text))[[1]]
+  # The month and the ECF snapshot need separate calls.
+  expect_length(calls, 2)
+  for (call in calls) {
+    suppressMessages(suppressWarnings(eval(str2lang(call))))
+  }
+  expect_no_warning(con <- cnpj_connect(dir = dir))
+  expect_setequal(
+    describe_connection(con)$tables,
+    c("cnaes", "empresas", "regime_tributario")
+  )
+})
+
 test_that("one row marked incomplete is enough to stop a query", {
   dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
   record_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
