@@ -3,6 +3,8 @@
 export(cnpj_add_cnpj)
 export(cnpj_add_ibge)
 export(cnpj_add_labels)
+export(cnpj_add_regime)
+export(cnpj_add_simples)
 export(cnpj_build)
 export(cnpj_cnaes_secundarias)
 export(cnpj_connect)

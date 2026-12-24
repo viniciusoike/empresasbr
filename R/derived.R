@@ -164,6 +164,190 @@ cnpj_label_sources <- c(
   qualificacao_representante_legal = "qualificacoes"
 )
 
+#' Add Simples Nacional and MEI options
+#'
+#' Adds `opcao_simples` and `opcao_mei` from the `simples` table of the same
+#' month as the last columns. Both are `S` or `N`. Simples Nacional is the
+#' simplified tax regime for small companies, and MEI is the regime for
+#' individual microentrepreneurs. Companies that are not in `simples` get `NA`.
+#'
+#' The result has the same rows as `x`. All establishments of a company get the
+#' values of the company. If `simples` has different values for a company, the
+#' column has both, as `N; S`.
+#'
+#' @param x A lazy table from [cnpj_connect()] with a `cnpj_basico` column. Its
+#'   connection must have the `simples` table. [cnpj_tbl()] opens one table
+#'   only, so its connection does not have it.
+#'
+#' @return A lazy table with the added columns.
+#' @export
+#' @examplesIf interactive()
+#' con <- cnpj_connect()
+#' dplyr::tbl(con, "empresas") |>
+#'   cnpj_add_simples() |>
+#'   dplyr::count(opcao_simples, opcao_mei) |>
+#'   dplyr::collect()
+#' DBI::dbDisconnect(con)
+cnpj_add_simples <- function(x) {
+  columns <- c("opcao_simples", "opcao_mei")
+  cnpj_check_company(x, columns, "simples")
+  # The options are S or N, so min() and max() find every value. They are much
+  # faster than string_agg() on the whole table.
+  options <- dplyr::tbl(dbplyr::remote_con(x), "simples") |>
+    dplyr::group_by(.data$cnpj_basico) |>
+    dplyr::summarise(dplyr::across(
+      dplyr::all_of(columns),
+      ~ dplyr::if_else(
+        min(.x, na.rm = TRUE) == max(.x, na.rm = TRUE),
+        min(.x, na.rm = TRUE),
+        paste(min(.x, na.rm = TRUE), max(.x, na.rm = TRUE), sep = "; ")
+      )
+    ))
+  return(dplyr::left_join(x, options, by = "cnpj_basico"))
+}
+
+#' Add the tax regime of a year
+#'
+#' Adds `regime_tributario`, the tax regime of each company in the year `ano`,
+#' as the last column. The regime comes from the ECF, the annual income tax
+#' return. The function reads the `regime_tributario` and `imunes_isentas`
+#' tables.
+#'
+#' The value is per company and year. The result has the same rows as `x`, and
+#' all establishments of a company get the same value. The function uses only
+#' the returns that a company filed for itself. It ignores the returns of SCPs
+#' (silent partnerships).
+#'
+#' Labels stay as the source writes them. Mixed regimes, such as
+#' `LUCRO PRESUMIDO/REAL`, are labels of the source. If a company has several
+#' labels in the year, the column has all of them in alphabetical order, such
+#' as `ISENTO DO IRPJ; LUCRO PRESUMIDO`.
+#'
+#' @section Missing values:
+#' Companies without a return of their own in `ano` get `NA`. Companies in
+#' Simples Nacional do not file the ECF, so they usually get `NA`.
+#' [cnpj_add_simples()] adds the Simples option as of the month on the
+#' connection, which can differ from the option in `ano`.
+#'
+#' The source does not have every regime in every year. The table shows the years
+#' in the source as of December 2026.
+#'
+#' | Regime | Years |
+#' |---|---|
+#' | Lucro real | 2016 to 2024 |
+#' | Lucro arbitrado | 2016 to 2024 |
+#' | Lucro presumido | 2019 to 2024 |
+#' | Immune and exempt | 2015 to 2025 |
+#'
+#' The function reads the years in the tables when you call it. It warns if a
+#' regime of other years is missing from `ano`, and stops if `ano` has no
+#' returns. The warning does not cover mixed regimes.
+#'
+#' @param x A lazy table from [cnpj_connect()] with a `cnpj_basico` column. Its
+#'   connection must have the `regime_tributario` and `imunes_isentas` tables.
+#'   [cnpj_tbl()] opens one table only, so its connection does not have both.
+#' @param ano The year of the returns, as one whole number.
+#'
+#' @return A lazy table with the added column.
+#' @export
+#' @examplesIf interactive()
+#' con <- cnpj_connect()
+#' dplyr::tbl(con, "empresas") |>
+#'   cnpj_add_regime(2024) |>
+#'   dplyr::count(regime_tributario) |>
+#'   dplyr::collect()
+#' DBI::dbDisconnect(con)
+cnpj_add_regime <- function(x, ano) {
+  cnpj_check_company(
+    x,
+    "regime_tributario",
+    c("regime_tributario", "imunes_isentas")
+  )
+  year <- if (is.numeric(ano)) suppressWarnings(as.integer(ano))
+  if (length(year) != 1L || !isTRUE(year == ano)) {
+    cli::cli_abort(
+      "{.arg ano} must be one whole number, such as {.val {2024}}."
+    )
+  }
+
+  con <- dbplyr::remote_con(x)
+  lucro <- dplyr::tbl(con, "regime_tributario") |>
+    dplyr::filter(.data$cnpj_da_scp == "0") |>
+    dplyr::select("ano", "cnpj", regime_tributario = "forma_de_tributacao")
+  imunes <- dplyr::tbl(con, "imunes_isentas") |>
+    dplyr::filter(.data$cod_scp == "0") |>
+    dplyr::select(
+      ano = "f0000_ano",
+      "cnpj",
+      regime_tributario = "forma_trib"
+    )
+  returns <- dplyr::union_all(lucro, imunes)
+
+  coverage <- returns |>
+    dplyr::distinct(.data$ano, .data$regime_tributario) |>
+    dplyr::collect()
+  if (!year %in% coverage$ano) {
+    cli::cli_abort(c(
+      "The ECF tables have no returns for {year}.",
+      i = "Available years: {sort(unique(coverage$ano))}."
+    ))
+  }
+  single <- coverage[!grepl("/", coverage$regime_tributario, fixed = TRUE), ]
+  missing <- setdiff(
+    single$regime_tributario,
+    single$regime_tributario[single$ano == year]
+  )
+  if (length(missing) > 0L) {
+    cli::cli_warn(c(
+      "The ECF tables have no returns with {.val {sort(missing)}} for {year}.",
+      i = "Other years have {cli::qty(missing)}{?this regime/these regimes}. Companies in {?it/them} can have {.code NA} in {.field regime_tributario}."
+    ))
+  }
+
+  regimes <- returns |>
+    dplyr::filter(.data$ano == !!year) |>
+    # `cnpj` has punctuation, as in 00.000.000/0000-00.
+    dplyr::mutate(
+      cnpj_basico = paste0(
+        substr(.data$cnpj, 1L, 2L),
+        substr(.data$cnpj, 4L, 6L),
+        substr(.data$cnpj, 8L, 10L)
+      )
+    ) |>
+    dplyr::group_by(.data$cnpj_basico) |>
+    dplyr::summarise(
+      regime_tributario = dbplyr::sql(
+        "string_agg(DISTINCT regime_tributario, '; ' ORDER BY regime_tributario)"
+      )
+    )
+  return(dplyr::left_join(x, regimes, by = "cnpj_basico"))
+}
+
+# Checks the input of the helpers that add `columns` by company from `tables`.
+cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
+  cnpj_check_lazy(x, "cnpj_basico", call = call)
+  taken <- intersect(columns, colnames(x))
+  if (length(taken) > 0L) {
+    cli::cli_abort(
+      "{.arg x} already has the column{?s} {.field {taken}}.",
+      call = call
+    )
+  }
+  con <- dbplyr::remote_con(x)
+  missing <- tables[!vapply(tables, DBI::dbExistsTable, logical(1), conn = con)]
+  if (length(missing) > 0L) {
+    cli::cli_abort(
+      c(
+        "Table{?s} {.val {missing}} {?is/are} not on the connection of {.arg x}.",
+        i = "Build {cli::qty(missing)}{?it/them} with {.fn cnpj_build}, then create {.arg x} from {.fn cnpj_connect}.",
+        i = "{.fn cnpj_tbl} opens one table only."
+      ),
+      call = call
+    )
+  }
+  return(invisible(x))
+}
+
 #' List secondary CNAEs as a long table
 #'
 #' Splits the comma-separated `cnae_fiscal_secundaria` column into one row per

@@ -10,6 +10,8 @@
   functions, and the `ecf` argument to `cnpj_connect()`.
 * Added the `imunes_isentas` table to the download, build and query functions,
   and the `padded_codes` column to the build manifest.
+* Added `cnpj_add_simples()` and `cnpj_add_regime()` to add the Simples Nacional
+  and MEI options and the tax regime of a year to lazy tables.
 
 # empresasbr 0.1.0
 
