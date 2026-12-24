@@ -59,3 +59,8 @@ paises,1,codigo,VARCHAR,none
 paises,2,descricao,VARCHAR,none
 qualificacoes,1,codigo,VARCHAR,none
 qualificacoes,2,descricao,VARCHAR,none
+regime_tributario,1,ano,INTEGER,integer
+regime_tributario,2,cnpj,VARCHAR,none
+regime_tributario,3,cnpj_da_scp,VARCHAR,none
+regime_tributario,4,forma_de_tributacao,VARCHAR,none
+regime_tributario,5,quantidade_de_escrituracoes,INTEGER,integer

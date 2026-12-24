@@ -21,5 +21,8 @@ cnpj_keys <- list(
   municipios = "codigo",
   naturezas = "codigo",
   paises = "codigo",
-  qualificacoes = "codigo"
+  qualificacoes = "codigo",
+  # A company files one return for itself and one for each SCP. Repeated keys
+  # with different regimes are conflicts to report, so the regime is not a key.
+  regime_tributario = c("ano", "cnpj", "cnpj_da_scp")
 )
