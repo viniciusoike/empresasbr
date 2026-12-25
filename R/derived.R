@@ -164,7 +164,14 @@ cnpj_join_labels <- function(x, call = parent.frame()) {
       lookup <- dplyr::tbl(con, source)
     }
     if (column == "pais") {
-      lookup <- cnpj_short_countries(lookup)
+      # A numeric `pais` already matches codes without their leading zeros, so
+      # the short codes would repeat rows. Drop `000`, so that 0 gets no label.
+      pais <- dplyr::pull(utils::head(x, 0L), "pais")
+      lookup <- if (is.numeric(pais)) {
+        dplyr::filter(lookup, .data$codigo != "000")
+      } else {
+        cnpj_short_countries(lookup)
+      }
     }
     lookup <- lookup |>
       dplyr::select(dplyr::all_of(stats::setNames(
@@ -215,7 +222,11 @@ cnpj_check_lookups <- function(con, tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "Labels need lookup tables with one row per code.",
-        stats::setNames(details, rep("x", length(details)))
+        # A template per detail, because cli would run code in the lookup data.
+        stats::setNames(
+          paste0("{details[[", seq_along(details), "]]}"),
+          rep("x", length(details))
+        )
       ),
       call = call
     )

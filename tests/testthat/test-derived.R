@@ -1233,6 +1233,15 @@ test_that("a repeated code stops the labels even if `x` does not have it", {
   )
 })
 
+test_that("the error shows repeated codes as text", {
+  con <- local_derived_con()
+  # cli would run the code between braces.
+  write_lookup(con, "paises", c("{stop('ran')}", "{stop('ran')}"))
+  message <- error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos")))
+  expect_match(message, "paises", fixed = TRUE)
+  expect_match(message, "{stop('ran')}", fixed = TRUE)
+})
+
 test_that("a missing lookup code is not a repeated code", {
   con <- local_derived_con()
   establishments <- dplyr::tbl(con, "estabelecimentos")
@@ -1343,6 +1352,22 @@ test_that("short country codes get the label of the padded code", {
   expect_identical(names(result), c("id", "pais", "pais_descricao", "uf"))
   expect_identical(result[names(input)], input)
   expect_identical(result$pais_descricao, c(unname(expected), NA))
+})
+
+test_that("numeric country codes keep the rows of `x`", {
+  con <- local_derived_con()
+  write_lookup(con, "paises", c("000", "005", "023", "105"))
+  for (type in c("integer", "double")) {
+    input <- data.frame(id = 1:6, pais = c(5, 23, 105, 42, 0, NA))
+    storage.mode(input$pais) <- type
+    result <- collect_by(cnpj_add_labels(write_input(con, input)), "id")
+    expect_identical(result[names(input)], input)
+    expect_identical(
+      result$pais_descricao,
+      c("paises 005", "paises 023", "paises 105", NA, NA, NA),
+      info = type
+    )
+  }
 })
 
 test_that("only country codes are padded", {
