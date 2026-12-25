@@ -9,7 +9,8 @@ and code labels
 ([`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md)).
 Establishments without a company row keep `NA` in the company columns. A
 `cnpj_basico` that appears more than once in `empresas` repeats its
-establishments once per company row.
+establishments once per company row. The function stops if the build of
+`estabelecimentos`, `empresas` or a lookup table did not finish.
 
 ## Usage
 

@@ -157,8 +157,9 @@ month built locally.</p>
 <h2 id="query-several-tables">Query several tables<a class="anchor" aria-label="anchor" href="#query-several-tables"></a>
 </h2>
 <p><code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> opens one connection with a view per
-table in the month’s manifest. Use <code><a href="https://dplyr.tidyverse.org/reference/tbl.html" class="external-link">dplyr::tbl()</a></code> on it for
-each table, and disconnect the connection when you finish.</p>
+table in the month’s manifest. It leaves out tables whose build did not
+finish, with a warning. Use <code><a href="https://dplyr.tidyverse.org/reference/tbl.html" class="external-link">dplyr::tbl()</a></code> on it for each
+table, and disconnect the connection when you finish.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_connect.html">cnpj_connect</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span><span class="op">)</span></span>
 <span></span>

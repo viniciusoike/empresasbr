@@ -90,8 +90,9 @@ default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></d
 with the columns <code>month</code>, <code>table</code>, <code>source_file</code>, <code>source_bytes</code>,
 <code>parquet_file</code> (relative to the Parquet directory), <code>parquet_bytes</code>,
 <code>rows</code>, <code>invalid_dates</code>, <code>nul_bytes</code>, <code>duplicate_rows</code>, <code>blank_rows</code>,
-<code>padded_codes</code> and <code>md5</code>. <code>padded_codes</code> is <code>NA</code> for files built before the
-column existed. For ECF files, <code>month</code> holds the snapshot.</p>
+<code>padded_codes</code>, <code>table_complete</code> and <code>md5</code>. <code>padded_codes</code> is <code>NA</code> for files
+built before the column existed. <code>table_complete</code> is <code>TRUE</code> in the returned
+rows, because the build finished. For ECF files, <code>month</code> holds the snapshot.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -112,6 +113,11 @@ match and their source metadata is unchanged. Rebuilds keep the previous
 Parquet file until its replacement is ready. After the build, the function
 reports rows per table and the share of invalid dates, and warns about empty
 files and duplicated keys. <code><a href="cnpj_duplicates.html">cnpj_duplicates()</a></code> returns those rows.</p>
+<p>If a build stops after it converts some files of a table, <code>table_complete</code> is
+<code>FALSE</code> in all manifest rows of that table, and queries do not read it. Call
+<code>cnpj_build()</code> again to convert the remaining files and complete the table. If
+a build stops before it converts any file of a table, the previous version
+stays available.</p>
     </div>
     <div class="section level2">
     <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>

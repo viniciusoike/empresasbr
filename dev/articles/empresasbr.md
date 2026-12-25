@@ -114,7 +114,8 @@ locally.
 ## Query several tables
 
 [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
-opens one connection with a view per table in the month’s manifest. Use
+opens one connection with a view per table in the month’s manifest. It
+leaves out tables whose build did not finish, with a warning. Use
 [`dplyr::tbl()`](https://dplyr.tidyverse.org/reference/tbl.html) on it
 for each table, and disconnect the connection when you finish.
 

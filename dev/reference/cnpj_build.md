@@ -45,8 +45,10 @@ Invisibly, the manifest rows for the selected tables: a data frame with
 the columns `month`, `table`, `source_file`, `source_bytes`,
 `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
 `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`,
-`padded_codes` and `md5`. `padded_codes` is `NA` for files built before
-the column existed. For ECF files, `month` holds the snapshot.
+`padded_codes`, `table_complete` and `md5`. `padded_codes` is `NA` for
+files built before the column existed. `table_complete` is `TRUE` in the
+returned rows, because the build finished. For ECF files, `month` holds
+the snapshot.
 
 ## Details
 
@@ -72,6 +74,12 @@ build, the function reports rows per table and the share of invalid
 dates, and warns about empty files and duplicated keys.
 [`cnpj_duplicates()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_duplicates.md)
 returns those rows.
+
+If a build stops after it converts some files of a table,
+`table_complete` is `FALSE` in all manifest rows of that table, and
+queries do not read it. Call `cnpj_build()` again to convert the
+remaining files and complete the table. If a build stops before it
+converts any file of a table, the previous version stays available.
 
 ## ECF snapshots
 

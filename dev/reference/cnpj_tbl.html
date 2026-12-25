@@ -97,6 +97,13 @@ default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></d
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A lazy <code>tbl_sql</code>.</p>
     </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>The function stops if the build of <code>table</code> did not finish. For a local build,
+the error gives the <code><a href="cnpj_build.html">cnpj_build()</a></code> call that finishes it. <code>"latest"</code> does not
+fall back to an older month. If a lookup table is incomplete, the connection
+leaves it out.</p>
+    </div>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>

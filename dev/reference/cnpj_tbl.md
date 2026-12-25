@@ -51,6 +51,14 @@ cnpj_tbl(table, month = "latest", dir = NULL, base_url = NULL)
 
 A lazy `tbl_sql`.
 
+## Details
+
+The function stops if the build of `table` did not finish. For a local
+build, the error gives the
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+call that finishes it. `"latest"` does not fall back to an older month.
+If a lookup table is incomplete, the connection leaves it out.
+
 ## Examples
 
 ``` r

@@ -1,11 +1,11 @@
 # Connect to built CNPJ Parquet files
 
-Opens a DuckDB connection with one view per table in the selected
-month's manifest. Views read the Parquet files when queried; they do not
-copy data into DuckDB. A local build needs only its `parquet` directory
-and manifest, not the source ZIP files. For remote data, `base_url`
-points to a directory containing `<month>/parquet/manifest.csv` and the
-paths listed in it.
+Opens a DuckDB connection with one view per complete table in the
+selected month's manifest. Views read the Parquet files when queried;
+they do not copy data into DuckDB. A local build needs only its
+`parquet` directory and manifest, not the source ZIP files. For remote
+data, `base_url` points to a directory containing
+`<month>/parquet/manifest.csv` and the paths listed in it.
 
 ## Usage
 
@@ -41,8 +41,8 @@ cnpj_connect(month = "latest", dir = NULL, base_url = NULL, ecf = NULL)
 
 ## Value
 
-A DuckDB DBI connection with views for the tables in the manifest of the
-month and in the manifest of the ECF snapshot.
+A DuckDB DBI connection with views for the complete tables in the
+manifest of the month and in the manifest of the ECF snapshot.
 
 ## Details
 
@@ -50,6 +50,16 @@ Keep the connection open while using lazy tables, then call
 [`DBI::dbDisconnect()`](https://dbi.r-dbi.org/reference/dbDisconnect.html)
 when finished. Remote reads use DuckDB's `httpfs` extension and require
 an HTTP server that supports byte-range requests.
+
+## Incomplete tables
+
+A table is incomplete if its build stopped before the last file. The
+connection leaves out incomplete tables, and a warning names them. For a
+local build, the warning also gives the
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+call that finishes them. The function stops if no table is complete.
+Builds made before the manifest had the `table_complete` column open
+without this check.
 
 ## ECF snapshots
 

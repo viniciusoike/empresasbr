@@ -19,6 +19,8 @@
   [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
   to add the Simples Nacional and MEI options and the tax regime of a
   year to lazy tables.
+- Added the `table_complete` column to the build manifest, so queries no
+  longer read tables whose build stopped before the last file.
 
 ## empresasbr 0.1.0
 

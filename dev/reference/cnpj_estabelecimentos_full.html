@@ -4,12 +4,14 @@ cnpj_basico, with the 14-digit CNPJ (cnpj_add_cnpj()), the IBGE
 municipality code (cnpj_add_ibge()) and code labels (cnpj_add_labels()).
 Establishments without a company row keep NA in the company columns. A
 cnpj_basico that appears more than once in empresas repeats its
-establishments once per company row."><meta property="og:description" content="Returns a lazy table of estabelecimentos joined with empresas by
+establishments once per company row. The function stops if the build of
+estabelecimentos, empresas or a lookup table did not finish."><meta property="og:description" content="Returns a lazy table of estabelecimentos joined with empresas by
 cnpj_basico, with the 14-digit CNPJ (cnpj_add_cnpj()), the IBGE
 municipality code (cnpj_add_ibge()) and code labels (cnpj_add_labels()).
 Establishments without a company row keep NA in the company columns. A
 cnpj_basico that appears more than once in empresas repeats its
-establishments once per company row."><meta property="og:image" content="https://viniciusoike.github.io/empresasbr/logo.png"><meta name="robots" content="noindex"></head><body>
+establishments once per company row. The function stops if the build of
+estabelecimentos, empresas or a lookup table did not finish."><meta property="og:image" content="https://viniciusoike.github.io/empresasbr/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -54,7 +56,8 @@ establishments once per company row."><meta property="og:image" content="https:/
 municipality code (<code><a href="cnpj_add_ibge.html">cnpj_add_ibge()</a></code>) and code labels (<code><a href="cnpj_add_labels.html">cnpj_add_labels()</a></code>).
 Establishments without a company row keep <code>NA</code> in the company columns. A
 <code>cnpj_basico</code> that appears more than once in <code>empresas</code> repeats its
-establishments once per company row.</p>
+establishments once per company row. The function stops if the build of
+<code>estabelecimentos</code>, <code>empresas</code> or a lookup table did not finish.</p>
     </div>
 
     <div class="section level2">
