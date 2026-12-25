@@ -1,6 +1,7 @@
 empresasbr_source <- list(
   root = "https://arquivos.receitafederal.gov.br/public.php/webdav/",
   share_token = "gn672Ad4CF8N6TK",
+  user_agent = "empresasbr (https://github.com/viniciusoike/empresasbr)",
   month_pattern = "^[0-9]{4}-[0-9]{2}$",
   sources = list(
     cnpj = list(
@@ -187,13 +188,13 @@ cnpj_source_listing <- function(
   }
   if (is.null(resp) || inherits(resp, "error")) {
     cli::cli_abort(
-      "The CNPJ source request failed after {max_tries} attempts.",
+      "The CNPJ source request failed after {max_tries} attempt{?s}.",
       parent = resp
     )
   }
   if (!cnpj_listing_valid(resp)) {
     cli::cli_abort(
-      "The CNPJ source did not return a valid WebDAV 207 listing after {max_tries} attempts (HTTP {httr2::resp_status(resp)})."
+      "The CNPJ source did not return a valid WebDAV 207 listing after {max_tries} attempt{?s} (HTTP {httr2::resp_status(resp)})."
     )
   }
   doc <- xml2::read_xml(httr2::resp_body_raw(resp))
@@ -204,6 +205,11 @@ cnpj_source_listing <- function(
     c(d = "DAV:")
   )
   href <- xml2::xml_text(xml2::xml_find_first(nodes, "d:href", c(d = "DAV:")))
+  modified <- xml2::xml_text(xml2::xml_find_first(
+    props,
+    "d:getlastmodified",
+    c(d = "DAV:")
+  ))
   result <- data.frame(
     name = basename(sub("/$", "", utils::URLdecode(href))),
     size = as.numeric(xml2::xml_text(xml2::xml_find_first(
@@ -215,22 +221,50 @@ cnpj_source_listing <- function(
       props,
       "d:resourcetype/d:collection",
       c(d = "DAV:")
-    ))
-  )
-  if (!entry$monthly) {
-    modified <- xml2::xml_text(xml2::xml_find_first(
-      props,
-      "d:getlastmodified",
-      c(d = "DAV:")
-    ))
+    )),
     # curl reads the English month names in any locale.
-    result$modified <- format(
+    modified = format(
       curl::parse_date(modified),
       "%Y-%m-%dT%H:%M:%SZ",
       tz = "UTC"
     )
-  }
+  )
   return(result[!is.na(props), , drop = FALSE])
+}
+
+# Compares the last bytes of a complete local file with the source. Returns NA
+# when the source gives no usable answer.
+cnpj_matches_source <- function(path, url, size) {
+  n <- min(size, 4096)
+  range <- sprintf("%.0f-%.0f", size - n, size - 1)
+  # The answer goes to disk, because some versions of libcurl do not apply
+  # `maxfilesize` to answers of unknown size.
+  body <- tempfile()
+  on.exit(unlink(body))
+  req <- httr2::request(url) |>
+    httr2::req_auth_basic(empresasbr_source$share_token, "") |>
+    httr2::req_user_agent(empresasbr_source$user_agent) |>
+    httr2::req_headers(Range = paste0("bytes=", range)) |>
+    httr2::req_timeout(30) |>
+    # Without this limit, a server that ignores `Range` sends the whole file.
+    httr2::req_options(maxfilesize = n)
+  remote <- tryCatch(
+    {
+      resp <- httr2::req_perform(req, path = body)
+      # Other bytes, or bytes of a file of another size, prove nothing.
+      sent <- httr2::resp_header(resp, "Content-Range")
+      expected <- sprintf("bytes %s/%.0f", range, size)
+      if (httr2::resp_status(resp) == 206L && identical(sent, expected)) {
+        httr2::resp_body_raw(resp)
+      }
+    },
+    error = function(err) NULL
+  )
+  local <- cnpj_read_bytes(path, size - n, n)
+  if (length(remote) != n || is.null(local)) {
+    return(NA)
+  }
+  return(identical(remote, local))
 }
 
 cnpj_check_download <- function(result, path, expected_size) {
