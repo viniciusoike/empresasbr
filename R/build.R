@@ -21,16 +21,36 @@
 #' `manifest.csv` with the source file, row count, number of invalid dates and
 #' NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
 #' file. Files already in the manifest are skipped when their size and checksum
-#' match and their source metadata is unchanged. Rebuilds keep the previous
-#' Parquet file until its replacement is ready. After the build, the function
-#' reports rows per table and the share of invalid dates, and warns about empty
-#' files and duplicated keys. [cnpj_duplicates()] returns those rows.
+#' match and their source ZIP is unchanged. A ZIP replaced by another of the
+#' same size is converted again, because the CRC-32 of its CSV differs. Files
+#' built before the manifest recorded the CRC-32 skip this comparison. Rebuilds
+#' keep the previous Parquet file until its replacement is ready. After the
+#' build, the function reports rows per table and the share of invalid dates,
+#' and warns about empty files and duplicated keys. [cnpj_duplicates()] returns
+#' those rows.
 #'
 #' If a build stops after it converts some files of a table, `table_complete` is
 #' `FALSE` in all manifest rows of that table, and queries do not read it. Call
 #' `cnpj_build()` again to convert the remaining files and complete the table. If
 #' a build stops before it converts any file of a table, the previous version
 #' stays available.
+#'
+#' @section Simultaneous builds:
+#' Only one build at a time can use the Parquet directory of a month or ECF
+#' snapshot. If another R process is building there, `cnpj_build()` stops with an
+#' error and changes nothing. Different months and snapshots can be built at the
+#' same time, and queries work during a build. The build locks the file
+#' `parquet/.lock`, which stays on disk and does not block later builds.
+#'
+#' A call for monthly and ECF tables runs two builds, one after the other. If the
+#' second one stops, the first one stays complete.
+#'
+#' A build that is killed can leave its temporary files in a folder named
+#' `parquet/.tmp/build-*`. The next build deletes these folders, unless `.tmp` is
+#' a symbolic link. It deletes nothing else in `.tmp`. Files named
+#' `previous-*.parquet` are previous versions that a build could not put back in
+#' place. Other folders come from older versions of the package, and you can
+#' delete them if you need no file in them.
 #'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` are built from the ECF snapshot that
@@ -56,11 +76,14 @@
 #'
 #' @return Invisibly, the manifest rows for the selected tables: a data frame
 #'   with the columns `month`, `table`, `source_file`, `source_bytes`,
-#'   `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
-#'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`,
-#'   `padded_codes`, `table_complete` and `md5`. `padded_codes` is `NA` for files
-#'   built before the column existed. `table_complete` is `TRUE` in the returned
-#'   rows, because the build finished. For ECF files, `month` holds the snapshot.
+#'   `source_crc32`, `parquet_file` (relative to the Parquet directory),
+#'   `parquet_bytes`, `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`,
+#'   `blank_rows`, `padded_codes`, `table_complete` and `md5`. `source_crc32` is
+#'   the CRC-32 of the CSV in the ZIP, in hexadecimal. For a ZIP with several
+#'   CSVs, it holds their values in the order of the ZIP, separated by spaces.
+#'   `source_crc32` and `padded_codes` are `NA` for files built before these
+#'   columns existed. `table_complete` is `TRUE` in the returned rows, because
+#'   the build finished. For ECF files, `month` holds the snapshot.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -94,26 +117,46 @@ cnpj_build <- function(
   )
 
   parquet_dir <- file.path(month_dir, "parquet")
+  dir.create(parquet_dir, showWarnings = FALSE)
+  # The system releases the lock if the process dies, so the file can stay.
+  lock <- filelock::lock(file.path(parquet_dir, ".lock"), timeout = 0)
+  if (is.null(lock)) {
+    cli::cli_abort(c(
+      "Cannot build in {.path {parquet_dir}} because another build is using it.",
+      i = "Try again when it finishes."
+    ))
+  }
+  on.exit(filelock::unlock(lock))
+
   tmp_root <- file.path(parquet_dir, ".tmp")
-  dir.create(tmp_root, recursive = TRUE, showWarnings = FALSE)
-  tmp_dir <- tempfile(tmpdir = tmp_root)
+  dir.create(tmp_root, showWarnings = FALSE)
+  # With the lock held, the folders of other builds are from killed ones. If
+  # `.tmp` is a symbolic link, they may belong to something else. unlink()
+  # removes the links inside of them and does not follow them.
+  if (!nzchar(Sys.readlink(tmp_root))) {
+    killed <- list.files(tmp_root, "^build-", full.names = TRUE)
+    unlink(killed, recursive = TRUE, expand = FALSE)
+  }
+  tmp_dir <- tempfile("build-", tmpdir = tmp_root)
   dir.create(tmp_dir, showWarnings = FALSE)
-  keep_tmp <- FALSE
   con <- NULL
-  on.exit({
-    if (!is.null(con)) {
-      DBI::dbDisconnect(con, shutdown = TRUE)
-    }
-    if (!keep_tmp) {
+  # This runs before the lock is released.
+  on.exit(
+    {
+      if (!is.null(con)) {
+        DBI::dbDisconnect(con, shutdown = TRUE)
+      }
       unlink(tmp_dir, recursive = TRUE)
-    }
-    if (
-      dir.exists(tmp_root) &&
-        !length(list.files(tmp_root, all.files = TRUE, no.. = TRUE))
-    ) {
-      unlink(tmp_root, recursive = TRUE)
-    }
-  })
+      if (
+        dir.exists(tmp_root) &&
+          !length(list.files(tmp_root, all.files = TRUE, no.. = TRUE))
+      ) {
+        unlink(tmp_root, recursive = TRUE)
+      }
+    },
+    add = TRUE,
+    after = FALSE
+  )
   # The build uses no extensions or secrets, so DuckDB's notice about where
   # it stores them does not apply.
   con <- DBI::dbConnect(
@@ -141,6 +184,16 @@ cnpj_build <- function(
     built <- built & file.mtime(paths) > file.mtime(zips)
   }
   built[is.na(built)] <- FALSE
+  # The size does not show that a ZIP was replaced by another of the same size.
+  # Files from older builds have no CRC-32 to compare.
+  compared <- which(built & !is.na(recorded$source_crc32))
+  crc32 <- vapply(
+    file.path(month_dir, files$file[compared]),
+    cnpj_zip_crc32,
+    character(1)
+  )
+  # A ZIP that cannot be read is converted, which reports the problem.
+  built[compared] <- !is.na(crc32) & crc32 == recorded$source_crc32[compared]
   built[built] <- !is.na(recorded$md5[built]) &
     unname(tools::md5sum(paths[built])) == recorded$md5[built]
   built[is.na(built)] <- FALSE
@@ -163,13 +216,18 @@ cnpj_build <- function(
     )
     row <- built_file$row
     output <- file.path(parquet_dir, row$parquet_file)
-    previous <- tempfile(tmpdir = tmp_dir, fileext = ".parquet")
+    # It is not in `tmp_dir`, so it stays if the build cannot put it back.
+    previous <- tempfile("previous-", tmpdir = tmp_root, fileext = ".parquet")
     has_previous <- file.exists(output)
     restore_previous <- function() {
       if (!has_previous) {
         return(TRUE)
       }
-      return(file.rename(previous, output) || file.copy(previous, output))
+      restored <- file.rename(previous, output) || file.copy(previous, output)
+      if (restored) {
+        unlink(previous)
+      }
+      return(restored)
     }
     if (has_previous && !file.rename(output, previous)) {
       cli::cli_abort(
@@ -178,7 +236,6 @@ cnpj_build <- function(
     }
     if (!file.rename(built_file$path, output)) {
       if (!restore_previous()) {
-        keep_tmp <- TRUE
         cli::cli_abort(
           c(
             "Could not publish the Parquet file or restore its previous version.",
@@ -207,7 +264,6 @@ cnpj_build <- function(
       error = function(error) {
         unlink(output)
         if (!restore_previous()) {
-          keep_tmp <<- TRUE
           cli::cli_abort(
             c(
               "Could not publish the manifest or restore the previous Parquet file.",
@@ -254,6 +310,10 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   zip <- file.path(month_dir, file$file)
   source <- cnpj_table_config(file$table)
   entries <- cnpj_zip_entry(zip, multiple = source$multiple_csvs)
+  source_crc32 <- cnpj_zip_crc32(zip)
+  if (is.na(source_crc32)) {
+    cli::cli_abort("Could not read the CRC-32 of {.file {file$file}}.")
+  }
   if (source$header) {
     cnpj_check_header(zip, entries, file$table, source$delimiter)
   }
@@ -265,6 +325,7 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     table = file$table,
     source_file = file$file,
     source_bytes = file$size,
+    source_crc32 = source_crc32,
     parquet_file = file$parquet_file,
     parquet_bytes = metrics$parquet_bytes,
     rows = metrics$rows,
@@ -395,6 +456,7 @@ cnpj_manifest_columns <- c(
   table = "character",
   source_file = "character",
   source_bytes = "numeric",
+  source_crc32 = "character",
   parquet_file = "character",
   parquet_bytes = "numeric",
   rows = "numeric",
@@ -416,7 +478,7 @@ cnpj_read_manifest <- function(parquet_dir) {
   manifest <- utils::read.csv(path, colClasses = "character")
   # Manifests from older builds lack some columns. Their files get NA counts.
   # Files without duplicate or blank counts are rebuilt. A missing
-  # `padded_codes` or `table_complete` causes no rebuild.
+  # `source_crc32`, `padded_codes` or `table_complete` causes no rebuild.
   for (column in names(cnpj_manifest_columns)) {
     value <- manifest[[column]]
     if (is.null(value)) {

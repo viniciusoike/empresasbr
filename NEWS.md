@@ -16,6 +16,11 @@
   read tables whose build stopped before the last file.
 * Fixed remote reads on machines without DuckDB's httpfs extension, which the
   package now installs when a remote read needs it.
+* Fixed simultaneous builds of one month, which could lose manifest rows.
+  `cnpj_build()` now stops if another build is using the month (#62).
+* Fixed `cnpj_build()` skipping a ZIP replaced by one of the same size, with the
+  new manifest column `source_crc32`, and leaving the temporary files of killed
+  builds on disk (#69).
 
 # empresasbr 0.1.0
 

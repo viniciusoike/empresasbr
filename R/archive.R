@@ -34,6 +34,41 @@ cnpj_zip_entry <- function(path, multiple = FALSE) {
   return(entries)
 }
 
+# The CRC-32 of each CSV in the archive, in its order and separated by spaces. It
+# reads only the archive directory. It is `NA` if unzip cannot read the archive.
+cnpj_zip_crc32 <- function(path) {
+  unzip <- Sys.which("unzip")
+  if (!nzchar(unzip)) {
+    return(NA_character_)
+  }
+  # unzip reads more options from these variables, which can change the listing.
+  options <- Sys.getenv(c("UNZIP", "UNZIPOPT"), unset = NA)
+  options <- options[!is.na(options)]
+  if (length(options) > 0L) {
+    Sys.unsetenv(names(options))
+    on.exit(do.call(Sys.setenv, as.list(options)))
+  }
+  listing <- suppressWarnings(system2(
+    unzip,
+    c("-vqq", shQuote(normalizePath(path, mustWork = TRUE))),
+    stdout = TRUE,
+    stderr = TRUE
+  ))
+  # With -qq, unzip leaves out the header and the comment of the archive.
+  # The columns are length, method, size, ratio, date, time, CRC-32 and name.
+  # Names may not be valid UTF-8, so the matches use bytes.
+  entry <- paste0(
+    "^ *[0-9]+ +[^ ]+ +[0-9]+ +-?[0-9]+% +[0-9-]+ +[0-9:]+ +",
+    "([0-9a-f]{8}) .*$"
+  )
+  entries <- grep(entry, listing, value = TRUE, useBytes = TRUE)
+  entries <- entries[!grepl("/$", entries, useBytes = TRUE)]
+  if (!is.null(attr(listing, "status")) || length(entries) == 0L) {
+    return(NA_character_)
+  }
+  return(paste(sub(entry, "\\1", entries, useBytes = TRUE), collapse = " "))
+}
+
 # Stops when the first line of a CSV is not the list of schema columns.
 cnpj_check_header <- function(path, entries, table, delimiter) {
   columns <- cnpj_schema(table)$column
