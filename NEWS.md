@@ -14,6 +14,10 @@
   and MEI options and the tax regime of a year to lazy tables.
 * Added the `table_complete` column to the build manifest, so queries no longer
   read tables whose build stopped before the last file.
+* Fixed `cnpj_download()` to delete and download again files that are not ZIP
+  files, damaged ZIP files and older versions of the same size.
+* Fixed `cnpj_download()` to apply `max_tries` to the requests for the source
+  listing.
 
 # empresasbr 0.1.0
 

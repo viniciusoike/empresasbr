@@ -24,8 +24,10 @@ snapshot. \code{NULL} uses the
 \code{empresasbr.cache_dir} option or, when the option is unset, the user
 cache directory given by \code{\link[tools:userdir]{tools::R_user_dir()}}.}
 
-\item{max_tries}{Maximum download attempts per call. Waits between
-attempts grow from 2 seconds to 5 minutes.}
+\item{max_tries}{Maximum number of attempts. The limit applies to each
+request for the source listing and to the downloads. Waits between
+attempts start at 2 seconds and grow up to 1 minute for the listing and 5
+minutes for the downloads.}
 }
 \value{
 Invisibly, a data frame with one row per file of the selected
@@ -35,9 +37,32 @@ For ECF files, \code{month} holds the snapshot.
 \description{
 Downloads the ZIP files of one month in parallel. Files already complete
 are skipped, and partial files resume where they stopped, so running the
-function again continues an interrupted download. A file is complete when
-its size matches the source listing.
+function again continues an interrupted download.
 }
+\section{Complete files}{
+
+The function checks the selected files before it downloads and after each
+attempt. A file is complete when it has the size given by the source listing
+and its beginning and end belong to the same ZIP. This check reads only a
+few bytes. \code{\link[=cnpj_build]{cnpj_build()}} tests the whole file.
+
+The function deletes the following files, says so, and downloads them from
+the start.
+\itemize{
+\item Files of any size that are not ZIP files, such as a maintenance page of
+the server.
+\item Files of the listed size that are damaged ZIP files.
+\item Files that the source has replaced. For a complete monthly file whose
+modified time differs from the listing, the function compares its last
+bytes with the source. If they are equal, it keeps the file and sets the
+time of the source. If the source does not answer, it keeps the file and
+gives a warning. For the ECF files, a new modified time in the listing is
+enough.
+}
+
+A ZIP file larger than the listed size stops the download with an error.
+}
+
 \section{ECF snapshots}{
 
 \code{regime_tributario} and \code{imunes_isentas} come from the ECF files, which are
