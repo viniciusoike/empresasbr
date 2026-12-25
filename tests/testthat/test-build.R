@@ -2427,3 +2427,50 @@ test_that("a folder named like a Hive partition does not change the key check", 
     expect_identical(key_warnings(built), expected, info = paste(own))
   }
 })
+
+# Folders named like a column -------------------------------------------------
+
+# DuckDB can read a folder named `uf=SP` as the value of the column `uf`. These
+# tests read the rows with collect_table(), which ignores folder names.
+
+test_that("a parent folder named like a column does not change its values", {
+  plain <- local_month_dir()
+  csv <- fixture_text("estabelecimentos.csv")
+  csv <- sub(";SP;", ";RJ;", csv, fixed = TRUE, useBytes = TRUE)
+  replace_month_archive(plain, "Estabelecimentos0.zip", csv)
+  dir <- file.path(withr::local_tempdir(), "uf=SP", "cnpj")
+  dir.create(dirname(dir))
+  stopifnot(file.rename(plain, dir))
+
+  record_build("2026-09", tables = "estabelecimentos", dir = dir)
+  expect_identical(collect_table("estabelecimentos", dir = dir)$uf, "RJ")
+})
+
+test_that("a `dir` named like a column does not turn rows into duplicates", {
+  plain <- local_month_dir()
+  replace_month_archive(plain, "Cnaes.zip", '"1";"A"\n"2";"A"\n"3";"C"\n')
+  dir <- file.path(withr::local_tempdir(), "codigo=9")
+  stopifnot(file.rename(plain, dir))
+
+  built <- record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_identical(built$warnings, character())
+  expect_equal(built$manifest$rows, 3)
+  expect_equal(built$manifest$duplicate_rows, 0)
+  expect_identical(
+    collect_table("cnaes", dir = dir),
+    data.frame(codigo = c("1", "2", "3"), descricao = c("A", "A", "C"))
+  )
+})
+
+test_that("a folder named like an integer column does not stop the build", {
+  local_ecf_server()
+  # The source has years other than 2020, in CSVs with a header.
+  dir <- file.path(withr::local_tempdir(), "ano=2020")
+  download_ecf(dir)
+  manifest <- build_ecf(dir)
+  expect_equal(sum(manifest$rows), nrow(expected_ecf_rows()))
+  expect_identical(
+    collect_table("regime_tributario", dir = dir),
+    expected_ecf_rows()
+  )
+})
