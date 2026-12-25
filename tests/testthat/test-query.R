@@ -716,3 +716,89 @@ test_that("an incomplete ECF snapshot follows the same rules", {
   expect_no_warning(con <- cnpj_connect(dir = dir, ecf = "2026-10"))
   expect_equal(describe_connection(con)$rows, 15)
 })
+
+# The httpfs extension -------------------------------------------------------
+
+# A build with one table, so a connection creates one view.
+local_cnaes_month <- function(env = parent.frame()) {
+  dir <- local_month_dir(env = env)
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  return(dir)
+}
+
+# The statements sent to DuckDB, without the definition of the views.
+sent_statements <- function(published) {
+  return(sub("^CREATE VIEW.*", "CREATE VIEW", published("statements")))
+}
+
+test_that("a remote query loads an installed httpfs without a message", {
+  dir <- local_cnaes_month()
+  published <- local_published_build(dir)
+  expect_no_message(
+    cnaes <- collect_table("cnaes", month = "2026-09", base_url = published_url)
+  )
+  expect_identical(cnaes$codigo, "0000001")
+  expect_identical(sent_statements(published), c("LOAD httpfs", "CREATE VIEW"))
+})
+
+test_that("remote queries install a missing httpfs before the first view", {
+  dir <- local_cnaes_month()
+  read_connection <- function(...) {
+    con <- cnpj_connect(...)
+    withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+    return(dplyr::collect(dplyr::tbl(con, "cnaes")))
+  }
+  read_table <- function(...) collect_table("cnaes", ...)
+
+  for (read in list(read_table, read_connection)) {
+    published <- local_published_build(dir, httpfs = "missing")
+    messages <- capture_messages(
+      cnaes <- read(month = "2026-09", base_url = published_url)
+    )
+    expect_length(messages, 1)
+    expect_match(paste(messages, collapse = ""), "httpfs")
+    expect_identical(cnaes$codigo, "0000001")
+    expect_identical(
+      sent_statements(published),
+      c("LOAD httpfs", "INSTALL httpfs", "LOAD httpfs", "CREATE VIEW")
+    )
+  }
+})
+
+test_that("a remote query stops if httpfs cannot be installed or loaded", {
+  dir <- local_cnaes_month()
+  sent <- list(
+    install_fails = c("LOAD httpfs", "INSTALL httpfs"),
+    load_fails = c("LOAD httpfs", "INSTALL httpfs", "LOAD httpfs")
+  )
+  for (state in names(sent)) {
+    published <- local_published_build(dir, httpfs = state)
+    # The message of an rlang error includes the message of its parent.
+    text <- tryCatch(
+      {
+        suppressMessages(cnpj_connect("2026-09", base_url = published_url))
+        "no error"
+      },
+      error = conditionMessage
+    )
+    # A narrow console may wrap the message.
+    text <- gsub("\\s+", " ", text)
+    expect_match(text, "httpfs", info = state)
+    expect_match(text, "internet", info = state)
+    expect_match(text, "extensions.duckdb.org", fixed = TRUE, info = state)
+    expect_match(text, httpfs_errors[[state]], fixed = TRUE, info = state)
+    expect_identical(sent_statements(published), sent[[state]], info = state)
+    open <- vapply(published("connections"), DBI::dbIsValid, logical(1))
+    expect_false(any(open), info = state)
+  }
+})
+
+test_that("local queries neither install nor load httpfs", {
+  dir <- local_cnaes_month()
+  published <- local_published_build(dir, httpfs = "missing")
+  expect_no_message(cnaes <- collect_table("cnaes", dir = dir))
+  expect_identical(cnaes$codigo, "0000001")
+  expect_no_message(con <- cnpj_connect(dir = dir))
+  expect_identical(describe_connection(con)$tables, "cnaes")
+  expect_identical(sent_statements(published), c("CREATE VIEW", "CREATE VIEW"))
+})
