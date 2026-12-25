@@ -1105,31 +1105,40 @@ test_that("an open query keeps the folder that a link pointed to", {
   expect_identical(read(), opened_codes("first"))
 })
 
-test_that("an open query keeps the targets of links inside a build", {
+# Replaces `path`, inside the Parquet folder of a build, with a link to another
+# build. Then changes the link, and expects an open query to keep reading `codes`
+# from the table `cnaes`.
+expect_first_target <- function(path, codes) {
   root <- withr::local_tempdir()
   for (name in c("first", "second", "cache")) {
     write_build(file.path(root, name), name)
   }
-  # A link to the folder of a table, and a link to one file of another table.
-  parquet_files <- c("cnaes", "motivos/part-1.parquet")
-  target <- function(name) {
-    return(file.path(root, name, "2026-09", "parquet", parquet_files))
-  }
-  links <- target("cache")
-  unlink(links, recursive = TRUE)
-  Map(local_link, target("first"), links)
+  target <- function(name) file.path(root, name, "2026-09", "parquet", path)
+  link <- target("cache")
+  replace_link(target("first"), link)
   read <- open_build(file.path(root, "cache"))
-  codes <- list(
-    cnpj_tbl = build_codes("first", "cnaes"),
-    cnpj_connect = c(
-      "cache motivos 2",
-      build_codes("first", "cnaes"),
-      "first motivos 1"
-    )
+  expected <- list(
+    cnpj_tbl = codes,
+    cnpj_connect = c(build_codes("cache", "motivos"), codes)
   )
-  expect_identical(read(), codes)
-  Map(replace_link, target("second"), links)
-  expect_identical(read(), codes)
+  expected$cnpj_connect <- sort(expected$cnpj_connect, method = "radix")
+  expect_identical(read(), expected)
+  replace_link(target("second"), link)
+  expect_identical(read(), expected)
+}
+
+test_that("an open query keeps the target of a link to a table folder", {
+  expect_first_target("cnaes", build_codes("first", "cnaes"))
+})
+
+test_that("an open query keeps the target of a link to a Parquet file", {
+  # unlink() cannot delete symbolic links on Windows, and junctions are only for
+  # folders.
+  skip_on_os("windows")
+  expect_first_target(
+    "cnaes/part-1.parquet",
+    c("cache cnaes 2", "first cnaes 1")
+  )
 })
 
 test_that("`~` in `dir` is the home folder", {
