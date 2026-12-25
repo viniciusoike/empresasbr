@@ -200,3 +200,55 @@ A test on the real `Simples.zip` of `2026-11`, later the same day, found no
 wrong values. It also showed that the build shuffles the rows, which makes the
 Parquet file 340 MB instead of 189 MB.
 Protocol change: none.
+
+## #60 Stop queries of partial tables (2026-12-24)
+
+Stages: tests and implementation by Opus 5.6 (medium), orchestrator Opus 5.6.
+Final spec 22:47 UTC, tests 22:58, implementation 23:02, review 23:10. PR #74
+opened 23:10, fixes 23:25, merged 00:14.
+Review rounds: before the PR, Fable 5.2 on the code and Sonnet 5.6 on the
+behavior; on the PR, GPT-6.2-Sol with one re-review (three findings, two fixed
+and one out of scope); CodeRabbit skipped.
+Vinicius touches: chose this issue; asked the orchestrator to merge.
+Went well: a killed build and an HTTP server were tested with real processes.
+Went wrong: the spec missed an interrupted `overwrite = TRUE`, after which the
+next build marked old and new files as one complete table. Fable and Sonnet
+both found it. Sol found a second path to the same state.
+Protocol change: none.
+Follow-up without an issue: a lazy query opened before a rebuild can read old
+and new files together. A fix needs a separate path for each build.
+
+## #61 Install httpfs for remote reads (2026-12-24)
+
+Stages: same models. Final spec 00:15 UTC, tests 00:17, implementation 00:19.
+PR #75 opened 00:20, fixes 00:37, merged 00:58.
+Review rounds: Sol 1 (three findings, two fixed and one rejected); CodeRabbit
+skipped.
+Vinicius touches: asked for the update of the local R packages and for the
+merge.
+Went well: a real installation with an empty home directory showed the bug on
+`main` and the fix on the branch.
+Went wrong: the first real test used only duckdb 1.5.5, while CRAN had 2.0.1.
+The orchestrator noticed it after the review and then tested 1.4.4, 1.5.4 and
+2.0.1 as well. GitHub cancelled the macOS check once, for lack of machines.
+Protocol change: when a change depends on how another package behaves, test
+the oldest version that `DESCRIPTION` allows and the current CRAN version.
+
+## #62 and #69 Lock builds, detect replaced ZIPs and clear leftovers (2026-12-25)
+
+Stages: same models. Final spec 00:44 UTC, amended 00:49, tests 00:57,
+implementation 01:01. PR #76 opened 01:02, fixes 03:14 and 03:19, merged 04:26.
+Review rounds: Sol 1 (five findings, four fixed and one rejected) and one
+re-review (three findings, all fixed); CodeRabbit skipped. Sol did not review
+the last commit, because the protocol allows one re-review.
+Vinicius touches: grouped the two issues; approved the split of the open issues
+between threads; asked for the merge.
+Went well: two real builds at once and a build killed with `kill -9` behaved as
+specified. The CRC-32 of the 16 real ZIPs of `2026-11` takes 0.2 seconds.
+Went wrong: the first spec told the build to delete everything in `.tmp`,
+including recovery files that an earlier fix keeps on purpose. An existing test
+showed this while the new tests were being written. The first cleanup also
+followed symbolic links and could delete files outside `.tmp`. GitHub cancelled
+the macOS check once.
+Protocol change: a spec that deletes files names what must stay, and its tests
+cover symbolic links.
