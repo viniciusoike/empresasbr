@@ -1143,7 +1143,7 @@ test_that("a ZIP with several CSVs is built again if any of them changes", {
   }
 })
 
-test_that("the CRC-32 ignores the comment of the ZIP", {
+test_that("the CRC-32 ignores the comment of the ZIP and options for unzip", {
   dir <- local_month_dir()
   zip <- file.path(dir, "2026-09", "Cnaes.zip")
   # The comment looks like a line in the listing of the archive.
@@ -1160,14 +1160,34 @@ test_that("the CRC-32 ignores the comment of the ZIP", {
   listing$size[listing$file == "Cnaes.zip"] <- file.size(zip)
   utils::write.csv(listing, path, row.names = FALSE)
 
-  built <- record_build("2026-09", tables = "cnaes", dir = dir)
-  expect_identical(built$manifest$source_crc32, "d2960381")
+  # unzip reads options from these variables. With -z it prints only the comment,
+  # and with -T it prints nothing.
+  for (options in list(c(UNZIP = ""), c(UNZIP = "-z"), c(UNZIPOPT = "-T"))) {
+    withr::with_envvar(options, {
+      built <- record_build(
+        "2026-09",
+        tables = "cnaes",
+        dir = dir,
+        overwrite = TRUE
+      )
+      expect_identical(built$manifest$source_crc32, "d2960381")
+      expect_identical(Sys.getenv(names(options), names = TRUE), options)
+    })
+  }
 })
 
 test_that("a build stops if it cannot read the CRC-32 of a ZIP", {
   dir <- local_month_dir()
-  # With this option, unzip prints no listing.
-  withr::local_envvar(UNZIP = "-T")
+  run <- base::system2
+  local_mocked_bindings(
+    system2 = function(command, args, ...) {
+      if (any(startsWith(args, "-v"))) {
+        return("another format")
+      }
+      return(run(command, args, ...))
+    },
+    .package = "base"
+  )
   expect_error(
     record_build("2026-09", tables = "cnaes", dir = dir),
     "CRC-32.*Cnaes.zip"
@@ -1271,11 +1291,13 @@ test_that("clearing temporary files does not follow symbolic links", {
   expect_false(dir.exists(tmp_root))
   expect_identical(readLines(file), "mine")
 
-  # The temporary directory itself is a link, for example to another disk.
+  # The temporary directory itself is a link, for example to another disk. A
+  # folder there may belong to something else.
   file.symlink(outside, tmp_root)
   dir.create(file.path(outside, "build-1a2b"))
+  unlink(file.path(dir, "2026-09", "parquet", "manifest.csv"))
   build()
-  expect_identical(list.files(outside), "file.csv")
+  expect_setequal(list.files(outside), c("build-1a2b", "file.csv"))
 })
 
 # ECF snapshots --------------------------------------------------------------

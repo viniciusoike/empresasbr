@@ -45,9 +45,12 @@
 #' A call for monthly and ECF tables runs two builds, one after the other. If the
 #' second one stops, the first one stays complete.
 #'
-#' A build that is killed can leave temporary files in `parquet/.tmp/`. The next
-#' build deletes them, except for files named `previous-*.parquet`. These are
-#' previous versions that a build could not put back in place.
+#' A build that is killed can leave its temporary files in a folder named
+#' `parquet/.tmp/build-*`. The next build deletes these folders, unless `.tmp` is
+#' a symbolic link. It deletes nothing else in `.tmp`. Files named
+#' `previous-*.parquet` are previous versions that a build could not put back in
+#' place. Other folders come from older versions of the package, and you can
+#' delete them if you need no file in them.
 #'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` are built from the ECF snapshot that
@@ -127,10 +130,13 @@ cnpj_build <- function(
 
   tmp_root <- file.path(parquet_dir, ".tmp")
   dir.create(tmp_root, showWarnings = FALSE)
-  # With the lock held, the folders of other builds are from killed ones.
-  # unlink() removes symbolic links and does not follow them.
-  killed <- list.files(tmp_root, "^build-", full.names = TRUE)
-  unlink(killed, recursive = TRUE, expand = FALSE)
+  # With the lock held, the folders of other builds are from killed ones. If
+  # `.tmp` is a symbolic link, they may belong to something else. unlink()
+  # removes the links inside of them and does not follow them.
+  if (!nzchar(Sys.readlink(tmp_root))) {
+    killed <- list.files(tmp_root, "^build-", full.names = TRUE)
+    unlink(killed, recursive = TRUE, expand = FALSE)
+  }
   tmp_dir <- tempfile("build-", tmpdir = tmp_root)
   dir.create(tmp_dir, showWarnings = FALSE)
   con <- NULL

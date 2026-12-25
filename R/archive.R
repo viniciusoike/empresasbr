@@ -41,6 +41,13 @@ cnpj_zip_crc32 <- function(path) {
   if (!nzchar(unzip)) {
     return(NA_character_)
   }
+  # unzip reads more options from these variables, which can change the listing.
+  options <- Sys.getenv(c("UNZIP", "UNZIPOPT"), unset = NA)
+  options <- options[!is.na(options)]
+  if (length(options) > 0L) {
+    Sys.unsetenv(names(options))
+    on.exit(do.call(Sys.setenv, as.list(options)))
+  }
   listing <- suppressWarnings(system2(
     unzip,
     c("-vqq", shQuote(normalizePath(path, mustWork = TRUE))),

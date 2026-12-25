@@ -80,9 +80,12 @@ same time, and queries work during a build. The build locks the file
 A call for monthly and ECF tables runs two builds, one after the other. If the
 second one stops, the first one stays complete.
 
-A build that is killed can leave temporary files in \verb{parquet/.tmp/}. The next
-build deletes them, except for files named \verb{previous-*.parquet}. These are
-previous versions that a build could not put back in place.
+A build that is killed can leave its temporary files in a folder named
+\verb{parquet/.tmp/build-*}. The next build deletes these folders, unless \code{.tmp} is
+a symbolic link. It deletes nothing else in \code{.tmp}. Files named
+\verb{previous-*.parquet} are previous versions that a build could not put back in
+place. Other folders come from older versions of the package, and you can
+delete them if you need no file in them.
 }
 
 \section{ECF snapshots}{
