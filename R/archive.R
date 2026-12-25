@@ -43,10 +43,11 @@ cnpj_zip_crc32 <- function(path) {
   }
   listing <- suppressWarnings(system2(
     unzip,
-    c("-v", shQuote(normalizePath(path, mustWork = TRUE))),
+    c("-vqq", shQuote(normalizePath(path, mustWork = TRUE))),
     stdout = TRUE,
     stderr = TRUE
   ))
+  # With -qq, unzip leaves out the header and the comment of the archive.
   # The columns are length, method, size, ratio, date, time, CRC-32 and name.
   # Names may not be valid UTF-8, so the matches use bytes.
   entry <- paste0(

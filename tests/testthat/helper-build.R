@@ -300,20 +300,27 @@ parquet_state <- function(parquet_dir) {
   return(data.frame(file = files, size = info$size, modified = info$mtime))
 }
 
-# Leaves the files of a killed build in `.tmp`. Returns their paths, with that
-# of a previous Parquet file, which later builds keep, in `previous`.
+# Leaves the files of two killed builds in `.tmp`, and next to them the files
+# that later builds keep: a previous Parquet file and the folder of a build by
+# an older version, which may hold one. Returns the paths of both groups.
 leave_tmp_files <- function(parquet_dir) {
-  tmp_dir <- file.path(parquet_dir, ".tmp", "file1a2b")
-  dir.create(file.path(tmp_dir, "duckdb"), recursive = TRUE)
-  dir.create(file.path(parquet_dir, ".tmp", "file3c4d"))
-  leftovers <- c(
-    file.path(tmp_dir, c("file5e6f.csv", "file7a8b.parquet")),
-    file.path(tmp_dir, "duckdb", "duckdb_temp_storage-0.tmp"),
-    file.path(parquet_dir, ".tmp", "file3c4d", "file9c0d.csv")
+  tmp_root <- file.path(parquet_dir, ".tmp")
+  deleted <- file.path(
+    tmp_root,
+    c(
+      "build-1a2b/file5e6f.csv",
+      "build-1a2b/file7a8b.parquet",
+      "build-1a2b/duckdb/duckdb_temp_storage-0.tmp",
+      "build-3c4d/file9c0d.csv"
+    )
   )
-  previous <- file.path(tmp_dir, "previous-1a2b.parquet")
-  for (path in c(leftovers, previous)) {
+  kept <- file.path(
+    tmp_root,
+    c("file1a2b/file3c4d.parquet", "previous-1a2b.parquet")
+  )
+  for (path in c(deleted, kept)) {
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
     writeLines(basename(path), path)
   }
-  return(list(leftovers = leftovers, previous = previous))
+  return(list(deleted = deleted, kept = kept))
 }

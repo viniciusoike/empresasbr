@@ -77,6 +77,9 @@ error and changes nothing. Different months and snapshots can be built at the
 same time, and queries work during a build. The build locks the file
 \code{parquet/.lock}, which stays on disk and does not block later builds.
 
+A call for monthly and ECF tables runs two builds, one after the other. If the
+second one stops, the first one stays complete.
+
 A build that is killed can leave temporary files in \verb{parquet/.tmp/}. The next
 build deletes them, except for files named \verb{previous-*.parquet}. These are
 previous versions that a build could not put back in place.

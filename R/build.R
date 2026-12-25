@@ -42,6 +42,9 @@
 #' same time, and queries work during a build. The build locks the file
 #' `parquet/.lock`, which stays on disk and does not block later builds.
 #'
+#' A call for monthly and ECF tables runs two builds, one after the other. If the
+#' second one stops, the first one stays complete.
+#'
 #' A build that is killed can leave temporary files in `parquet/.tmp/`. The next
 #' build deletes them, except for files named `previous-*.parquet`. These are
 #' previous versions that a build could not put back in place.
@@ -123,11 +126,13 @@ cnpj_build <- function(
   on.exit(filelock::unlock(lock))
 
   tmp_root <- file.path(parquet_dir, ".tmp")
-  cnpj_clear_tmp(tmp_root)
   dir.create(tmp_root, showWarnings = FALSE)
-  tmp_dir <- tempfile(tmpdir = tmp_root)
+  # With the lock held, the folders of other builds are from killed ones.
+  # unlink() removes symbolic links and does not follow them.
+  killed <- list.files(tmp_root, "^build-", full.names = TRUE)
+  unlink(killed, recursive = TRUE, expand = FALSE)
+  tmp_dir <- tempfile("build-", tmpdir = tmp_root)
   dir.create(tmp_dir, showWarnings = FALSE)
-  keep_tmp <- FALSE
   con <- NULL
   # This runs before the lock is released.
   on.exit(
@@ -135,9 +140,7 @@ cnpj_build <- function(
       if (!is.null(con)) {
         DBI::dbDisconnect(con, shutdown = TRUE)
       }
-      if (!keep_tmp) {
-        unlink(tmp_dir, recursive = TRUE)
-      }
+      unlink(tmp_dir, recursive = TRUE)
       if (
         dir.exists(tmp_root) &&
           !length(list.files(tmp_root, all.files = TRUE, no.. = TRUE))
@@ -207,13 +210,18 @@ cnpj_build <- function(
     )
     row <- built_file$row
     output <- file.path(parquet_dir, row$parquet_file)
-    previous <- tempfile("previous-", tmpdir = tmp_dir, fileext = ".parquet")
+    # It is not in `tmp_dir`, so it stays if the build cannot put it back.
+    previous <- tempfile("previous-", tmpdir = tmp_root, fileext = ".parquet")
     has_previous <- file.exists(output)
     restore_previous <- function() {
       if (!has_previous) {
         return(TRUE)
       }
-      return(file.rename(previous, output) || file.copy(previous, output))
+      restored <- file.rename(previous, output) || file.copy(previous, output)
+      if (restored) {
+        unlink(previous)
+      }
+      return(restored)
     }
     if (has_previous && !file.rename(output, previous)) {
       cli::cli_abort(
@@ -222,7 +230,6 @@ cnpj_build <- function(
     }
     if (!file.rename(built_file$path, output)) {
       if (!restore_previous()) {
-        keep_tmp <- TRUE
         cli::cli_abort(
           c(
             "Could not publish the Parquet file or restore its previous version.",
@@ -251,7 +258,6 @@ cnpj_build <- function(
       error = function(error) {
         unlink(output)
         if (!restore_previous()) {
-          keep_tmp <<- TRUE
           cli::cli_abort(
             c(
               "Could not publish the manifest or restore the previous Parquet file.",
@@ -280,27 +286,6 @@ cnpj_build <- function(
   return(invisible(result))
 }
 
-# Deletes what killed builds left in `.tmp`. It keeps the previous Parquet files
-# that a build could not put back, which may be the only copy of that version.
-cnpj_clear_tmp <- function(tmp_root) {
-  files <- list.files(
-    tmp_root,
-    all.files = TRUE,
-    full.names = TRUE,
-    recursive = TRUE
-  )
-  previous <- grepl("^previous-.*[.]parquet$", basename(files))
-  unlink(files[!previous], expand = FALSE)
-  folders <- list.dirs(tmp_root)
-  # Subfolders come first, so that a folder with only empty ones is empty too.
-  for (folder in folders[order(nchar(folders), decreasing = TRUE)]) {
-    if (!length(list.files(folder, all.files = TRUE, no.. = TRUE))) {
-      unlink(folder, recursive = TRUE, expand = FALSE)
-    }
-  }
-  return(invisible(tmp_root))
-}
-
 # Sets `table_complete` for tables and keeps only their rows for the Parquet
 # files in `done`. This drops files that left the source listing.
 cnpj_update_tables <- function(manifest, tables, done, complete) {
@@ -320,6 +305,9 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
   source <- cnpj_table_config(file$table)
   entries <- cnpj_zip_entry(zip, multiple = source$multiple_csvs)
   source_crc32 <- cnpj_zip_crc32(zip)
+  if (is.na(source_crc32)) {
+    cli::cli_abort("Could not read the CRC-32 of {.file {file$file}}.")
+  }
   if (source$header) {
     cnpj_check_header(zip, entries, file$table, source$delimiter)
   }

@@ -1143,6 +1143,38 @@ test_that("a ZIP with several CSVs is built again if any of them changes", {
   }
 })
 
+test_that("the CRC-32 ignores the comment of the ZIP", {
+  dir <- local_month_dir()
+  zip <- file.path(dir, "2026-09", "Cnaes.zip")
+  # The comment looks like a line in the listing of the archive.
+  comment <- charToRaw(
+    "      88  Defl:N       22  75% 11-15-2026 07:12 deadbeef  other.csv"
+  )
+  bytes <- file_bytes(zip)
+  # Without a comment, a ZIP ends with the comment length in two bytes.
+  expect_identical(utils::tail(bytes, 2), as.raw(c(0, 0)))
+  size <- as.raw(c(length(comment), 0))
+  writeBin(c(utils::head(bytes, -2), size, comment), zip)
+  path <- file.path(dir, "2026-09", "files.csv")
+  listing <- utils::read.csv(path)
+  listing$size[listing$file == "Cnaes.zip"] <- file.size(zip)
+  utils::write.csv(listing, path, row.names = FALSE)
+
+  built <- record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_identical(built$manifest$source_crc32, "d2960381")
+})
+
+test_that("a build stops if it cannot read the CRC-32 of a ZIP", {
+  dir <- local_month_dir()
+  # With this option, unzip prints no listing.
+  withr::local_envvar(UNZIP = "-T")
+  expect_error(
+    record_build("2026-09", tables = "cnaes", dir = dir),
+    "CRC-32.*Cnaes.zip"
+  )
+  expect_false(file.exists(file.path(dir, "2026-09/parquet/manifest.csv")))
+})
+
 test_that("a month built before source_crc32 existed is not converted again", {
   dir <- local_month_dir()
   tables <- c("empresas", "cnaes")
@@ -1194,39 +1226,56 @@ test_that("a month built before source_crc32 existed is not converted again", {
 test_that("a build deletes the temporary files that a killed build left", {
   dir <- local_month_dir()
   parquet_dir <- file.path(dir, "2026-09", "parquet")
+  tmp_root <- file.path(parquet_dir, ".tmp")
   # The first build converts a file and the second one only skips it.
   for (step in c("Converting", "Skipping")) {
     tmp <- leave_tmp_files(parquet_dir)
-    expect_true(all(file.exists(unlist(tmp))))
     left <- NULL
     withCallingHandlers(
       cnpj_build("2026-09", tables = "cnaes", dir = dir),
       message = function(m) {
         if (grepl(step, conditionMessage(m))) {
-          left <<- file.exists(tmp$leftovers)
+          left <<- file.exists(tmp$deleted)
         }
         invokeRestart("muffleMessage")
       }
     )
-    expect_length(left, length(tmp$leftovers))
-    if (step == "Converting") {
-      # The space is free before the conversion starts.
-      expect_identical(left, rep(FALSE, length(tmp$leftovers)))
-    }
-    # Only the previous Parquet file stays, and no empty folder.
-    expect_identical(
-      list.files(
-        file.path(parquet_dir, ".tmp"),
-        all.files = TRUE,
-        recursive = TRUE,
-        include.dirs = TRUE
-      ),
-      c("file1a2b", "file1a2b/previous-1a2b.parquet"),
-      info = step
+    # The space is free before the conversion starts.
+    expect_identical(left, rep(FALSE, length(tmp$deleted)), info = step)
+    expect_setequal(
+      list.files(tmp_root, all.files = TRUE, no.. = TRUE),
+      c("file1a2b", "previous-1a2b.parquet")
     )
-    expect_identical(readLines(tmp$previous), "previous-1a2b.parquet")
-    unlink(file.path(parquet_dir, ".tmp"), recursive = TRUE)
+    expect_identical(
+      vapply(tmp$kept, readLines, character(1), USE.NAMES = FALSE),
+      basename(tmp$kept)
+    )
+    unlink(tmp_root, recursive = TRUE)
   }
+})
+
+test_that("clearing temporary files does not follow symbolic links", {
+  skip_on_os("windows")
+  dir <- local_month_dir()
+  tmp_root <- file.path(dir, "2026-09", "parquet", ".tmp")
+  outside <- withr::local_tempdir()
+  file <- file.path(outside, "file.csv")
+  writeLines("mine", file)
+  build <- function() record_build("2026-09", tables = "cnaes", dir = dir)
+
+  # Links in place of a build folder and inside of one.
+  dir.create(file.path(tmp_root, "build-1a2b"), recursive = TRUE)
+  file.symlink(outside, file.path(tmp_root, "build-3c4d"))
+  file.symlink(outside, file.path(tmp_root, "build-1a2b", "link"))
+  build()
+  expect_false(dir.exists(tmp_root))
+  expect_identical(readLines(file), "mine")
+
+  # The temporary directory itself is a link, for example to another disk.
+  file.symlink(outside, tmp_root)
+  dir.create(file.path(outside, "build-1a2b"))
+  build()
+  expect_identical(list.files(outside), "file.csv")
 })
 
 # ECF snapshots --------------------------------------------------------------
