@@ -132,9 +132,15 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
   if (any(remote)) {
     cnpj_load_httpfs(con, call = call)
   }
-  # read_parquet() expands `*`, `?` and `[`, so a folder named `data[1]` would
-  # select `data1`. In brackets, each character matches only itself.
-  sources <- ifelse(remote, files$path, gsub("([*?[])", "[\\1]", files$path))
+  sources <- files$path
+  for (i in which(!remote & grepl("[*?[]", files$path))) {
+    sources[[i]] <- cnpj_escape_path(
+      con,
+      files$path[[i]],
+      files$shown[[i]],
+      call = call
+    )
+  }
   for (table in unique(files$table)) {
     paths <- sources[files$table == table]
     quoted <- as.character(DBI::dbQuoteString(con, paths))
@@ -150,6 +156,35 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
   }
   ready <- TRUE
   return(con)
+}
+
+# read_parquet() expands `*`, `?` and `[`, so a folder named `data[1]` would
+# select `data1`. In brackets, each character matches only itself. This fails if
+# the path also has a backslash or if DuckDB cannot list a folder, and DuckDB
+# then reads the escaped path as a name. So the function asks DuckDB which file
+# it finds, and stops if it is not `path`. The error names the path as `shown`.
+cnpj_escape_path <- function(con, path, shown, call = parent.frame()) {
+  escaped <- gsub("([*?[])", "[\\1]", path)
+  # Versions before 2.0 do not expand the first folder of an absolute path.
+  escaped <- sub("^/([^/])", "/./\\1", escaped)
+  sql <- paste0("SELECT file FROM glob(", DBI::dbQuoteString(con, escaped), ")")
+  found <- tryCatch(
+    DBI::dbGetQuery(con, sql)$file,
+    error = function(err) character()
+  )
+  found <- normalizePath(found, winslash = "/", mustWork = FALSE)
+  if (!identical(found, path)) {
+    cli::cli_abort(
+      c(
+        "DuckDB cannot read {.path {shown}}.",
+        i = if (!grepl("[*?[]", shown)) "The full path is {.path {path}}.",
+        i = "DuckDB uses {.code *}, {.code ?} and {.code [} as wildcards, and here it cannot read them as part of a name.",
+        i = "Rename or move the folder."
+      ),
+      call = call
+    )
+  }
+  return(escaped)
 }
 
 # DuckDB reads HTTP(S) files with its httpfs extension. LOAD fails if the
@@ -361,39 +396,26 @@ cnpj_query_files <- function(
         "The Parquet manifest lists missing files in {.path {parquet_dir}}."
       )
     }
-    paths <- file.path(cnpj_resolve_dir(parquet_dir), manifest$parquet_file)
+    # Views keep the resolved paths, so they read the same files if the working
+    # directory or a link changes. These paths also have the names as they are
+    # on disk, which DuckDB needs to match an escaped path.
+    shown <- paths
+    paths[!incomplete] <- normalizePath(
+      paths[!incomplete],
+      winslash = "/",
+      mustWork = TRUE
+    )
   } else {
     paths <- paste0(parquet_dir, "/", manifest$parquet_file)
+    shown <- paths
   }
   return(data.frame(
     month = manifest$month,
     table = manifest$table,
     path = paths,
+    shown = shown,
     incomplete = incomplete
   ))
-}
-
-# Returns the absolute path of a local folder. Views keep it, so they read the
-# same files if the working directory or a link changes. It also has the names as
-# they are on disk, which DuckDB needs to match an escaped path.
-cnpj_resolve_dir <- function(dir, call = parent.frame()) {
-  resolved <- normalizePath(dir, winslash = "/", mustWork = TRUE)
-  # The escape in cnpj_connect_files() fails if the path also has a backslash.
-  unreadable <- function(path) {
-    return(grepl("[*?[]", path) && grepl("\\", path, fixed = TRUE))
-  }
-  if (unreadable(resolved)) {
-    cli::cli_abort(
-      c(
-        "DuckDB cannot read {.path {dir}}, because the path has a backslash and a {.code *}, {.code ?} or {.code [}.",
-        # Without this, a short path would not explain the problem.
-        i = if (!unreadable(dir)) "The full path is {.path {resolved}}.",
-        i = "Rename or move the folder."
-      ),
-      call = call
-    )
-  }
-  return(resolved)
 }
 
 cnpj_read_remote_manifest <- function(url) {

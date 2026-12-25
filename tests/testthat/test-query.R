@@ -913,10 +913,21 @@ expect_own_codes <- function(siblings, child = NULL) {
   }
 }
 
+# On Windows, a link to a folder is a junction, because unlink() cannot delete
+# symbolic links to folders there.
 local_link <- function(target, link) {
-  linked <- suppressWarnings(file.symlink(target, link))
-  skip_if_not(linked && dir.exists(link), "symbolic links are not supported")
+  is_junction <- .Platform$OS.type == "windows" && dir.exists(target)
+  make_link <- if (is_junction) Sys.junction else file.symlink
+  linked <- suppressWarnings(make_link(target, link))
+  skip_if_not(linked && file.exists(link), "symbolic links are not supported")
   return(invisible(link))
+}
+
+# Points `link` to another target.
+replace_link <- function(target, link) {
+  unlink(link, recursive = TRUE)
+  stopifnot(!file.exists(link))
+  return(local_link(target, link))
 }
 
 # Both ways to open a build, as functions that also disconnect.
@@ -1090,9 +1101,35 @@ test_that("an open query keeps the folder that a link pointed to", {
   write_build(file.path(root, "second"), "second")
   link <- local_link(file.path(root, "first"), file.path(root, "link"))
   read <- open_build(link)
-  unlink(link)
-  local_link(file.path(root, "second"), link)
+  replace_link(file.path(root, "second"), link)
   expect_identical(read(), opened_codes("first"))
+})
+
+test_that("an open query keeps the targets of links inside a build", {
+  root <- withr::local_tempdir()
+  for (name in c("first", "second", "cache")) {
+    write_build(file.path(root, name), name)
+  }
+  # A link to the folder of a table, and a link to one file of another table.
+  parquet_files <- c("cnaes", "motivos/part-1.parquet")
+  target <- function(name) {
+    return(file.path(root, name, "2026-09", "parquet", parquet_files))
+  }
+  links <- target("cache")
+  unlink(links, recursive = TRUE)
+  Map(local_link, target("first"), links)
+  read <- open_build(file.path(root, "cache"))
+  codes <- list(
+    cnpj_tbl = build_codes("first", "cnaes"),
+    cnpj_connect = c(
+      "cache motivos 2",
+      build_codes("first", "cnaes"),
+      "first motivos 1"
+    )
+  )
+  expect_identical(read(), codes)
+  Map(replace_link, target("second"), links)
+  expect_identical(read(), codes)
 })
 
 test_that("`~` in `dir` is the home folder", {
@@ -1158,6 +1195,22 @@ test_that("a glob character and a backslash in a local path stop a query", {
       # The path is shown as given, so without the working directory.
       expect_no_match(text, basename(root), fixed = TRUE)
     }
+  }
+})
+
+# DuckDB finds an escaped path only in folders that it can list. If it finds
+# none, it reads the folder with the escaped name.
+test_that("a glob character in a folder that cannot be listed stops a query", {
+  skip_on_os("windows")
+  withr::local_options(cli.condition_width = Inf)
+  dir <- local_siblings("data[1]", "data[[]1]")
+  parent <- dirname(dir)
+  Sys.chmod(parent, "111")
+  withr::defer(Sys.chmod(parent, "755"))
+  skip_if(file.access(parent, 4) == 0, "the user can list every folder")
+  for (query in path_queries) {
+    err <- expect_error(query(dir = dir), "rename|move", ignore.case = TRUE)
+    expect_match(conditionMessage(err), dir, fixed = TRUE)
   }
 })
 
