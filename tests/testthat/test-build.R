@@ -675,6 +675,23 @@ test_that("NUL bytes are removed from text and counted", {
   expect_identical(read_parquet(parquet)$descricao, "Atividade")
 })
 
+test_that("cnpj_build() keeps a CRLF in the first record of a CSV with LF endings", {
+  dir <- local_month_dir()
+  csv <- '"1";"A\r\nB"\n"2";"C"\n'
+  replace_month_archive(dir, "Cnaes.zip", csv)
+  manifest <- suppressMessages(
+    cnpj_build("2026-09", tables = "cnaes", dir = dir)
+  )
+  expect_equal(manifest$rows, 2)
+  expect_equal(manifest$duplicate_rows, 0)
+  expect_equal(manifest$nul_bytes, 0)
+  path <- file.path(dir, "2026-09", "parquet", manifest$parquet_file)
+  cnaes <- read_parquet(path)
+  cnaes <- cnaes[order(cnaes$codigo), ]
+  expect_identical(cnaes$codigo, c("1", "2"))
+  expect_identical(cnaes$descricao, c("A\r\nB", "C"))
+})
+
 test_that("exact duplicates and blank key duplicates are dropped and counted", {
   dir <- local_month_dir()
   replace_month_archive(
