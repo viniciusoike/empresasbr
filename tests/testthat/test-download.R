@@ -921,7 +921,15 @@ test_that("a valid ZIP with another modified time needs one small request", {
 
 test_that("a ZIP that cannot be compared with the source is kept", {
   old <- zip_bytes(6000, fill = 2)
-  for (answer in c("error", "whole", "page", "disconnect")) {
+  answers <- c(
+    "error",
+    "whole",
+    "page",
+    "disconnect",
+    "other bytes",
+    "other size"
+  )
+  for (answer in answers) {
     case <- local_download_case("monthly")
     leave_file(case, old, case$modified - 86400)
     case$server$range_answer <- answer
@@ -955,7 +963,11 @@ test_that("valid ZIPs download and resume with or without a CRC to compare", {
   variants <- list(
     "plain" = zip_bytes(6000),
     "no CRC in the local header" = zip_bytes(6000, descriptor = TRUE),
-    "ZIP64 directory" = zip_bytes(6000, zip64 = TRUE)
+    "ZIP64 directory" = zip_bytes(6000, zip64 = TRUE),
+    "end signature in the comment" = zip_bytes(
+      6000,
+      comment = c(zip_signature(5, 6), raw(40))
+    )
   )
   for (source in c("monthly", "ecf")) {
     for (name in names(variants)) {

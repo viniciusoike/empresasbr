@@ -3,10 +3,21 @@
 # contents. With `descriptor = TRUE`, the CRC-32 and the sizes in the local
 # header are zero and follow the data instead, as in the ECF files. With
 # `zip64 = TRUE`, the end of the file has a ZIP64 directory, and the usual end
-# record does not give the position of the entries.
-zip_bytes <- function(size, fill = 1, descriptor = FALSE, zip64 = FALSE) {
+# record does not give the position of the entries. `comment` holds the bytes of
+# the ZIP comment, which is the last part of the file.
+zip_bytes <- function(
+  size,
+  fill = 1,
+  descriptor = FALSE,
+  zip64 = FALSE,
+  comment = raw()
+) {
   name <- charToRaw("F")
-  overhead <- 98 + 2 * length(name) + 16 * descriptor + 76 * zip64
+  overhead <- 98 +
+    2 * length(name) +
+    16 * descriptor +
+    76 * zip64 +
+    length(comment)
   stopifnot(size >= overhead)
   data <- rep(as.raw(fill), size - overhead)
   sums <- c(crc32(data), little_endian(rep(length(data), 2), 4))
@@ -52,7 +63,14 @@ zip_bytes <- function(size, fill = 1, descriptor = FALSE, zip64 = FALSE) {
       little_endian(1, 4)
     )
   }
-  end <- c(zip_signature(5, 6), raw(4), count, position, raw(2))
+  end <- c(
+    zip_signature(5, 6),
+    raw(4),
+    count,
+    position,
+    little_endian(length(comment), 2),
+    comment
+  )
   return(c(local, directory, zip64_end, end))
 }
 

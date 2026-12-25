@@ -20,7 +20,9 @@
 #   folder get HTTP status 500.
 # - `server$range_answer`: the answer to a GET request, which is "partial" (the
 #   bytes requested), "error" (HTTP 500), "whole" (HTTP 200 with the whole
-#   file), "page" (HTTP 200 with an HTML page) or "disconnect" (no response).
+#   file), "page" (HTTP 200 with an HTML page), "disconnect" (no response),
+#   "other bytes" (another part of the file) or "other size" (the header gives
+#   the size of another version).
 local_source_server <- function(env = parent.frame()) {
   server <- new.env()
   server$root <- withr::local_tempdir(.local_envir = env)
@@ -182,6 +184,10 @@ server_range <- function(server, req) {
   if (server$range_answer == "whole" || anyNA(range)) {
     return(httr2::response(200L, url = req$url, body = bytes))
   }
+  if (server$range_answer == "other bytes") {
+    range <- range - 100
+  }
+  total <- length(bytes) + if (server$range_answer == "other size") 1 else 0
   return(httr2::response(
     206L,
     url = req$url,
@@ -190,7 +196,7 @@ server_range <- function(server, req) {
         "bytes %.0f-%.0f/%.0f",
         range[[1]],
         range[[2]],
-        length(bytes)
+        total
       )
     ),
     body = bytes[(range[[1]] + 1):(range[[2]] + 1)]

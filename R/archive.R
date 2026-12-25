@@ -48,7 +48,18 @@ cnpj_zip_damaged <- function(path) {
   if (length(end) == 0L) {
     return(TRUE)
   }
-  end <- tail[end[[length(end)]] + 0:21]
+  # The signature can also occur in the data or in the comment. The end record
+  # is the first one whose comment stops at the end of the file.
+  comment_size <- vapply(
+    end,
+    function(i) sum(as.integer(tail[i + 20:21]) * c(1, 256)),
+    numeric(1)
+  )
+  end <- end[end + 21 + comment_size == tail_size]
+  if (length(end) == 0L) {
+    return(FALSE)
+  }
+  end <- tail[end[[1L]] + 0:21]
 
   # In the ZIP64 format, the real position is in another record.
   zip64 <- 2^32 - 1

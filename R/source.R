@@ -236,19 +236,27 @@ cnpj_source_listing <- function(
 # when the source gives no usable answer.
 cnpj_matches_source <- function(path, url, size) {
   n <- min(size, 4096)
+  range <- sprintf("%.0f-%.0f", size - n, size - 1)
+  # The answer goes to disk, because some versions of libcurl do not apply
+  # `maxfilesize` to answers of unknown size.
+  body <- tempfile()
+  on.exit(unlink(body))
   req <- httr2::request(url) |>
     httr2::req_auth_basic(empresasbr_source$share_token, "") |>
     httr2::req_user_agent(empresasbr_source$user_agent) |>
-    httr2::req_headers(
-      Range = sprintf("bytes=%.0f-%.0f", size - n, size - 1)
-    ) |>
+    httr2::req_headers(Range = paste0("bytes=", range)) |>
     httr2::req_timeout(30) |>
     # Without this limit, a server that ignores `Range` sends the whole file.
     httr2::req_options(maxfilesize = n)
   remote <- tryCatch(
     {
-      resp <- httr2::req_perform(req)
-      if (httr2::resp_status(resp) == 206L) httr2::resp_body_raw(resp)
+      resp <- httr2::req_perform(req, path = body)
+      # Other bytes, or bytes of a file of another size, prove nothing.
+      sent <- httr2::resp_header(resp, "Content-Range")
+      expected <- sprintf("bytes %s/%.0f", range, size)
+      if (httr2::resp_status(resp) == 206L && identical(sent, expected)) {
+        httr2::resp_body_raw(resp)
+      }
     },
     error = function(err) NULL
   )
