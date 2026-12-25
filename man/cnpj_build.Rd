@@ -23,11 +23,14 @@ default as \code{\link[=cnpj_download]{cnpj_download()}}.}
 \value{
 Invisibly, the manifest rows for the selected tables: a data frame
 with the columns \code{month}, \code{table}, \code{source_file}, \code{source_bytes},
-\code{parquet_file} (relative to the Parquet directory), \code{parquet_bytes},
-\code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows}, \code{blank_rows},
-\code{padded_codes}, \code{table_complete} and \code{md5}. \code{padded_codes} is \code{NA} for files
-built before the column existed. \code{table_complete} is \code{TRUE} in the returned
-rows, because the build finished. For ECF files, \code{month} holds the snapshot.
+\code{source_crc32}, \code{parquet_file} (relative to the Parquet directory),
+\code{parquet_bytes}, \code{rows}, \code{invalid_dates}, \code{nul_bytes}, \code{duplicate_rows},
+\code{blank_rows}, \code{padded_codes}, \code{table_complete} and \code{md5}. \code{source_crc32} is
+the CRC-32 of the CSV in the ZIP, in hexadecimal. For a ZIP with several
+CSVs, it holds their values in the order of the ZIP, separated by spaces.
+\code{source_crc32} and \code{padded_codes} are \code{NA} for files built before these
+columns existed. \code{table_complete} is \code{TRUE} in the returned rows, because
+the build finished. For ECF files, \code{month} holds the snapshot.
 }
 \description{
 Converts the downloaded ZIP files of one month or ECF snapshot to Zstandard
@@ -52,10 +55,13 @@ Parquet files are written to \verb{<dir>/<month>/parquet/<table>/}, next to a
 \code{manifest.csv} with the source file, row count, number of invalid dates and
 NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
 file. Files already in the manifest are skipped when their size and checksum
-match and their source metadata is unchanged. Rebuilds keep the previous
-Parquet file until its replacement is ready. After the build, the function
-reports rows per table and the share of invalid dates, and warns about empty
-files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns those rows.
+match and their source ZIP is unchanged. A ZIP replaced by another of the
+same size is converted again, because the CRC-32 of its CSV differs. Files
+built before the manifest recorded the CRC-32 skip this comparison. Rebuilds
+keep the previous Parquet file until its replacement is ready. After the
+build, the function reports rows per table and the share of invalid dates,
+and warns about empty files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns
+those rows.
 
 If a build stops after it converts some files of a table, \code{table_complete} is
 \code{FALSE} in all manifest rows of that table, and queries do not read it. Call
@@ -63,6 +69,19 @@ If a build stops after it converts some files of a table, \code{table_complete} 
 a build stops before it converts any file of a table, the previous version
 stays available.
 }
+\section{Simultaneous builds}{
+
+Only one build at a time can use the Parquet directory of a month or ECF
+snapshot. If another R process is building there, \code{cnpj_build()} stops with an
+error and changes nothing. Different months and snapshots can be built at the
+same time, and queries work during a build. The build locks the file
+\code{parquet/.lock}, which stays on disk and does not block later builds.
+
+A build that is killed can leave temporary files in \verb{parquet/.tmp/}. The next
+build deletes them, except for files named \verb{previous-*.parquet}. These are
+previous versions that a build could not put back in place.
+}
+
 \section{ECF snapshots}{
 
 \code{regime_tributario} and \code{imunes_isentas} are built from the ECF snapshot that

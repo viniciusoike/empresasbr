@@ -34,6 +34,33 @@ cnpj_zip_entry <- function(path, multiple = FALSE) {
   return(entries)
 }
 
+# The CRC-32 of each CSV in the archive, in its order and separated by spaces. It
+# reads only the archive directory. It is `NA` if unzip cannot read the archive.
+cnpj_zip_crc32 <- function(path) {
+  unzip <- Sys.which("unzip")
+  if (!nzchar(unzip)) {
+    return(NA_character_)
+  }
+  listing <- suppressWarnings(system2(
+    unzip,
+    c("-v", shQuote(normalizePath(path, mustWork = TRUE))),
+    stdout = TRUE,
+    stderr = TRUE
+  ))
+  # The columns are length, method, size, ratio, date, time, CRC-32 and name.
+  # Names may not be valid UTF-8, so the matches use bytes.
+  entry <- paste0(
+    "^ *[0-9]+ +[^ ]+ +[0-9]+ +-?[0-9]+% +[0-9-]+ +[0-9:]+ +",
+    "([0-9a-f]{8}) .*$"
+  )
+  entries <- grep(entry, listing, value = TRUE, useBytes = TRUE)
+  entries <- entries[!grepl("/$", entries, useBytes = TRUE)]
+  if (!is.null(attr(listing, "status")) || length(entries) == 0L) {
+    return(NA_character_)
+  }
+  return(paste(sub(entry, "\\1", entries, useBytes = TRUE), collapse = " "))
+}
+
 # Stops when the first line of a CSV is not the list of schema columns.
 cnpj_check_header <- function(path, entries, table, delimiter) {
   columns <- cnpj_schema(table)$column
