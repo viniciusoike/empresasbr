@@ -168,3 +168,35 @@ curl gives a ZIP the source's date; the implementer found this by testing it.
 GitHub cancelled the macOS check five times.
 Protocol change: when an issue changes how real data is read, ask to test the
 smallest real file before the PR opens.
+
+## #25 Encode the ECF layouts and build fixtures, part 2 (2026-12-24)
+
+Stages: same models. Proposal 16:41 UTC, decision 17:52, final spec 19:35,
+tests 19:46, implementation 19:52, review 20:00. PR #58 opened 20:02, merged
+22:28.
+Review rounds: reviewer 1 (approved, no findings); CodeRabbit skipped.
+Vinicius touches: chose to pad the six-digit `cnae` codes and count them in
+the manifest; merged the PR.
+Went well: the real file was profiled before the spec, so the padding rule was
+decided before any code. The built table equals the source after padding.
+Went wrong: nothing in this issue.
+Protocol change: none.
+
+## #27 Add Simples, MEI and tax regime helpers (2026-12-24)
+
+Stages: same models. Proposal 19:36 UTC, decision 19:39, final spec 20:52,
+tests 21:00, implementation 21:05, review 21:13, fixes 21:17. PR #59 opened
+22:30, after #58 merged, and merged 22:42.
+Review rounds: reviewer 1 (approved; three non-blocking findings, two fixed
+and one that needed no change); the orchestrator made and checked the fixes
+without a second review; CodeRabbit skipped.
+Vinicius touches: chose to join several regimes of one year in one value;
+merged #58, which this branch needed; told the orchestrator to merge without
+the macOS check.
+Went well: on the real files, the regimes for 2024 equal those of an
+independent SQL query, and the row counts did not change.
+Went wrong: `cnpj_add_simples()` ran only on generated data before the merge.
+A test on the real `Simples.zip` of `2026-11`, later the same day, found no
+wrong values. It also showed that the build shuffles the rows, which makes the
+Parquet file 340 MB instead of 189 MB.
+Protocol change: none.
