@@ -159,13 +159,26 @@ published_url <- "https://example.org/data"
 
 # Publishes a local build directory at `published_url`. Manifests come from a
 # mocked response. Parquet URLs in the SQL sent to DuckDB are replaced by the
-# local files, because reading them needs the httpfs extension. Returns a
-# function that gives the URLs requested so far, for manifests and Parquet.
-local_published_build <- function(dir, env = parent.frame()) {
-  urls <- character()
+# local files, because reading them needs the httpfs extension. LOAD and INSTALL
+# of httpfs never reach DuckDB: `httpfs` sets how they behave, and an extension
+# that is "missing" can be loaded after its installation. Returns a function
+# that gives what was recorded so far: the "urls" requested, for manifests and
+# Parquet, the "statements" executed, or the "connections" that executed them.
+local_published_build <- function(
+  dir,
+  httpfs = c("installed", "missing", "install_fails", "load_fails"),
+  env = parent.frame()
+) {
+  httpfs <- match.arg(httpfs)
+  installed <- httpfs == "installed"
+  record <- list(
+    urls = character(),
+    statements = character(),
+    connections = list()
+  )
   httr2::local_mocked_responses(
     function(req) {
-      urls <<- c(urls, req$url)
+      record$urls <<- c(record$urls, req$url)
       path <- sub(published_url, dir, req$url, fixed = TRUE)
       if (!startsWith(req$url, published_url) || !file.exists(path)) {
         return(httr2::response(404L, url = req$url))
@@ -177,16 +190,41 @@ local_published_build <- function(dir, env = parent.frame()) {
   execute <- DBI::dbExecute
   testthat::local_mocked_bindings(
     dbExecute = function(conn, statement, ...) {
+      record$statements <<- c(record$statements, statement)
+      record$connections <<- c(record$connections, conn)
+      if (grepl("^INSTALL\\s+'?httpfs", statement)) {
+        if (httpfs == "install_fails") {
+          stop(httpfs_errors[["install_fails"]], call. = FALSE)
+        }
+        installed <<- TRUE
+        return(invisible(0))
+      }
+      if (grepl("^LOAD\\s+'?httpfs", statement)) {
+        if (!installed) {
+          stop("IO Error: Extension \"httpfs\" not found.", call. = FALSE)
+        }
+        if (httpfs == "load_fails") {
+          stop(httpfs_errors[["load_fails"]], call. = FALSE)
+        }
+        return(invisible(0))
+      }
       found <- regmatches(
         statement,
         gregexpr("https?://[^']+[.]parquet", statement)
       )[[1]]
-      urls <<- c(urls, found)
+      record$urls <<- c(record$urls, found)
       statement <- gsub(published_url, dir, statement, fixed = TRUE)
       return(execute(conn, statement, ...))
     },
     .package = "DBI",
     .env = env
   )
-  return(function() urls)
+  return(function(what = "urls") record[[what]])
 }
+
+# DuckDB's errors when httpfs cannot be used. They name neither the extension
+# nor its server, so a test that finds these names found them in our own text.
+httpfs_errors <- c(
+  install_fails = "IO Error: Failed to create directory",
+  load_fails = "Invalid Input Error: The metadata at the end is invalid"
+)
