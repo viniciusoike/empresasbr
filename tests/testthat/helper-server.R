@@ -6,9 +6,21 @@
 # `server$listings` holds the folders listed, `server$downloads` one row per
 # file requested, with the byte where the transfer started, and
 # `server$options` the other arguments of the last curl::multi_download() call.
-# `server$cut` makes transfers fail: a named number of bytes per file. As in
-# curl, a complete file gets the modified time of the source, unless the
-# `filetime` option is FALSE.
+# `server$ranges` has one row per GET request of httr2, with the first and last
+# bytes requested, or `NA` when the request has no range. As in curl, a complete
+# file gets the modified time of the source, unless the `filetime` option is
+# FALSE.
+#
+# These settings make the server fail:
+# - `server$cut`: transfers stop at a named number of bytes per file.
+# - `server$no_resume`: files for which downloads ignore the `Range` header.
+# - `server$pages`: a list of HTML pages. Each download request gets the next
+#   page, with HTTP status 200, until none is left.
+# - `server$listing_failures`: how many of the first listing requests of each
+#   folder get HTTP status 500.
+# - `server$range_answer`: the answer to a GET request, which is "partial" (the
+#   bytes requested), "error" (HTTP 500), "whole" (HTTP 200 with the whole
+#   file), "page" (HTTP 200 with an HTML page) or "disconnect" (no response).
 local_source_server <- function(env = parent.frame()) {
   server <- new.env()
   server$root <- withr::local_tempdir(.local_envir = env)
@@ -18,21 +30,25 @@ local_source_server <- function(env = parent.frame()) {
     url = character(),
     offset = numeric()
   )
+  server$ranges <- data.frame(
+    file = character(),
+    first = numeric(),
+    last = numeric()
+  )
   server$cut <- numeric()
+  server$no_resume <- character()
+  server$pages <- list()
+  server$listing_failures <- 0
+  server$range_answer <- "partial"
   httr2::local_mocked_responses(
-    function(req) server_listing(server, req),
+    function(req) server_response(server, req),
     env = env
   )
   testthat::local_mocked_bindings(
     multi_download = function(urls, destfiles, resume = FALSE, ...) {
       server$options <- list(...)
       results <- lapply(seq_along(urls), function(i) {
-        result <- server_transfer(server, urls[[i]], destfiles[[i]], resume)
-        if (result$success && !isFALSE(server$options$filetime)) {
-          source <- file.path(server$root, server_path(urls[[i]]))
-          Sys.setFileTime(destfiles[[i]], file.mtime(source))
-        }
-        return(result)
+        return(server_transfer(server, urls[[i]], destfiles[[i]], resume))
       })
       return(do.call(rbind, results))
     },
@@ -74,30 +90,48 @@ http_date <- function(time) {
   ))
 }
 
+server_response <- function(server, req) {
+  if (identical(req$method, "PROPFIND")) {
+    return(server_listing(server, req))
+  }
+  return(server_range(server, req))
+}
+
 server_listing <- function(server, req) {
   path <- server_path(req$url)
   server$listings <- c(server$listings, path)
+  if (sum(server$listings %in% path) <= server$listing_failures) {
+    return(httr2::response(500L, url = req$url))
+  }
   folder <- file.path(server$root, path)
-  if (
-    !identical(req$method, "PROPFIND") || is.na(path) || !dir.exists(folder)
-  ) {
+  if (is.na(path) || !dir.exists(folder)) {
     return(httr2::response(404L, url = req$url, body = charToRaw("Not found")))
   }
-  entries <- list.files(folder)
-  info <- file.info(c(folder, file.path(folder, entries)))
-  # The first entry is the folder itself, as in WebDAV.
+  files <- list.files(folder)
+  info <- file.info(c(folder, file.path(folder, files)))
+  entries <- data.frame(
+    name = c("", files),
+    size = info$size,
+    directory = info$isdir,
+    modified = info$mtime
+  )
+  return(webdav_response(req, path, entries))
+}
+
+# A WebDAV listing. The first entry is the folder itself, with an empty name.
+webdav_response <- function(req, path, entries) {
   href <- paste0(
     "/public.php/webdav/",
     sub("/*$", "/", path),
-    c("", entries),
-    ifelse(info$isdir & c(FALSE, rep(TRUE, length(entries))), "/", "")
+    entries$name,
+    ifelse(entries$directory & nzchar(entries$name), "/", "")
   )
   props <- ifelse(
-    info$isdir,
+    entries$directory,
     "<d:resourcetype><d:collection/></d:resourcetype>",
     paste0(
       "<d:getcontentlength>",
-      info$size,
+      entries$size,
       "</d:getcontentlength><d:resourcetype/>"
     )
   )
@@ -107,7 +141,7 @@ server_listing <- function(server, req) {
       "<d:response><d:href>",
       href,
       "</d:href><d:propstat><d:prop><d:getlastmodified>",
-      http_date(info$mtime),
+      http_date(entries$modified),
       "</d:getlastmodified>",
       props,
       "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>",
@@ -118,6 +152,68 @@ server_listing <- function(server, req) {
   return(httr2::response(207L, url = req$url, body = charToRaw(body)))
 }
 
+# Answers a GET request, which asks for some bytes of a file.
+server_range <- function(server, req) {
+  path <- server_path(req$url)
+  source <- file.path(server$root, path)
+  headers <- stats::setNames(as.list(req$headers), tolower(names(req$headers)))
+  range <- parse_range(headers$range, file.size(source))
+  server$ranges <- rbind(
+    server$ranges,
+    data.frame(file = basename(path), first = range[[1]], last = range[[2]])
+  )
+  # The source requires its share token as the user name.
+  if (is.null(headers$authorization) && is.null(req$options$userpwd)) {
+    return(httr2::response(401L, url = req$url))
+  }
+  if (!file.exists(source)) {
+    return(httr2::response(404L, url = req$url))
+  }
+  if (server$range_answer == "disconnect") {
+    stop("Connection reset by peer")
+  }
+  if (server$range_answer == "error") {
+    return(httr2::response(500L, url = req$url))
+  }
+  if (server$range_answer == "page") {
+    return(httr2::response(200L, url = req$url, body = html_page(200)))
+  }
+  bytes <- file_bytes(source)
+  if (server$range_answer == "whole" || anyNA(range)) {
+    return(httr2::response(200L, url = req$url, body = bytes))
+  }
+  return(httr2::response(
+    206L,
+    url = req$url,
+    headers = list(
+      `Content-Range` = sprintf(
+        "bytes %.0f-%.0f/%.0f",
+        range[[1]],
+        range[[2]],
+        length(bytes)
+      )
+    ),
+    body = bytes[(range[[1]] + 1):(range[[2]] + 1)]
+  ))
+}
+
+# The first and last bytes, counted from zero, of a header such as
+# "bytes=10-19", "bytes=10-" or "bytes=-10".
+parse_range <- function(header, size) {
+  if (is.null(header)) {
+    return(c(NA_real_, NA_real_))
+  }
+  parts <- regmatches(header, regexec("^bytes=([0-9]*)-([0-9]*)$", header))
+  parts <- as.numeric(parts[[1]][2:3])
+  if (all(is.na(parts)) || is.na(size)) {
+    return(c(NA_real_, NA_real_))
+  }
+  if (is.na(parts[[1]])) {
+    return(c(max(size - parts[[2]], 0), size - 1))
+  }
+  return(c(parts[[1]], min(parts[[2]], size - 1, na.rm = TRUE)))
+}
+
 server_transfer <- function(server, url, destfile, resume) {
   name <- basename(server_path(url))
   source <- file.path(server$root, server_path(url))
@@ -126,19 +222,43 @@ server_transfer <- function(server, url, destfile, resume) {
     server$downloads,
     data.frame(file = name, url = url, offset = offset)
   )
+  result <- data.frame(
+    success = TRUE,
+    status_code = if (offset > 0) 206L else 200L,
+    resumefrom = offset,
+    url = url,
+    destfile = destfile,
+    error = NA_character_
+  )
+  page <- NULL
+  if (length(server$pages) > 0L) {
+    page <- server$pages[[1]]
+    server$pages <- server$pages[-1]
+  }
+  # curl does not write a response without the range it asked for.
+  if (offset > 0 && (!is.null(page) || name %in% server$no_resume)) {
+    result$success <- FALSE
+    result$status_code <- 200L
+    result$error <-
+      "HTTP server does not seem to support byte ranges. Cannot resume."
+    return(result)
+  }
+  if (!is.null(page)) {
+    writeBin(page, destfile)
+    return(result)
+  }
   if (!file.exists(source)) {
-    return(data.frame(
-      success = FALSE,
-      status_code = 404L,
-      destfile = destfile,
-      error = "The requested URL returned error: 404"
-    ))
+    result$success <- FALSE
+    result$status_code <- 404L
+    result$error <- "The requested URL returned error: 404"
+    return(result)
   }
   bytes <- file_bytes(source)
   end <- length(bytes)
-  failed <- name %in% names(server$cut) && server$cut[[name]] < end
-  if (failed) {
+  if (name %in% names(server$cut) && server$cut[[name]] < end) {
     end <- server$cut[[name]]
+    result$success <- FALSE
+    result$error <- "Timeout was reached"
   }
   if (offset == 0) {
     writeBin(bytes[seq_len(end)], destfile)
@@ -147,12 +267,10 @@ server_transfer <- function(server, url, destfile, resume) {
     writeBin(bytes[(offset + 1):end], con)
     close(con)
   }
-  return(data.frame(
-    success = !failed,
-    status_code = if (failed) NA_integer_ else 200L,
-    destfile = destfile,
-    error = if (failed) "Timeout was reached" else NA_character_
-  ))
+  if (result$success && !isFALSE(server$options$filetime)) {
+    Sys.setFileTime(destfile, file.mtime(source))
+  }
+  return(result)
 }
 
 published_url <- "https://example.org/data"

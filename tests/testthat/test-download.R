@@ -4,6 +4,8 @@ root_listing <- data.frame(
   directory = c(TRUE, TRUE, TRUE, TRUE, FALSE)
 )
 
+month_modified <- as.POSIXct("2026-09-15 09:00:00", tz = "UTC")
+
 month_listing <- data.frame(
   name = c(
     "2026-09",
@@ -13,26 +15,45 @@ month_listing <- data.frame(
     "Simples.zip",
     "Outros.zip"
   ),
-  size = c(NA, 10, 20, 5, 7, 3),
+  size = c(NA, 110, 120, 105, 107, 103),
   directory = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE)
 )
 
+# Answers the listing requests of httr2 for the CNPJ folder and its months. Any
+# other request gets HTTP status 500.
 mock_source <- function(env = parent.frame()) {
   paths <- character()
-  local_mocked_bindings(
-    cnpj_source_listing = function(path = "", ...) {
+  folder <- empresasbr_source$sources$cnpj$path
+  httr2::local_mocked_responses(
+    function(req) {
+      if (!identical(req$method, "PROPFIND")) {
+        return(httr2::response(500L, url = req$url))
+      }
+      path <- sub(folder, "", server_path(req$url), fixed = TRUE)
       paths <<- c(paths, path)
-      if (identical(path, "")) {
-        return(root_listing)
+      if (!sub("/$", "", path) %in% c("", root_listing$name)) {
+        return(httr2::response(404L, url = req$url))
       }
-      if (!sub("/$", "", path) %in% root_listing$name) {
-        cli::cli_abort("HTTP 404", class = "empresasbr_source_not_found")
-      }
-      return(month_listing)
+      entries <- if (path == "") root_listing else month_listing
+      entries$name[[1]] <- ""
+      entries$modified <- month_modified
+      return(webdav_response(req, paste0(folder, path), entries))
     },
-    .env = env
+    env = env
   )
   return(function() paths)
+}
+
+# The ZIP behind a file of the month listing.
+listed_zip <- function(file) {
+  return(zip_bytes(month_listing$size[month_listing$name == file]))
+}
+
+# Writes a complete download, with the modified time of the source.
+write_listed_zip <- function(path) {
+  writeBin(listed_zip(basename(path)), path)
+  Sys.setFileTime(path, month_modified)
+  return(invisible(path))
 }
 
 # Fake curl::multi_download(). `target(call, file)` returns the size each
@@ -54,8 +75,9 @@ mock_curl <- function(target, env = parent.frame()) {
         if (!is.na(size)) {
           old <- if (file.exists(path)) file.size(path) else 0
           con <- file(path, "ab")
-          writeBin(raw(size - old), con)
+          writeBin(listed_zip(basename(path))[old + seq_len(size - old)], con)
           close(con)
+          Sys.setFileTime(path, month_modified)
         }
       }
       return(data.frame(
@@ -120,7 +142,7 @@ test_that("cnpj_files() resolves the latest month and maps tables", {
       "Outros.zip"
     )
   )
-  expect_equal(files$size, c(10, 20, 5, 7, 3))
+  expect_equal(files$size, c(110, 120, 105, 107, 103))
   expect_identical(
     files$url[[1]],
     paste0(
@@ -172,7 +194,7 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
   dir <- withr::local_tempdir()
   month_dir <- file.path(dir, "2026-09")
   dir.create(month_dir)
-  writeBin(raw(10), file.path(month_dir, "Empresas0.zip"))
+  write_listed_zip(file.path(month_dir, "Empresas0.zip"))
 
   expect_snapshot(
     files <- cnpj_download(tables = c("empresas", "cnaes"), dir = dir),
@@ -183,7 +205,7 @@ test_that("cnpj_download() stores files by month and skips complete ones", {
   expect_named(listing, c("table", "file", "size"))
   expect_identical(listing$file, month_listing$name[-1])
   expect_identical(files$path, file.path(month_dir, files$file))
-  expect_equal(unname(file.size(files$path)), c(10, 20, 5))
+  expect_equal(unname(file.size(files$path)), c(110, 120, 105))
 
   expect_length(calls(), 1)
   call <- calls()[[1]]
@@ -226,7 +248,7 @@ test_that("cnpj_download() requests only Simples.zip and updates the listing", {
   expect_identical(files$table, "simples")
   expect_identical(files$file, "Simples.zip")
   expect_identical(files$path, file.path(month_dir, "Simples.zip"))
-  expect_equal(file.size(files$path), 7)
+  expect_equal(file.size(files$path), 107)
   expect_length(calls(), 1)
   expect_identical(calls()[[1]]$destfiles, files$path)
   expect_identical(
@@ -248,7 +270,7 @@ test_that("cnpj_download() does not call curl when the month is complete", {
   calls <- mock_curl(full_size)
   dir <- withr::local_tempdir()
   dir.create(file.path(dir, "2026-09"))
-  writeBin(raw(5), file.path(dir, "2026-09", "Cnaes.zip"))
+  write_listed_zip(file.path(dir, "2026-09", "Cnaes.zip"))
   expect_snapshot(
     cnpj_download(month = "2026-09", tables = "cnaes", dir = dir),
     transform = hide_dir(dir)
@@ -332,7 +354,8 @@ test_that("download failures report the last transport error", {
 test_that("files larger than the listing stop the download", {
   calls <- mock_curl(full_size)
   files <- fetch_fixture()
-  writeBin(raw(99), files$path[[1]])
+  oversized <- zip_bytes(199)
+  writeBin(oversized, files$path[[1]])
   expect_snapshot(
     error = TRUE,
     cnpj_fetch(files, backoff = function(n) 0),
@@ -341,6 +364,7 @@ test_that("files larger than the listing stop the download", {
     }
   )
   expect_length(calls(), 0)
+  expect_identical(file_bytes(files$path[[1]]), oversized)
 })
 
 # ECF snapshots --------------------------------------------------------------
@@ -403,7 +427,7 @@ test_that("files.csv of a snapshot lists the ECF folder with modified times", {
     listing$table,
     c("imunes_isentas", rep("regime_tributario", 3), NA)
   )
-  expect_equal(listing$size, c(50, 100, 200, 300, 70))
+  expect_equal(listing$size, c(150, 100, 200, 300, 70))
   # The column may use any text format, as long as it reads back as UTC.
   modified <- as.POSIXct(
     sub("(Z|[+]00:?00| UTC| GMT)$", "", listing$modified),
@@ -505,7 +529,7 @@ test_that("the snapshot label is the month in UTC", {
   serve_ecf(
     server,
     "entidades-lucro-real.zip",
-    raw(10),
+    zip_bytes(110),
     "2027-01-01 01:30:00"
   )
   dir <- withr::local_tempdir()
@@ -617,7 +641,7 @@ test_that("\"latest\" downloads the tables of both sources", {
 
 test_that("a replaced ECF file downloads from the start", {
   archive <- "entidades-lucro-presumido.zip"
-  for (size in c(larger = 350, smaller = 40, same = 200)) {
+  for (size in c(larger = 350, smaller = 140, same = 200)) {
     # The old version is complete, or stopped halfway.
     for (kept in c(200, 90)) {
       info <- paste(size, "new bytes,", kept, "old bytes")
@@ -628,7 +652,7 @@ test_that("a replaced ECF file downloads from the start", {
       writeBin(file_bytes(path)[seq_len(kept)], path)
       server$downloads <- server$downloads[0, ]
 
-      replacement <- rep(as.raw(0xff), size)
+      replacement <- zip_bytes(size, fill = 0xff)
       serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
       download_ecf(dir)
       expect_identical(server$downloads$file, archive, info = info)
@@ -678,7 +702,7 @@ test_that("a ZIP without a recorded modified time downloads from the start", {
       forget[[case]](file.path(snapshot_dir, "files.csv"))
       server$downloads <- server$downloads[0, ]
 
-      replacement <- rep(as.raw(0xff), 200)
+      replacement <- zip_bytes(200, fill = 0xff)
       serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
       download_ecf(dir)
       # The other two ZIPs have no recorded time either.
@@ -730,7 +754,7 @@ test_that("an interrupted replacement resumes the new version", {
   dir <- withr::local_tempdir()
   download_ecf(dir)
   archive <- "entidades-lucro-real.zip"
-  replacement <- rep(as.raw(0xff), 400)
+  replacement <- zip_bytes(400, fill = 0xff)
   serve_ecf(server, archive, replacement, "2026-12-05 07:00:00")
   server$cut <- stats::setNames(150, archive)
   server$downloads <- server$downloads[0, ]
@@ -774,7 +798,7 @@ test_that("a newer ECF file starts a new snapshot and keeps the old one", {
   serve_ecf(
     server,
     "entidades-lucro-real.zip",
-    rep(as.raw(0xff), 10),
+    zip_bytes(110, fill = 0xff),
     "2027-03-02 07:00:00"
   )
   files <- download_ecf(dir)
@@ -782,4 +806,365 @@ test_that("a newer ECF file starts a new snapshot and keeps the old one", {
   expect_identical(nrow(server$downloads), 3L)
   expect_equal(server$downloads$offset, c(0, 0, 0))
   expect_identical(tools::md5sum(old), checksums)
+})
+
+# Files that are not the listed ZIP ------------------------------------------
+
+test_that("an HTML page in place of a ZIP is downloaded from the start", {
+  for (source in c("monthly", "ecf")) {
+    for (size in c(smaller = 300, equal = 6000, larger = 7000)) {
+      info <- paste(source, "page of", size, "bytes")
+      case <- local_download_case(source)
+      leave_file(case, html_page(size))
+      result <- download_case(case, max_tries = 1)
+      expect_deletion(result, case$file, info = info)
+      expect_equal(case$server$downloads$offset, 0, info = info)
+      expect_downloaded(case, result, info = info)
+    }
+  }
+})
+
+test_that("an HTML page from the server does not count as a download", {
+  for (source in c("monthly", "ecf")) {
+    for (size in c(smaller = 300, equal = 6000, larger = 7000)) {
+      for (max_tries in 1:2) {
+        info <- paste0(source, ", ", size, " bytes, max_tries = ", max_tries)
+        case <- local_download_case(source)
+        unlink(case$path)
+        case$server$pages <- list(html_page(size))
+        result <- download_case(case, max_tries = max_tries)
+        expect_deletion(result, case$file, info = info)
+        if (max_tries == 1) {
+          expect_match(result$error, case$file, fixed = TRUE, info = info)
+          result <- download_case(case, max_tries = 1)
+        }
+        expect_equal(case$server$downloads$offset, c(0, 0), info = info)
+        expect_downloaded(case, result, info = info)
+      }
+    }
+  }
+})
+
+test_that("a partial file of an older version does not end as a corrupt ZIP", {
+  for (old_size in c(same = 6000, larger = 7000)) {
+    for (max_tries in 1:2) {
+      info <- paste0(old_size, " old bytes, max_tries = ", max_tries)
+      case <- local_download_case("monthly")
+      leave_file(case, zip_bytes(old_size, fill = 2)[1:2500])
+      result <- download_case(case, max_tries = max_tries)
+      expect_deletion(result, case$file, info = info)
+      if (max_tries == 1) {
+        expect_match(result$error, case$file, fixed = TRUE, info = info)
+        result <- download_case(case, max_tries = 1)
+      }
+      expect_equal(case$server$downloads$offset, c(2500, 0), info = info)
+      expect_downloaded(case, result, info = info)
+    }
+  }
+})
+
+test_that("a corrupt ZIP of the listed size is downloaded again", {
+  bytes <- zip_bytes(6000)
+  corrupt <- list(
+    "two versions" = splice_bytes(zip_bytes(6000, fill = 2), bytes, 2500),
+    "no end record" = replace(bytes, 5979:6000, as.raw(0)),
+    "no directory" = replace(bytes, 5901:6000, as.raw(0))
+  )
+  for (source in c("monthly", "ecf")) {
+    for (name in names(corrupt)) {
+      info <- paste0(source, ", ", name)
+      case <- local_download_case(source, bytes)
+      # An earlier version of the package left the file with the source's time.
+      leave_file(case, corrupt[[name]])
+      result <- download_case(case, max_tries = 1)
+      expect_deletion(result, case$file, info = info)
+      expect_equal(case$server$downloads$offset, 0, info = info)
+      expect_downloaded(case, result, info = info)
+    }
+  }
+})
+
+test_that("an older ZIP of the listed size is replaced", {
+  case <- local_download_case("monthly")
+  leave_file(case, zip_bytes(6000, fill = 2), as.POSIXct("2026-09-10"))
+  result <- download_case(case, max_tries = 1)
+  expect_deletion(result, case$file)
+  expect_identical(case$server$ranges$file, case$file)
+  expect_equal(case$server$ranges$last, 5999)
+  expect_lte(requested_bytes(case$server), 4096)
+  expect_equal(case$server$downloads$offset, 0)
+  expect_downloaded(case, result)
+})
+
+test_that("a valid ZIP with another modified time needs one small request", {
+  # The smaller file has fewer bytes than the package asks for.
+  for (size in c(200, 6000)) {
+    for (delay in c(-3, 3, 86400 * 30)) {
+      info <- paste(size, "bytes,", delay, "seconds")
+      case <- local_download_case("monthly", zip_bytes(size))
+      leave_file(case, zip_bytes(size), case$modified + delay)
+      result <- download_case(case, max_tries = 1)
+      expect_no_match(result$told, "delet", ignore.case = TRUE, info = info)
+      expect_identical(nrow(case$server$downloads), 0L, info = info)
+      expect_identical(case$server$ranges$file, case$file, info = info)
+      expect_equal(case$server$ranges$last, size - 1, info = info)
+      expect_lte(requested_bytes(case$server), 4096)
+      expect_equal(
+        as.numeric(file.mtime(case$path)),
+        as.numeric(case$modified),
+        info = info
+      )
+      expect_downloaded(case, result, info = info)
+    }
+  }
+})
+
+test_that("a ZIP that cannot be compared with the source is kept", {
+  old <- zip_bytes(6000, fill = 2)
+  for (answer in c("error", "whole", "page", "disconnect")) {
+    case <- local_download_case("monthly")
+    leave_file(case, old, case$modified - 86400)
+    case$server$range_answer <- answer
+    result <- download_case(case, max_tries = 1)
+    expect_identical(result$error, character(), info = answer)
+    expect_match(result$told, case$file, fixed = TRUE, info = answer)
+    expect_gte(nrow(case$server$ranges), 1)
+    expect_identical(nrow(case$server$downloads), 0L, info = answer)
+    expect_identical(file_bytes(case$path), old, info = answer)
+  }
+})
+
+test_that("a complete file with the expected time needs only the listing", {
+  # Modified times are compared in UTC.
+  withr::local_timezone("America/Sao_Paulo")
+  for (source in c("monthly", "ecf")) {
+    for (delay in c(-1.5, 0, 1.5)) {
+      info <- paste0(source, ", ", delay, " seconds")
+      case <- local_download_case(source)
+      leave_file(case, zip_bytes(6000), case$modified + delay)
+      expect_complete(case, info = info)
+    }
+  }
+  # The local time of an ECF file is that of its download.
+  case <- local_download_case("ecf")
+  leave_file(case, zip_bytes(6000), case$modified + 86400)
+  expect_complete(case)
+})
+
+test_that("valid ZIPs download and resume with or without a CRC to compare", {
+  variants <- list(
+    "plain" = zip_bytes(6000),
+    "no CRC in the local header" = zip_bytes(6000, descriptor = TRUE),
+    "ZIP64 directory" = zip_bytes(6000, zip64 = TRUE)
+  )
+  for (source in c("monthly", "ecf")) {
+    for (name in names(variants)) {
+      for (kept in c(0, 2500)) {
+        info <- paste0(source, ", ", name, ", ", kept, " bytes kept")
+        case <- local_download_case(source, variants[[name]])
+        unlink(case$path)
+        if (kept > 0) {
+          leave_file(case, variants[[name]][1:kept])
+        }
+        result <- download_case(case, max_tries = 1)
+        expect_no_match(result$told, "delet", ignore.case = TRUE, info = info)
+        expect_equal(case$server$downloads$offset, kept, info = info)
+        expect_identical(nrow(case$server$ranges), 0L, info = info)
+        expect_downloaded(case, result, info = info)
+      }
+    }
+  }
+})
+
+test_that("each file of a call gets its own check", {
+  server <- local_source_server()
+  dir <- withr::local_tempdir()
+  tables <- c("cnaes", "motivos", "naturezas", "paises", "municipios")
+  files <- fixture_archives[tables]
+  bytes <- lapply(seq_along(files), function(i) zip_bytes(5000 + i, fill = i))
+  names(bytes) <- files
+  modified <- as.POSIXct("2026-09-15 09:00:00", tz = "UTC")
+  for (file in files) {
+    serve_file(
+      server,
+      "Dados/Cadastros/CNPJ/2026-09",
+      file,
+      bytes[[file]],
+      modified
+    )
+  }
+  month_dir <- file.path(dir, "2026-09")
+  dir.create(month_dir)
+  leave <- function(file, content, time = modified) {
+    path <- file.path(month_dir, file)
+    writeBin(content, path)
+    Sys.setFileTime(path, time)
+  }
+  leave("Cnaes.zip", html_page(400))
+  leave("Motivos.zip", bytes[["Motivos.zip"]][1:2500])
+  leave("Naturezas.zip", bytes[["Naturezas.zip"]])
+  leave("Paises.zip", bytes[["Paises.zip"]], modified + 3600)
+
+  told <- record_conditions(
+    downloaded <- cnpj_download(tables = tables, dir = dir, max_tries = 1)
+  )$messages
+  offsets <- stats::setNames(server$downloads$offset, server$downloads$file)
+  expect_equal(
+    offsets[order(names(offsets))],
+    c(Cnaes.zip = 0, Motivos.zip = 2500, Municipios.zip = 0)
+  )
+  expect_identical(server$ranges$file, "Paises.zip")
+  deleted <- paste(grep("delet", told, value = TRUE), collapse = " ")
+  expect_no_match(deleted, "(Motivos|Naturezas|Paises|Municipios)[.]zip")
+  expect_named(downloaded, c("month", "table", "file", "size", "url", "path"))
+  for (file in files) {
+    expect_identical(
+      file_bytes(file.path(month_dir, file)),
+      bytes[[file]],
+      info = file
+    )
+  }
+})
+
+test_that("files of tables not selected are left alone", {
+  for (source in c("monthly", "ecf")) {
+    case <- local_download_case(source)
+    page <- html_page(5000)
+    leave_file(case, page, case$modified + 86400, file = case$other_file)
+    leave_file(case, html_page(6000))
+    result <- download_case(case, max_tries = 1)
+    expect_no_match(result$told, case$other_file, fixed = TRUE, info = source)
+    expect_identical(file_bytes(case$other_path), page, info = source)
+    expect_identical(case$server$downloads$file, case$file, info = source)
+    expect_identical(nrow(case$server$ranges), 0L, info = source)
+  }
+})
+
+test_that("a file that cannot be deleted stops the download", {
+  case <- local_download_case("monthly")
+  page <- html_page(6000)
+  leave_file(case, page)
+  local_mocked_bindings(
+    unlink = function(...) 1L,
+    file.remove = function(...) FALSE,
+    .package = "base"
+  )
+  result <- download_case(case, max_tries = 1)
+  expect_match(result$error, case$file, fixed = TRUE)
+  expect_match(result$error, "delete", ignore.case = TRUE)
+  expect_identical(nrow(case$server$downloads), 0L)
+  expect_identical(file_bytes(case$path), page)
+})
+
+test_that("a partial file stays when the server does not resume it", {
+  for (source in c("monthly", "ecf")) {
+    case <- local_download_case(source)
+    partial <- zip_bytes(6000)[1:2500]
+    leave_file(case, partial)
+    case$server$no_resume <- case$file
+    result <- download_case(case, max_tries = 2)
+    expect_equal(case$server$downloads$offset, c(2500, 2500), info = source)
+    expect_identical(file_bytes(case$path), partial, info = source)
+    expect_match(result$error, case$file, fixed = TRUE, info = source)
+    expect_match(
+      hide_dir(case$dir)(result$error),
+      paste0("<dir>/", case$local),
+      fixed = TRUE,
+      info = source
+    )
+    expect_match(result$error, "delete", ignore.case = TRUE, info = source)
+    expect_match(result$error, "cnpj_download", fixed = TRUE, info = source)
+
+    # A maintenance page causes the same error, and the file is good.
+    case$server$no_resume <- character()
+    case$server$pages <- list(html_page(300))
+    forget_requests(case$server)
+    result <- download_case(case, max_tries = 2)
+    expect_equal(case$server$downloads$offset, c(2500, 2500), info = source)
+    expect_downloaded(case, result, info = source)
+  }
+})
+
+test_that("the advice to resume stays for files that failed otherwise", {
+  case <- local_download_case("monthly")
+  leave_file(case, zip_bytes(6000)[1:2500])
+  unlink(case$other_path)
+  case$server$no_resume <- case$file
+  case$server$cut <- stats::setNames(1000, case$other_file)
+  tables <- c(case$table, case$other_table)
+  result <- download_case(case, max_tries = 1, tables = tables)
+  expect_match(result$error, case$file, fixed = TRUE)
+  expect_match(result$error, case$other_file, fixed = TRUE)
+  expect_match(result$error, "delete", ignore.case = TRUE)
+  expect_match(result$error, "to resume", fixed = TRUE)
+
+  leave_file(case, zip_bytes(6000))
+  result <- download_case(case, max_tries = 1, tables = tables)
+  expect_match(result$error, case$other_file, fixed = TRUE)
+  expect_match(result$error, "to resume", fixed = TRUE)
+  expect_no_match(result$error, "delete", ignore.case = TRUE)
+})
+
+# Attempts of the listing requests -------------------------------------------
+
+test_that("max_tries limits the attempts of each listing request", {
+  local_no_sleep()
+  calls <- list(
+    "latest month" = list(month = "latest", tables = "cnaes"),
+    "explicit month" = list(month = "2026-09", tables = "cnaes"),
+    "ECF" = list(month = "latest", tables = "regime_tributario")
+  )
+  for (name in names(calls)) {
+    for (max_tries in c(1, 3)) {
+      info <- paste0(name, ", max_tries = ", max_tries)
+      server <- local_ecf_server(zipped = FALSE)
+      server$listing_failures <- Inf
+      args <- c(
+        calls[[name]],
+        list(dir = withr::local_tempdir(), max_tries = max_tries)
+      )
+      err <- tryCatch(do.call(cnpj_download, args), error = identity)
+      expect_s3_class(err, "error")
+      expect_length(server$listings, max_tries)
+      expect_match(
+        conditionMessage(err),
+        if (max_tries == 1) "\\b1 attempt\\b" else "\\b3 attempts\\b",
+        info = info
+      )
+      expect_identical(nrow(server$downloads), 0L, info = info)
+    }
+  }
+})
+
+test_that("each listing request has its own max_tries attempts", {
+  local_no_sleep()
+  server <- local_ecf_server(zipped = FALSE)
+  serve_file(
+    server,
+    "Dados/Cadastros/CNPJ/2026-09",
+    "Cnaes.zip",
+    zip_bytes(200),
+    "2026-09-15 09:00:00"
+  )
+  server$listing_failures <- 1
+  files <- suppressMessages(cnpj_download(
+    tables = c("cnaes", "regime_tributario"),
+    dir = withr::local_tempdir(),
+    max_tries = 2
+  ))
+  expect_setequal(files$file, c("Cnaes.zip", names(ecf_archives)))
+  # The months, the files of the month and the ECF folder.
+  expect_length(server$listings, 6)
+})
+
+test_that("cnpj_files() and cnpj_months() keep their interface", {
+  local_no_sleep()
+  expect_named(formals(cnpj_files), "month")
+  expect_length(formals(cnpj_months), 0)
+  for (list_source in list(cnpj_months, function() cnpj_files("2026-09"))) {
+    server <- local_source_server()
+    server$listing_failures <- Inf
+    expect_error(list_source(), "10 attempts")
+    expect_length(server$listings, 10)
+  }
 })
