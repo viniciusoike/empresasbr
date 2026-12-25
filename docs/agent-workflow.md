@@ -1,8 +1,8 @@
 # empresasbr agent workflow
 
-Agents build the remaining roadmap of empresasbr, one issue per day. Vinicius
-approves the issues before work starts and merges every PR. Nothing reaches
-`main`, a release or the public data host without that review.
+Agents build the remaining roadmap of empresasbr. Vinicius approves the issues
+before work starts and merges every PR. Nothing reaches `main`, a release or
+the public data host without that review.
 
 The project has two goals. The package should reach a working release, and
 the runs should show how much of R package work can be delegated. Every
@@ -141,12 +141,16 @@ The orchestrator then asks Vinicius.
 
 ## Daily cadence
 
-One run per day, at 11:50 local time, picks the next approved issue whose
-dependencies are merged. Approved issues carry the `agent-ready` label;
-issues labeled `needs-vinicius` are skipped until Vinicius removes the label.
-The run skips the day when two PRs already wait for review, so the review
-queue never grows faster than Vinicius can read it. The first three issues
-run by hand; the schedule starts after the first retrospective.
+The daily run is off. Nothing is scheduled, and Vinicius starts each issue or
+batch by hand. The decision dates from 2026-12-25, because the issues left
+after that day's batch wait for the R2 setup (#28). Agents do not schedule the
+run unless Vinicius asks for it.
+
+When the run is on, it starts once per day, at 11:50 local time, and picks the
+next approved issue whose dependencies are merged. Approved issues carry the
+`agent-ready` label; issues labeled `needs-vinicius` are skipped until Vinicius
+removes the label. The run skips the day when two PRs already wait for review,
+so the review queue never grows faster than Vinicius can read it.
 
 Real data lives on the external drive, under
 `/Volumes/T7 Touch/bases-de-dados/empresasbr/`; the repository lives on the
