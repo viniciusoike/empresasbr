@@ -32,6 +32,9 @@ Labels stay as the source writes them. Mixed regimes, such as
 \verb{LUCRO PRESUMIDO/REAL}, are labels of the source. If a company has several
 labels in the year, the column has all of them in alphabetical order, such
 as \verb{ISENTO DO IRPJ; LUCRO PRESUMIDO}.
+
+The function stops if \code{x} already has a \code{regime_tributario} column. To add
+the regimes of two years, rename the first column before the second call.
 }
 \section{Missing values}{
 
