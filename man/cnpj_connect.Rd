@@ -43,15 +43,15 @@ supports byte-range requests.
 DuckDB, the database engine behind the duckdb package, reads files over
 HTTP(S) with an add-on called \code{httpfs}. The first remote read downloads it
 from \code{extensions.duckdb.org}, a few megabytes, and later reads use the
-installed copy.
+installed copy. An update of duckdb needs a new download.
 
-The duckdb package chooses where to store the extension. Recent versions use
-the directory \verb{~/.duckdb} if it exists. On Windows, this is \code{.duckdb} in your
-user profile folder, such as \verb{C:/Users/<name>/.duckdb}. Without a permanent
-directory such as this one, they use a temporary directory, and each R
-session downloads the extension again. To keep it, create the directory. The
-help topic \code{duckdb_storage} of the duckdb package lists the other ways to set
-the location.
+The duckdb package chooses where to store the extension. Since version 1.5.5,
+it uses the directory \verb{~/.duckdb} if it exists. On Windows, this is \code{.duckdb}
+in your user profile folder, such as \verb{C:/Users/<name>/.duckdb}. Otherwise it
+uses a temporary directory, and each R session downloads the extension again.
+To keep it, create the directory. The help topic \code{duckdb_storage} of the
+duckdb package lists the other ways to set the location. Versions before
+1.5.5 use other directories.
 }
 
 \section{Incomplete tables}{

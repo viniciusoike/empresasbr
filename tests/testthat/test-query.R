@@ -773,20 +773,17 @@ test_that("a remote query stops if httpfs cannot be installed or loaded", {
   )
   for (state in names(sent)) {
     published <- local_published_build(dir, httpfs = state)
-    # The message of an rlang error includes the message of its parent.
-    text <- tryCatch(
-      {
-        suppressMessages(cnpj_connect("2026-09", base_url = published_url))
-        "no error"
-      },
-      error = conditionMessage
+    error <- expect_error(
+      suppressMessages(cnpj_connect("2026-09", base_url = published_url))
     )
     # A narrow console may wrap the message.
-    text <- gsub("\\s+", " ", text)
+    text <- gsub("\\s+", " ", conditionMessage(error))
     expect_match(text, "httpfs", info = state)
     expect_match(text, "internet", info = state)
     expect_match(text, "extensions.duckdb.org", fixed = TRUE, info = state)
-    expect_match(text, httpfs_errors[[state]], fixed = TRUE, info = state)
+    # DuckDB's error stays available as the cause.
+    cause <- conditionMessage(error$parent)
+    expect_identical(cause, httpfs_errors[[state]], info = state)
     expect_identical(sent_statements(published), sent[[state]], info = state)
     open <- vapply(published("connections"), DBI::dbIsValid, logical(1))
     expect_false(any(open), info = state)
