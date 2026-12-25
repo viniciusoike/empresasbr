@@ -24,6 +24,8 @@
   lookup table has a code in more than one row, instead of repeating rows (#67).
 * Fixed the missing country labels of `pais` codes without leading zeros, such
   as `23` for `023` (#68).
+* Fixed remote reads on machines without DuckDB's httpfs extension, which the
+  package now installs when a remote read needs it.
 
 # empresasbr 0.1.0
 
