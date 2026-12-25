@@ -273,3 +273,211 @@ test_that("existing Parquet output is preserved", {
   )
   expect_identical(readBin(output, "raw", n = length(bytes)), bytes)
 })
+
+# Line endings ---------------------------------------------------------------
+
+line_breaks <- c(LF = "\n", CRLF = "\r\n", CR = "\r")
+
+# The bytes of a cnaes CSV in Latin-1. `text` holds the descriptions, named by
+# code. Each record ends with `eol`, except the last one, which ends with
+# `final`.
+cnaes_csv <- function(text, eol, final = eol) {
+  fields <- gsub('"', '""', text, fixed = TRUE)
+  records <- paste0('"', names(text), '";"', fields, '"')
+  csv <- paste0(paste(records, collapse = eol), final)
+  return(charToRaw(iconv(enc2utf8(csv), from = "UTF-8", to = "latin1")))
+}
+
+# Converts the bytes of a cnaes CSV. Returns the metrics and the rows of the
+# Parquet file, ordered by code because the conversion does not keep the order.
+convert_cnaes <- function(csv) {
+  dir <- withr::local_tempdir()
+  input <- file.path(dir, "cnaes.csv")
+  output <- file.path(dir, "cnaes.parquet")
+  writeBin(csv, input)
+  con <- DBI::dbConnect(duckdb::duckdb())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE))
+  metrics <- cnpj_convert_csv(input, output, "cnaes", con)
+  dat <- DBI::dbGetQuery(
+    con,
+    paste0(
+      "SELECT * FROM read_parquet(",
+      DBI::dbQuoteString(con, output),
+      ") ORDER BY codigo"
+    )
+  )
+  return(list(metrics = metrics, data = dat))
+}
+
+# Expects the Parquet file to hold each distinct record of `text` once, with
+# its exact description, and the metrics to describe the source CSV.
+expect_cnaes <- function(text, eol, final = eol) {
+  csv <- cnaes_csv(text, eol, final)
+  converted <- convert_cnaes(csv)
+  records <- data.frame(codigo = names(text), descricao = unname(text))
+  expected <- unique(records)
+  expect_identical(converted$data$codigo, expected$codigo)
+  expect_identical(converted$data$descricao, expected$descricao)
+  metrics <- converted$metrics
+  expect_equal(metrics$rows, nrow(expected))
+  expect_equal(metrics$duplicate_rows, nrow(records) - nrow(expected))
+  expect_equal(metrics$csv_bytes, length(csv))
+  expect_equal(metrics$nul_bytes, 0)
+  return(invisible(converted))
+}
+
+for (eol in c("LF", "CRLF")) {
+  end <- line_breaks[[eol]]
+
+  test_that(paste("a CSV with", eol, "line endings converts"), {
+    text <- c("1" = "Caf\u00e9", "2" = "Bar")
+    expect_cnaes(text, end)
+    expect_cnaes(text, end, final = "")
+    expect_cnaes(text[1], end)
+  })
+
+  for (inner in names(line_breaks)) {
+    broken <- paste0("Caf\u00e9", line_breaks[[inner]], "Bar")
+    case <- paste(inner, "in a field of a CSV with", eol, "line endings")
+
+    test_that(paste(case, "is kept in the first record"), {
+      expect_cnaes(c("1" = broken, "2" = "C", "3" = "D"), end)
+    })
+
+    test_that(paste(case, "is kept in a later record"), {
+      expect_cnaes(c("1" = "A", "2" = broken, "3" = "D"), end)
+    })
+
+    test_that(paste(case, "is kept in the only record"), {
+      expect_cnaes(c("1" = broken), end)
+    })
+
+    test_that(paste(case, "is kept without a final line ending"), {
+      expect_cnaes(c("1" = broken, "2" = "C"), end, final = "")
+    })
+
+    test_that(paste(case, "is kept next to escaped quotes"), {
+      break_text <- line_breaks[[inner]]
+      expect_cnaes(
+        c(
+          "1" = paste0('"A"', break_text, '"B"'),
+          "2" = paste0(break_text, '"'),
+          "3" = ""
+        ),
+        end
+      )
+    })
+  }
+}
+
+test_that("a single record without a line ending keeps the breaks in its field", {
+  for (inner in line_breaks) {
+    expect_cnaes(c("1" = paste0("A", inner, "B")), eol = "", final = "")
+  }
+  expect_cnaes(c("1" = "A\nB\r\nC\rD"), eol = "", final = "")
+  expect_cnaes(c("1" = "A"), eol = "", final = "")
+})
+
+test_that("a CSV with CR line endings converts", {
+  expect_cnaes(c("1" = "A", "2" = "B", "3" = "C"), "\r")
+  expect_cnaes(c("1" = "A", "2" = "B"), "\r", final = "")
+  expect_cnaes(c("1" = "A"), "\r")
+})
+
+test_that("duplicates of a first record with another line break are counted", {
+  expect_cnaes(c("1" = "A\r\nB", "1" = "A\r\nB", "2" = "C", "2" = "C"), "\n")
+})
+
+test_that("NUL bytes next to a line break are dropped and counted", {
+  nul <- as.raw(0)
+  csv <- c(
+    charToRaw('"1";"A\r'),
+    nul,
+    charToRaw('\nB"'),
+    nul,
+    charToRaw('\n"2";"C"\n')
+  )
+  converted <- convert_cnaes(csv)
+  expect_identical(converted$data$codigo, c("1", "2"))
+  expect_identical(converted$data$descricao, c("A\r\nB", "C"))
+  expect_equal(converted$metrics$rows, 2)
+  expect_equal(converted$metrics$duplicate_rows, 0)
+  expect_equal(converted$metrics$csv_bytes, length(csv))
+  expect_equal(converted$metrics$nul_bytes, 2)
+})
+
+test_that("an empty CSV converts to zero rows", {
+  converted <- convert_cnaes(raw())
+  expect_named(converted$data, c("codigo", "descricao"))
+  expect_equal(nrow(converted$data), 0)
+  expect_equal(converted$metrics$rows, 0)
+  expect_equal(converted$metrics$duplicate_rows, 0)
+  expect_equal(converted$metrics$csv_bytes, 0)
+  expect_equal(converted$metrics$nul_bytes, 0)
+})
+
+test_that("a CSV that mixes line endings between records fails", {
+  mixed <- c(
+    '"1";"A"\n"2";"B"\r\n"3";"C"\n',
+    '"1";"A"\r\n"2";"B"\n"3";"C"\r\n',
+    '"1";"A"\n"2";"B"\r"3";"C"\n',
+    # The break in the first field is the ending of the second record.
+    '"1";"A\r\nX"\n"2";"B"\r\n"3";"C"\n',
+    '"1";"A\nX"\r\n"2";"B"\n"3";"C"\r\n'
+  )
+  for (csv in mixed) {
+    expect_error(
+      convert_cnaes(charToRaw(csv)),
+      "CSV Error",
+      info = encodeString(csv)
+    )
+  }
+})
+
+# A chunk of one byte ends at every position of the file, such as between the
+# CR and the LF of a line ending or between two escaped quotes.
+for (size in c(1L, 2L, 3L, 7L)) {
+  test_that(paste("line endings survive in chunks of size", size), {
+    transcode <- cnpj_transcode
+    local_mocked_bindings(
+      cnpj_transcode = function(...) transcode(..., chunk_size = size)
+    )
+    # These also convert when the first line break in the file is taken as the
+    # line ending.
+    expect_cnaes(c("1" = "A", "2" = "B"), "\r\n")
+    expect_cnaes(c("1" = "A", "2" = "B"), "\r")
+    expect_cnaes(c("1" = "A"), "\r")
+    expect_cnaes(c("1" = "A\r\nB"), eol = "", final = "")
+    # These do not.
+    expect_cnaes(c("1" = '"A"\r\n"B"', "2" = "C"), "\n")
+    expect_cnaes(c("1" = "A\rB", "2" = "C"), "\n")
+    expect_cnaes(c("1" = '"A"\n"B"', "2" = "C"), "\r\n")
+    expect_cnaes(c("1" = "A\rB", "2" = "C"), "\r\n")
+  })
+}
+
+# The conversion reads 1 MB at a time. Each first record below has a CR as the
+# last byte of the first chunk, and stays under DuckDB's limit of 2 MB a line.
+chunk_bytes <- 1024L * 1024L
+long_records <- list(
+  "a CRLF line ending" = list(before = "A\nB", after = "", eol = "\r\n"),
+  "a CRLF in a field" = list(before = "A", after = "\r\nB", eol = "\n"),
+  "a lone CR in a field" = list(before = "A", after = "\rB", eol = "\n")
+)
+for (case in names(long_records)) {
+  test_that(paste("a chunk may end at the CR of", case), {
+    record <- long_records[[case]]
+    # The bytes of `"1";"`, of the CR and, before a line ending, of the quote
+    # that closes the field.
+    other <- 5L + nchar(record$before) + if (record$after == "") 2L else 1L
+    text <- paste0(
+      record$before,
+      strrep("x", chunk_bytes - other),
+      record$after
+    )
+    text <- c("1" = text, "2" = "C")
+    csv <- cnaes_csv(text, record$eol)
+    expect_identical(csv[chunk_bytes], charToRaw("\r"))
+    expect_cnaes(text, record$eol)
+  })
+}

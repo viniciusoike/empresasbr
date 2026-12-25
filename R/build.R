@@ -11,11 +11,17 @@
 #' CNAE codes that lost their leading zero in `imunes_isentas`, and it drops NUL
 #' bytes, which some text fields use as padding. Identifiers stay as character.
 #'
-#' Within each source file, rows that share a key lose two kinds of duplicate:
-#' exact copies, and blank rows when the key also has a complete row. A row is
-#' blank when every column outside the key is empty, zero or `NA`. Rows with
-#' the same key and different values are kept. `socios` has no key, so only
-#' its exact copies are dropped.
+#' Within each ZIP file, rows that share a key lose two kinds of duplicate:
+#' exact copies, and blank rows when the key also has a row that is not blank. A
+#' row is blank when every column outside the key is empty, zero or `NA`. All
+#' other rows that share a key are kept. `socios` has no key, so only its exact
+#' copies are dropped.
+#'
+#' Copies are compared as text, after the encoding is converted and NUL bytes
+#' are dropped, and before dates, numbers and CNAE codes are converted.
+#' Identical rows can therefore remain, because their source text differed or
+#' because they come from different ZIP files. For example, the dates `0`,
+#' `00000000` and empty in `simples` all become `NA`.
 #'
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 #' `manifest.csv` with the source file, row count, number of invalid dates and
@@ -27,7 +33,8 @@
 #' keep the previous Parquet file until its replacement is ready. After the
 #' build, the function reports rows per table and the share of invalid dates,
 #' and warns about empty files and duplicated keys. [cnpj_duplicates()] returns
-#' those rows.
+#' those rows. If DuckDB cannot read the path of the Parquet files, a warning
+#' names the tables whose keys were not checked.
 #'
 #' If a build stops after it converts some files of a table, `table_complete` is
 #' `FALSE` in all manifest rows of that table, and queries do not read it. Call
@@ -580,6 +587,7 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
       "{length(empty)} file{?s} {?has/have} no rows: {.file {empty}}."
     )
   }
+  unchecked <- character()
   for (table in unique(result$table)) {
     keys <- cnpj_keys[[table]]
     if (length(keys) == 0L) {
@@ -590,14 +598,23 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
       parquet_dir,
       manifest$parquet_file[manifest$table == table]
     )
-    sources <- paste(DBI::dbQuoteString(con, paths), collapse = ", ")
+    resolved <- normalizePath(paths, winslash = "/", mustWork = TRUE)
+    escaped <- tryCatch(
+      cnpj_escape_paths(con, resolved, shown = paths),
+      empresasbr_unreadable_path = function(err) NULL
+    )
+    if (is.null(escaped)) {
+      unchecked <- c(unchecked, table)
+      next
+    }
+    sources <- paste(DBI::dbQuoteString(con, escaped), collapse = ", ")
     key_list <- paste(DBI::dbQuoteIdentifier(con, keys), collapse = ", ")
     duplicated <- DBI::dbGetQuery(
       con,
       paste0(
         "SELECT count(*) AS n FROM (SELECT 1 FROM read_parquet([",
         sources,
-        "]) GROUP BY ",
+        "], hive_partitioning = false) GROUP BY ",
         key_list,
         " HAVING count(*) > 1)"
       )
@@ -608,6 +625,18 @@ cnpj_report <- function(result, manifest, parquet_dir, con) {
         i = "Run {.code cnpj_duplicates(\"{table}\")} to see the rows."
       ))
     }
+  }
+  if (length(unchecked) > 0L) {
+    full_path <- normalizePath(parquet_dir, winslash = "/", mustWork = TRUE)
+    cli::cli_warn(c(
+      "The build finished, but duplicated keys were not checked in {.val {unchecked}}.",
+      i = "DuckDB cannot read the files in {.path {parquet_dir}}.",
+      i = if (!grepl("[*?[]", parquet_dir)) {
+        "The full path is {.path {full_path}}."
+      },
+      i = "DuckDB uses {.code *}, {.code ?} and {.code [} as wildcards, and here it cannot read them as part of a name.",
+      i = "Rename or move the folder, then run {.fn cnpj_build} again to check the keys."
+    ))
   }
   return(invisible(result))
 }
