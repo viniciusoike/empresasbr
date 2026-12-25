@@ -176,7 +176,8 @@ The server must hold `<month>/parquet/manifest.csv` and the files it lists,
 and it must support byte-range requests. ECF snapshots go in
 `ecf/<YYYY-MM>/parquet/`. Pass the server's URL as `base_url` with an
 explicit `month`. DuckDB then fetches the manifest and only the Parquet bytes
-the query needs.
+the query needs. The first remote read downloads DuckDB's `httpfs`
+extension, and `?cnpj_connect` explains how to keep it between R sessions.
 
 ## Data source
 

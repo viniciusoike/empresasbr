@@ -18,6 +18,8 @@
   files, damaged ZIP files and older versions of the same size.
 * Fixed `cnpj_download()` to apply `max_tries` to the requests for the source
   listing.
+* Fixed remote reads on machines without DuckDB's httpfs extension, which the
+  package now installs when a remote read needs it.
 
 # empresasbr 0.1.0
 
