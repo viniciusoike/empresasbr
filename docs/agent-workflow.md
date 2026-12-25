@@ -1,8 +1,8 @@
 # empresasbr agent workflow
 
-Agents build the remaining roadmap of empresasbr, one issue per day. Vinicius
-approves the issues before work starts and merges every PR. Nothing reaches
-`main`, a release or the public data host without that review.
+Agents build the remaining roadmap of empresasbr. Vinicius approves the issues
+before work starts and merges every PR. Nothing reaches `main`, a release or
+the public data host without that review.
 
 The project has two goals. The package should reach a working release, and
 the runs should show how much of R package work can be delegated. Every
@@ -82,6 +82,24 @@ from an agent. When a change affects real-data handling, such as encodings,
 layouts, deduplication or the manifest, the PR says so. Vinicius then decides
 whether to dispatch `build-month.yaml` before merging.
 
+## macOS CI pilot
+
+Pull requests and pushes to `main` run Linux and Windows checks and Air.
+The same workflow runs the macOS ARM64 check on Wednesdays and on demand.
+Use the on-demand check for changes that affect macOS and before tagging a
+release or submitting to CRAN. Select the branch with the candidate commit
+in **Actions → R CMD check → Run workflow**, or run:
+
+```sh
+gh workflow run R-CMD-check.yaml --ref <candidate-branch>
+```
+
+Confirm the run checked the candidate commit and passed. If GitHub reports
+that a hosted runner never acquired the job, retry that job once. Record a
+second capacity cancellation separately from a check that ran and failed.
+Track macOS runner acquisition and time to complete PR checks over four weeks
+before deciding whether to use this workflow elsewhere.
+
 ## Review checklist
 
 The reviewer and CodeRabbit both use this list.
@@ -123,12 +141,16 @@ The orchestrator then asks Vinicius.
 
 ## Daily cadence
 
-One run per day, at 11:50 local time, picks the next approved issue whose
-dependencies are merged. Approved issues carry the `agent-ready` label;
-issues labeled `needs-vinicius` are skipped until Vinicius removes the label.
-The run skips the day when two PRs already wait for review, so the review
-queue never grows faster than Vinicius can read it. The first three issues
-run by hand; the schedule starts after the first retrospective.
+The daily run is off. Nothing is scheduled, and Vinicius starts each issue or
+batch by hand. The decision dates from 2026-12-25, because the issues left
+after that day's batch wait for the R2 setup (#28). Agents do not schedule the
+run unless Vinicius asks for it.
+
+When the run is on, it starts once per day, at 11:50 local time, and picks the
+next approved issue whose dependencies are merged. Approved issues carry the
+`agent-ready` label; issues labeled `needs-vinicius` are skipped until Vinicius
+removes the label. The run skips the day when two PRs already wait for review,
+so the review queue never grows faster than Vinicius can read it.
 
 Real data lives on the external drive, under
 `/Volumes/T7 Touch/bases-de-dados/empresasbr/`; the repository lives on the
