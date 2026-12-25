@@ -26,6 +26,9 @@ cnpj_connect(month = "latest", dir = NULL, base_url = NULL, ecf = NULL)
   [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md).
   `NULL` uses the same default as
   [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md).
+  A relative path is resolved when the connection is created, so a later
+  [`setwd()`](https://rdrr.io/r/base/getwd.html) does not change what
+  queries read.
 
 - base_url:
 

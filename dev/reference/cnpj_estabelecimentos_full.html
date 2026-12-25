@@ -73,7 +73,9 @@ locally built month; remote reads require an explicit month.</p></dd>
 
 <dt id="arg-dir">dir<a class="anchor" aria-label="anchor" href="#arg-dir"></a></dt>
 <dd><p>Root directory used by <code><a href="cnpj_build.html">cnpj_build()</a></code>. <code>NULL</code> uses the same
-default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></dd>
+default as <code><a href="cnpj_download.html">cnpj_download()</a></code>. A relative path is resolved when the
+connection is created, so a later <code><a href="https://rdrr.io/r/base/getwd.html" class="external-link">setwd()</a></code> does not change what queries
+read.</p></dd>
 
 
 <dt id="arg-base-url">base_url<a class="anchor" aria-label="anchor" href="#arg-base-url"></a></dt>
