@@ -2204,3 +2204,226 @@ test_that("a snapshot built before imunes_isentas existed gains the table", {
     expected_imunes_rows()
   )
 })
+
+# Duplicated keys in paths with glob characters ------------------------------
+
+# Creates `dir` with a downloaded month that has two ZIPs of `cnaes` and two of
+# `motivos`, with three codes each. `cnaes` and `motivos` give the number of
+# codes that the two ZIPs of the table share. Every other code is in one ZIP
+# only, but all directories have the same codes. The files are written in a plain
+# folder and then copied.
+write_downloads <- function(dir, cnaes = 0, motivos = 0) {
+  plain <- local_month_dir(
+    extra = c(cnaes = "Cnaes1.zip", motivos = "Motivos1.zip")
+  )
+  shared <- c(Cnaes = cnaes, Motivos = motivos)
+  for (name in names(shared)) {
+    first <- 1:3
+    second <- first + 3 - shared[[name]]
+    codes <- list(first, second)
+    archives <- paste0(name, c("", "1"), ".zip")
+    for (i in 1:2) {
+      text <- paste0('"', codes[[i]], '";"Texto"\n', collapse = "")
+      replace_month_archive(plain, archives[[i]], text)
+    }
+  }
+  dir.create(dir, recursive = TRUE)
+  stopifnot(file.copy(file.path(plain, "2026-09"), dir, recursive = TRUE))
+  return(invisible(dir))
+}
+
+# Writes the downloads of two folders next to each other, or of the subfolder
+# `child` of both, and builds `cnaes` in the second one. `own` and `other` give
+# the number of duplicated keys in each. Returns the path of the first.
+local_sibling_downloads <- function(
+  name,
+  sibling,
+  own,
+  other,
+  child = NULL,
+  env = parent.frame()
+) {
+  root <- withr::local_tempdir(.local_envir = env)
+  dirs <- file.path(root, c(name, sibling))
+  if (!is.null(child)) {
+    dirs <- file.path(dirs, child)
+  }
+  write_downloads(dirs[[1]], cnaes = own)
+  write_downloads(dirs[[2]], cnaes = other)
+  record_build("2026-09", tables = "cnaes", dir = dirs[[2]])
+  return(dirs[[1]])
+}
+
+# The warnings of a build, sorted. A warning about duplicated keys becomes the
+# table and the number of keys, such as "cnaes 2". Others stay as they are.
+key_warnings <- function(built) {
+  pattern <- '^"([a-z_]+)" .*\\b([0-9]+) duplicated key.*$'
+  return(sort(sub(pattern, "\\1 \\2", built$warnings), method = "radix"))
+}
+
+# Builds `cnaes` in each folder named in `siblings`, whose values are the names
+# of the folders next to them. Expects a warning only if the folder itself has
+# duplicated keys, with their number.
+expect_own_keys <- function(siblings, child = NULL) {
+  for (name in names(siblings)) {
+    for (own in c(0, 2)) {
+      dir <- local_sibling_downloads(
+        name,
+        siblings[[name]],
+        own = own,
+        other = if (own == 0) 1 else 0,
+        child = child
+      )
+      built <- record_build("2026-09", tables = "cnaes", dir = dir)
+      expected <- if (own == 0) character() else "cnaes 2"
+      expect_identical(key_warnings(built), expected, info = paste(name, own))
+      expect_equal(built$manifest$rows, c(3, 3), info = name)
+    }
+  }
+}
+
+# Expects a finished build of `tables`, two files each, with a single warning,
+# which says that the duplicated keys of these tables were not checked.
+expect_unchecked_build <- function(built, dir, tables) {
+  expect_length(built$warnings, 1)
+  text <- paste(built$warnings, collapse = " ")
+  for (table in tables) {
+    expect_match(text, table, fixed = TRUE, info = dir)
+  }
+  expect_match(text, "duplicated keys?\\b", info = dir)
+  expect_match(text, "(not|cannot) (be |been )?check", info = dir)
+  expect_match(text, "rename|move", ignore.case = TRUE, info = dir)
+  # Neither a number of duplicated keys nor a claim that there are none.
+  told <- c(built$warnings, built$messages)
+  expect_no_match(told, "([0-9]|\\bno) duplicated key", info = dir)
+
+  manifest <- built$manifest
+  expect_setequal(manifest$table, tables)
+  expect_equal(manifest$rows, rep(3, 2 * length(tables)), info = dir)
+  expect_true(all(manifest$table_complete), info = dir)
+  saved <- saved_manifest(dir)
+  expect_equal(saved[names(manifest)], manifest, info = dir)
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  expect_setequal(
+    list.files(parquet_dir, all.files = TRUE, recursive = TRUE),
+    c(".lock", "manifest.csv", manifest$parquet_file)
+  )
+  md5 <- tools::md5sum(file.path(parquet_dir, manifest$parquet_file))
+  expect_identical(unname(md5), manifest$md5, info = dir)
+}
+
+# The tests with `*`, `?` or `\` in a folder name skip Windows, where these
+# characters are not valid in names.
+
+test_that("a build in a normal path warns about the keys of each table", {
+  root <- withr::local_tempdir()
+  tables <- c("cnaes", "motivos")
+  dir <- write_downloads(file.path(root, "d'agua 1"), cnaes = 2)
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_identical(key_warnings(built), "cnaes 2")
+  dir <- write_downloads(file.path(root, "both"), cnaes = 2, motivos = 1)
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_identical(key_warnings(built), c("cnaes 2", "motivos 1"))
+})
+
+test_that("a build does not warn about keys repeated in a sibling folder", {
+  skip_on_os("windows")
+  for (name in c("v*", "v-ol?")) {
+    dir <- local_sibling_downloads(name, "v-old", own = 0, other = 0)
+    built <- record_build("2026-09", tables = "cnaes", dir = dir)
+    expect_identical(key_warnings(built), character(), info = name)
+  }
+})
+
+test_that("a build counts its own duplicated keys, not those of a sibling", {
+  expect_own_keys(c("data[1]" = "data1"))
+  skip_on_os("windows")
+  expect_own_keys(c("v*" = "v-old"))
+})
+
+test_that("the key check works in a folder that its own pattern does not match", {
+  expect_own_keys(c("[ab]" = "a", "[!a]" = "b", "[]a]" = "a"))
+})
+
+test_that("the key check works with glob characters in a parent folder", {
+  expect_own_keys(c("data[1]" = "data1"), child = "cnpj")
+  skip_on_os("windows")
+  expect_own_keys(c("v*" = "v-old"), child = "cnpj")
+})
+
+test_that("the key check works with a relative `dir`", {
+  # In the second case, the glob character is only in the working directory.
+  for (child in list(NULL, "cnpj")) {
+    for (own in c(0, 2)) {
+      other <- if (own == 0) 1 else 0
+      dir <- local_sibling_downloads("data[1]", "data1", own, other, child)
+      built <- withr::with_dir(
+        dirname(dir),
+        record_build("2026-09", tables = "cnaes", dir = basename(dir))
+      )
+      expected <- if (own == 0) character() else "cnaes 2"
+      info <- paste(basename(dir), own)
+      expect_identical(key_warnings(built), expected, info = info)
+    }
+  }
+})
+
+test_that("a build that skips every file checks only its own keys", {
+  for (own in c(0, 2)) {
+    other <- if (own == 0) 1 else 0
+    dir <- local_sibling_downloads("data[1]", "data1", own, other)
+    record_build("2026-09", tables = "cnaes", dir = dir)
+    built <- record_build("2026-09", tables = "cnaes", dir = dir)
+    expect_match(built$messages, "Skipping 2 files", all = FALSE)
+    expected <- if (own == 0) character() else "cnaes 2"
+    expect_identical(key_warnings(built), expected, info = paste(own))
+  }
+})
+
+test_that("a build finishes and warns once if it cannot check the keys", {
+  skip_on_os("windows")
+  root <- withr::local_tempdir()
+  for (name in c("a\\b[1]", "a\\b*", "v?/a\\b")) {
+    dir <- write_downloads(file.path(root, name))
+    built <- record_build("2026-09", tables = "cnaes", dir = dir)
+    expect_unchecked_build(built, dir, "cnaes")
+  }
+  # The last folder again, with every file already built.
+  built <- record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_match(built$messages, "Skipping 2 files", all = FALSE)
+  expect_unchecked_build(built, dir, "cnaes")
+})
+
+test_that("one warning names every table whose keys were not checked", {
+  skip_on_os("windows")
+  dir <- write_downloads(file.path(withr::local_tempdir(), "a\\b[1]"))
+  tables <- c("cnaes", "motivos")
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_unchecked_build(built, dir, tables)
+})
+
+test_that("a build does not hide duplicated keys that it cannot check", {
+  skip_on_os("windows")
+  dir <- file.path(withr::local_tempdir(), "a\\b[1]")
+  write_downloads(dir, cnaes = 2)
+  tables <- c("cnaes", "motivos")
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_unchecked_build(built, dir, tables)
+})
+
+test_that("a folder named like a Hive partition does not change the key check", {
+  root <- withr::local_tempdir()
+  for (own in c(0, 2)) {
+    # The files are built before the folder gets its name, so that this covers
+    # only the check and not the conversion.
+    plain <- write_downloads(file.path(root, "plain"), cnaes = own)
+    record_build("2026-09", tables = "cnaes", dir = plain)
+    dir <- file.path(root, own, "codigo=9")
+    dir.create(dirname(dir))
+    stopifnot(file.rename(plain, dir))
+    built <- record_build("2026-09", tables = "cnaes", dir = dir)
+    expect_match(built$messages, "Skipping 2 files", all = FALSE)
+    expected <- if (own == 0) character() else "cnaes 2"
+    expect_identical(key_warnings(built), expected, info = paste(own))
+  }
+})
