@@ -137,6 +137,7 @@ cnpj_convert_csv <- function(
   transcoding_seconds <- proc.time()[["elapsed"]] - started
   quote <- function(x) as.character(DBI::dbQuoteString(con, x))
   columns <- paste(paste0(quote(schema$column), ": 'VARCHAR'"), collapse = ", ")
+  # By default, a folder named `uf=SP` in the path replaces the column `uf`.
   reader <- paste0(
     "read_csv([",
     paste(quote(utf8), collapse = ", "),
@@ -150,7 +151,7 @@ cnpj_convert_csv <- function(
     columns,
     "}, force_not_null = [",
     paste(quote(schema$column), collapse = ", "),
-    "], strict_mode = true)"
+    "], strict_mode = true, hive_partitioning = false)"
   )
   source_reader <- reader
   duplicate_rows <- DBI::dbGetQuery(
@@ -254,7 +255,11 @@ cnpj_convert_csv <- function(
   elapsed <- proc.time()[["elapsed"]] - started
   rows <- DBI::dbGetQuery(
     con,
-    paste0("SELECT count(*) AS n FROM read_parquet(", quote(partial), ")")
+    paste0(
+      "SELECT count(*) AS n FROM read_parquet(",
+      quote(partial),
+      ", hive_partitioning = false)"
+    )
   )$n
   metrics <- data.frame(
     table = table,
