@@ -15,7 +15,9 @@ recent local build of the table's source. Remote reads require an explicit
 value.}
 
 \item{dir}{Root directory used by \code{\link[=cnpj_build]{cnpj_build()}}. \code{NULL} uses the same
-default as \code{\link[=cnpj_download]{cnpj_download()}}.}
+default as \code{\link[=cnpj_download]{cnpj_download()}}. A relative path is resolved when the
+connection is created, so a later \code{setwd()} does not change what queries
+read.}
 
 \item{base_url}{Optional HTTP(S) URL of a published build root. When given,
 \code{dir} is not used.}

@@ -35,6 +35,12 @@
 * Fixed `cnpj_build()` skipping a ZIP replaced by one of the same size, with the
   new manifest column `source_crc32`, and leaving the temporary files of killed
   builds on disk (#69).
+* Fixed local queries that read a sibling folder when the path had `*`, `?` or
+  `[`.
+* Fixed queries of a relative `dir`, which read another folder or failed after
+  the working directory changed.
+* Fixed the extra column in queries when a folder in the path had a name like
+  `ano=2026`.
 
 # empresasbr 0.1.0
 
