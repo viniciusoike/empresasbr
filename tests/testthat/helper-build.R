@@ -211,3 +211,109 @@ expect_incomplete <- function(code, table, month, published = FALSE) {
   }
   return(invisible(err))
 }
+
+# Simultaneous builds --------------------------------------------------------
+
+# Tries to lock a month or snapshot from a second R process, as another build
+# would, and waits for the result. `locked` tells whether the process got the
+# lock. If it did, it keeps the lock until `kill()` or the end of the test.
+lock_elsewhere <- function(period_dir, env = parent.frame()) {
+  parquet_dir <- file.path(period_dir, "parquet")
+  dir.create(parquet_dir, showWarnings = FALSE)
+  lock_path <- file.path(parquet_dir, ".lock")
+  work_dir <- withr::local_tempdir(.local_envir = env)
+  script <- file.path(work_dir, "lock.R")
+  result <- file.path(work_dir, "result")
+  # The process also ends by itself, after the test directory is deleted or
+  # after two minutes, so that no failure leaves it running.
+  writeLines(
+    c(
+      "args <- commandArgs(trailingOnly = TRUE)",
+      "lock <- filelock::lock(args[[1]], timeout = 0)",
+      "partial <- paste0(args[[2]], '.partial')",
+      "writeLines(paste(c(!is.null(lock), Sys.getpid())), partial)",
+      "file.rename(partial, args[[2]])",
+      "end <- Sys.time() + 120",
+      "while (!is.null(lock) && file.exists(args[[2]]) && Sys.time() < end) {",
+      "  Sys.sleep(0.1)",
+      "}"
+    ),
+    script
+  )
+  # R CMD check sets R_TESTS, which stops other R processes from starting.
+  withr::local_envvar(
+    R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep),
+    R_TESTS = ""
+  )
+  system2(
+    file.path(R.home("bin"), "Rscript"),
+    c("--vanilla", shQuote(c(script, lock_path, result))),
+    stdout = FALSE,
+    stderr = FALSE,
+    wait = FALSE
+  )
+  deadline <- Sys.time() + 30
+  while (!file.exists(result)) {
+    if (Sys.time() > deadline) {
+      stop("The second R process did not start.")
+    }
+    Sys.sleep(0.02)
+  }
+  state <- as.integer(readLines(result))
+  running <- state[[1]] == 1L
+  locked <- running
+  kill <- function() {
+    if (running) {
+      running <<- FALSE
+      tools::pskill(state[[2]])
+      # The system releases the lock when the process ends.
+      lock <- filelock::lock(lock_path, timeout = 30000)
+      if (is.null(lock)) {
+        stop("The second R process did not end.")
+      }
+      filelock::unlock(lock)
+    }
+    return(invisible(NULL))
+  }
+  withr::defer(kill(), envir = env)
+  return(list(locked = locked, kill = kill))
+}
+
+# Whether another process could start a build of the period now.
+is_free <- function(period_dir) {
+  other <- lock_elsewhere(period_dir)
+  other$kill()
+  return(other$locked)
+}
+
+# The files and folders in the Parquet directory, with their sizes and times. It
+# leaves out the lock file.
+parquet_state <- function(parquet_dir) {
+  files <- list.files(
+    parquet_dir,
+    all.files = TRUE,
+    recursive = TRUE,
+    include.dirs = TRUE
+  )
+  files <- setdiff(files, ".lock")
+  info <- file.info(file.path(parquet_dir, files))
+  return(data.frame(file = files, size = info$size, modified = info$mtime))
+}
+
+# Leaves the files of a killed build in `.tmp`. Returns their paths, with that
+# of a previous Parquet file, which later builds keep, in `previous`.
+leave_tmp_files <- function(parquet_dir) {
+  tmp_dir <- file.path(parquet_dir, ".tmp", "file1a2b")
+  dir.create(file.path(tmp_dir, "duckdb"), recursive = TRUE)
+  dir.create(file.path(parquet_dir, ".tmp", "file3c4d"))
+  leftovers <- c(
+    file.path(tmp_dir, c("file5e6f.csv", "file7a8b.parquet")),
+    file.path(tmp_dir, "duckdb", "duckdb_temp_storage-0.tmp"),
+    file.path(parquet_dir, ".tmp", "file3c4d", "file9c0d.csv")
+  )
+  previous <- file.path(tmp_dir, "previous-1a2b.parquet")
+  for (path in c(leftovers, previous)) {
+    writeLines(basename(path), path)
+  }
+  return(list(leftovers = leftovers, previous = previous))
+}

@@ -23,6 +23,7 @@ test_that("cnpj_build() converts every table and writes a manifest", {
       "table",
       "source_file",
       "source_bytes",
+      "source_crc32",
       "parquet_file",
       "parquet_bytes",
       "rows",
@@ -76,7 +77,10 @@ test_that("cnpj_build() converts every table and writes a manifest", {
     c(unname(fixture_archives), "files.csv", "parquet")
   )
   expect_setequal(
-    list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
+    setdiff(
+      list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
+      ".lock"
+    ),
     c(names(fixture_archives), "manifest.csv")
   )
 })
@@ -96,6 +100,8 @@ test_that("cnpj_build() converts Simples from its ZIP", {
       table = "simples",
       source_file = "Simples.zip",
       source_bytes = file.size(file.path(dir, "2026-09", "Simples.zip")),
+      # The CRC-32 of simples.csv, computed with zlib.
+      source_crc32 = "8ea456f7",
       parquet_file = "simples/simples.parquet",
       parquet_bytes = file.size(path),
       rows = 8,
@@ -963,6 +969,266 @@ test_that("a manifest without table_complete is read and then completed", {
   expect_equal(nrow(cnaes), 1)
 })
 
+# Simultaneous builds --------------------------------------------------------
+
+test_that("a build stops and changes nothing while another one is running", {
+  dir <- local_month_dir()
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  leave_tmp_files(parquet_dir)
+  other <- lock_elsewhere(file.path(dir, "2026-09"))
+  expect_true(other$locked)
+  saved <- file_bytes(manifest_path)
+  state <- parquet_state(parquet_dir)
+
+  # One build has a file to convert and the other has none.
+  for (table in c("motivos", "cnaes")) {
+    err <- tryCatch(
+      record_build("2026-09", tables = table, dir = dir),
+      error = identity
+    )
+    expect_s3_class(err, "error")
+    if (inherits(err, "error")) {
+      expect_match(
+        conditionMessage(err),
+        "another\\s+build"
+      )
+      expect_match(conditionMessage(err), "again")
+    }
+    expect_identical(file_bytes(manifest_path), saved, info = table)
+    expect_identical(parquet_state(parquet_dir), state, info = table)
+  }
+
+  # The tables already built can be read.
+  expect_equal(nrow(collect_table("cnaes", dir = dir)), 1)
+
+  # The lock of a killed build does not block the next one.
+  other$kill()
+  built <- record_build("2026-09", tables = "motivos", dir = dir)
+  expect_equal(built$manifest$rows, 1)
+  expect_identical(saved_manifest(dir)$table, c("cnaes", "motivos"))
+})
+
+test_that("a build blocks others until it returns or fails", {
+  dir <- local_month_dir()
+  month_dir <- file.path(dir, "2026-09")
+  free <- list()
+  build <- function(table) {
+    free <<- list()
+    return(withCallingHandlers(
+      cnpj_build("2026-09", tables = table, dir = dir),
+      message = function(m) {
+        step <- regmatches(
+          conditionMessage(m),
+          regexpr("Skipping|Converting|Built", conditionMessage(m))
+        )
+        if (length(step) == 1L) {
+          free[[step]] <<- is_free(month_dir)
+        }
+        invokeRestart("muffleMessage")
+      }
+    ))
+  }
+  build("cnaes")
+  expect_identical(free, list(Converting = FALSE, Built = FALSE))
+  expect_true(is_free(month_dir))
+  build("cnaes")
+  expect_identical(free, list(Skipping = FALSE, Built = FALSE))
+  expect_true(is_free(month_dir))
+
+  repair <- break_archive(file.path(month_dir, "Motivos.zip"))
+  expect_error(build("motivos"), "integrity check")
+  expect_identical(free, list(Converting = FALSE))
+  expect_true(is_free(month_dir))
+  repair()
+  expect_equal(build("motivos")$rows, 1)
+})
+
+test_that("builds of other months and of ECF snapshots are not blocked", {
+  local_ecf_server()
+  dir <- local_month_dir()
+  file.copy(
+    file.path(local_month_dir("2026-10"), "2026-10"),
+    dir,
+    recursive = TRUE
+  )
+  download_ecf(dir)
+
+  month <- lock_elsewhere(file.path(dir, "2026-09"))
+  expect_error(
+    record_build("2026-09", tables = "cnaes", dir = dir),
+    "another\\s+build"
+  )
+  built <- record_build("2026-10", tables = "cnaes", dir = dir)
+  expect_identical(built$manifest$month, "2026-10")
+  expect_equal(sum(build_ecf(dir)$rows), 23)
+  month$kill()
+
+  lock_elsewhere(file.path(dir, "ecf", "2026-12"))
+  expect_error(build_ecf(dir, overwrite = TRUE), "another\\s+build")
+  built <- record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_identical(built$manifest$month, "2026-09")
+})
+
+# Replaced ZIPs --------------------------------------------------------------
+
+test_that("a monthly ZIP replaced by one of the same size is built again", {
+  dir <- local_month_dir()
+  tables <- c("cnaes", "motivos")
+  zip <- replace_month_archive(dir, "Cnaes.zip", "0000001;Activity A\n")
+  before <- file.info(zip)
+  first <- record_build("2026-09", tables = tables, dir = dir)$manifest
+
+  replace_month_archive(dir, "Cnaes.zip", "0000001;Activity B\n")
+  Sys.setFileTime(zip, before$mtime)
+  expect_identical(file.size(zip), before$size)
+  expect_equal(file.mtime(zip), before$mtime)
+
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 1)
+  expect_match(converted, "Cnaes.zip", fixed = TRUE, all = FALSE)
+  expect_identical(collect_table("cnaes", dir = dir)$descricao, "Activity B")
+  # The CRC-32 of the two texts and of motivos.csv, computed with zlib.
+  expect_identical(first$source_crc32, c("48c55ecd", "b47d34a7"))
+  expect_identical(built$manifest$source_crc32, c("63e80d0e", "b47d34a7"))
+
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_match(built$messages, "Skipping 2 files", all = FALSE)
+})
+
+test_that("a ZIP with several CSVs is built again if any of them changes", {
+  server <- local_ecf_server()
+  dir <- withr::local_tempdir()
+  download_ecf(dir)
+  archive <- "entidades-lucro-presumido.zip"
+  zip <- file.path(dir, "ecf", "2026-12", archive)
+  # Older than the Parquet files, so that the time check finds no change.
+  Sys.setFileTime(zip, Sys.time() - 3600)
+  before <- file.info(zip)
+  crc32 <- function(manifest) {
+    value <- manifest$source_crc32[manifest$source_file == archive]
+    return(unlist(strsplit(as.character(value), " ", fixed = TRUE)))
+  }
+  build_ecf(dir)
+  expected <- c("0b78ee16", "1cb80b4d")
+  entries <- lapply(ecf_archives[[archive]], fixture_text)
+
+  # The first row of each CSV has another number of tax records.
+  changes <- list(
+    c("PRESUMIDO,1", "PRESUMIDO,7"),
+    c("ARBITRADO,3", "ARBITRADO,8")
+  )
+  changed_crc32 <- c("a15924cb", "96ac89c9")
+  for (i in 1:2) {
+    entries[[i]] <- sub(changes[[i]][[1]], changes[[i]][[2]], entries[[i]])
+    serve_ecf_zip(server, archive, entries, "2026-12-05 07:00:00")
+    writeBin(server_bytes(server, ecf_folder, archive), zip)
+    Sys.setFileTime(zip, before$mtime)
+    expect_identical(file.size(zip), before$size)
+    expect_equal(file.mtime(zip), before$mtime)
+
+    built <- suppressWarnings(record_build(
+      tables = "regime_tributario",
+      dir = dir
+    ))
+    converted <- grep("Converting", built$messages, value = TRUE)
+    expect_length(converted, 1)
+    expect_match(converted, archive, fixed = TRUE, all = FALSE)
+    expected[[i]] <- changed_crc32[[i]]
+    expect_identical(crc32(built$manifest), expected)
+    rows <- collect_table("regime_tributario", dir = dir)
+    expect_true(c(7L, 8L)[[i]] %in% rows$quantidade_de_escrituracoes)
+  }
+})
+
+test_that("a month built before source_crc32 existed is not converted again", {
+  dir <- local_month_dir()
+  tables <- c("empresas", "cnaes")
+  original <- record_build("2026-09", tables = tables, dir = dir)$manifest
+  expect_identical(original$source_crc32, c("09842eb2", "d2960381"))
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  paths <- file.path(parquet_dir, original$parquet_file)
+  Sys.setFileTime(paths, as.POSIXct("2026-12-20 10:00:00", tz = "UTC"))
+  modified <- file.mtime(paths)
+  skip_build <- function() {
+    built <- record_build("2026-09", tables = tables, dir = dir)
+    expect_match(built$messages, "Skipping 2 files", all = FALSE)
+    expect_no_match(built$messages, "Converting")
+    expect_identical(file.mtime(paths), modified)
+    return(built$manifest)
+  }
+
+  # An unchanged month keeps its manifest.
+  saved <- file_bytes(manifest_path)
+  expect_identical(skip_build(), original)
+  expect_identical(file_bytes(manifest_path), saved)
+
+  drop_manifest_column(parquet_dir, "source_crc32")
+  expect_equal(nrow(collect_table("empresas", dir = dir)), 1)
+  # The first build finds no column, and the second one finds NA in it.
+  for (i in 1:2) {
+    manifest <- skip_build()
+    expect_identical(manifest$source_crc32, c(NA_character_, NA_character_))
+    others <- setdiff(names(original), "source_crc32")
+    expect_equal(manifest[others], original[others])
+    saved <- saved_manifest(dir)
+    expect_named(saved, names(original))
+    expect_true(all(is.na(saved$source_crc32)))
+    expect_equal(nrow(collect_table("empresas", dir = dir)), 1)
+  }
+
+  built <- record_build(
+    "2026-09",
+    tables = "cnaes",
+    dir = dir,
+    overwrite = TRUE
+  )
+  expect_identical(built$manifest$source_crc32, "d2960381")
+})
+
+# Temporary files of killed builds -------------------------------------------
+
+test_that("a build deletes the temporary files that a killed build left", {
+  dir <- local_month_dir()
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  # The first build converts a file and the second one only skips it.
+  for (step in c("Converting", "Skipping")) {
+    tmp <- leave_tmp_files(parquet_dir)
+    expect_true(all(file.exists(unlist(tmp))))
+    left <- NULL
+    withCallingHandlers(
+      cnpj_build("2026-09", tables = "cnaes", dir = dir),
+      message = function(m) {
+        if (grepl(step, conditionMessage(m))) {
+          left <<- file.exists(tmp$leftovers)
+        }
+        invokeRestart("muffleMessage")
+      }
+    )
+    expect_length(left, length(tmp$leftovers))
+    if (step == "Converting") {
+      # The space is free before the conversion starts.
+      expect_identical(left, rep(FALSE, length(tmp$leftovers)))
+    }
+    # Only the previous Parquet file stays, and no empty folder.
+    expect_identical(
+      list.files(
+        file.path(parquet_dir, ".tmp"),
+        all.files = TRUE,
+        recursive = TRUE,
+        include.dirs = TRUE
+      ),
+      c("file1a2b", "file1a2b/previous-1a2b.parquet"),
+      info = step
+    )
+    expect_identical(readLines(tmp$previous), "previous-1a2b.parquet")
+    unlink(file.path(parquet_dir, ".tmp"), recursive = TRUE)
+  }
+})
+
 # ECF snapshots --------------------------------------------------------------
 
 test_that("cnpj_build() converts the ECF tax regime ZIPs", {
@@ -990,6 +1256,8 @@ test_that("cnpj_build() converts the ECF tax regime ZIPs", {
       table = "regime_tributario",
       source_file = names(ecf_archives),
       source_bytes = file.size(file.path(snapshot_dir, names(ecf_archives))),
+      # The CRC-32 of the CSV fixtures, computed with zlib.
+      source_crc32 = c("2c9db621", "0b78ee16 1cb80b4d", "56e36339"),
       parquet_file = paste0("regime_tributario/", names, ".parquet"),
       parquet_bytes = file.size(paths),
       # Lucro Presumido has two CSVs, with 3 and 6 rows.
@@ -1022,7 +1290,10 @@ test_that("cnpj_build() converts the ECF tax regime ZIPs", {
     c(names(ecf_archives), "files.csv", "parquet")
   )
   expect_setequal(
-    list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
+    setdiff(
+      list.files(parquet_dir, all.files = TRUE, no.. = TRUE),
+      ".lock"
+    ),
     c("regime_tributario", "manifest.csv")
   )
   expect_length(list.files(file.path(parquet_dir, "regime_tributario")), 3)
@@ -1420,6 +1691,8 @@ test_that("cnpj_build() converts the ZIP of immune and exempt entities", {
       table = "imunes_isentas",
       source_file = imunes_archive,
       source_bytes = file.size(file.path(dir, "ecf/2026-12", imunes_archive)),
+      # The CRC-32 of the CSV fixtures, computed with zlib.
+      source_crc32 = "162fe728 e5f84921 b2b5c378",
       parquet_file = parquet_file,
       parquet_bytes = file.size(path),
       # The three CSVs have 5, 10 and 3 rows.
@@ -1436,7 +1709,10 @@ test_that("cnpj_build() converts the ZIP of immune and exempt entities", {
   saved <- utils::read.csv(file.path(parquet_dir, "manifest.csv"))
   expect_equal(saved, built$manifest)
   expect_setequal(
-    list.files(parquet_dir, recursive = TRUE, all.files = TRUE),
+    setdiff(
+      list.files(parquet_dir, recursive = TRUE, all.files = TRUE),
+      ".lock"
+    ),
     c(parquet_file, "manifest.csv")
   )
 
