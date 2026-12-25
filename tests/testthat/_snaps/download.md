@@ -72,7 +72,7 @@
       files <- cnpj_download(tables = c("empresas", "cnaes"), dir = dir)
     Message
       i Skipping 1 complete file.
-      i Downloading 2 files (25 B) to '<dir>/2026-09'.
+      i Downloading 2 files (225 B) to '<dir>/2026-09'.
       v Downloaded 2 files to '<dir>/2026-09'.
 
 # cnpj_download() does not call curl when the month is complete
@@ -95,7 +95,7 @@
     Code
       cnpj_fetch(files, backoff = function(n) 0)
     Message
-      i Downloading 3 files (35 B) to '<dir>'.
+      i Downloading 3 files (335 B) to '<dir>'.
       ! 1 file incomplete; retrying (attempt 2 of 10).
       v Downloaded 3 files to '<dir>'.
 
@@ -104,7 +104,7 @@
     Code
       cnpj_fetch(files, max_tries = 2, backoff = function(n) 0)
     Message
-      i Downloading 3 files (35 B) to '<dir>'.
+      i Downloading 3 files (335 B) to '<dir>'.
       ! 3 files incomplete; retrying (attempt 2 of 2).
     Condition
       Error in `cnpj_fetch()`:

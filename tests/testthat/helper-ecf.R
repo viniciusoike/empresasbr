@@ -102,7 +102,7 @@ imunes_columns <- c(
 # A source server with the ECF folder. The newest `entidades-*.zip` is Imunes e
 # Isentas, from December 2026. As in the source, the folder also holds a file
 # and folders that belong to no table; here they are newer than every ZIP. With
-# `zipped = FALSE`, the ZIPs are short sequences of bytes, for tests that only
+# `zipped = FALSE`, the ZIPs are small and hold no CSV, for tests that only
 # download them.
 local_ecf_server <- function(zipped = TRUE, env = parent.frame()) {
   server <- local_source_server(env = env)
@@ -114,9 +114,9 @@ local_ecf_server <- function(zipped = TRUE, env = parent.frame()) {
     imunes <- file_bytes(file.path(local_imunes_dir(), imunes_archive))
   } else {
     for (i in seq_along(ecf_archives)) {
-      serve_ecf(server, names(ecf_archives)[[i]], rep(as.raw(i), 100 * i))
+      serve_ecf(server, names(ecf_archives)[[i]], zip_bytes(100 * i, fill = i))
     }
-    imunes <- raw(50)
+    imunes <- zip_bytes(150)
   }
   serve_ecf(server, imunes_archive, imunes, "2026-12-08 14:20:30")
   serve_ecf(
@@ -209,13 +209,19 @@ download_ecf <- function(dir, ..., tables = "regime_tributario") {
 
 # Runs cnpj_build() and keeps its messages and warnings, each on one line.
 record_build <- function(...) {
+  recorded <- record_conditions(cnpj_build(...))
+  names(recorded)[names(recorded) == "value"] <- "manifest"
+  return(recorded)
+}
+
+record_conditions <- function(code) {
   messages <- character()
   warnings <- character()
   one_line <- function(condition) {
     return(trimws(gsub("[[:space:]]+", " ", conditionMessage(condition))))
   }
-  manifest <- withCallingHandlers(
-    cnpj_build(...),
+  value <- withCallingHandlers(
+    code,
     message = function(m) {
       messages <<- c(messages, one_line(m))
       invokeRestart("muffleMessage")
@@ -225,7 +231,7 @@ record_build <- function(...) {
       invokeRestart("muffleWarning")
     }
   )
-  return(list(manifest = manifest, messages = messages, warnings = warnings))
+  return(list(value = value, messages = messages, warnings = warnings))
 }
 
 # Builds the CSVs given as the ZIP of immune and exempt entities. Returns the

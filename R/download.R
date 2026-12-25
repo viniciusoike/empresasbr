@@ -8,12 +8,19 @@
 #' @examplesIf interactive()
 #' cnpj_months()
 cnpj_months <- function() {
-  listing <- cnpj_source_listing()
+  return(cnpj_list_months())
+}
+
+cnpj_list_months <- function(max_tries = 10L, call = parent.frame()) {
+  listing <- cnpj_source_listing(max_tries = max_tries)
   months <- listing$name[
     listing$directory & grepl(empresasbr_source$month_pattern, listing$name)
   ]
   if (length(months) == 0L) {
-    cli::cli_abort("The CNPJ source listing contains no monthly folders.")
+    cli::cli_abort(
+      "The CNPJ source listing contains no monthly folders.",
+      call = call
+    )
   }
   return(sort(months))
 }
@@ -33,16 +40,23 @@ cnpj_months <- function() {
 #' @examplesIf interactive()
 #' cnpj_files()
 cnpj_files <- function(month = "latest") {
-  month <- cnpj_resolve_month(month, call = environment())
+  files <- cnpj_list_files(month)
+  files$modified <- NULL
+  return(files)
+}
+
+# The rows of cnpj_files(), with an extra `modified` column.
+cnpj_list_files <- function(month, max_tries = 10L, call = parent.frame()) {
+  month <- cnpj_resolve_month(month, max_tries, call = call)
   listing <- tryCatch(
-    cnpj_source_listing(paste0(month, "/")),
+    cnpj_source_listing(paste0(month, "/"), max_tries = max_tries),
     empresasbr_source_not_found = function(err) {
       cli::cli_abort(
         c(
           "Month {.val {month}} is not available.",
           i = "See {.fn cnpj_months} for the available months."
         ),
-        call = call("cnpj_files")
+        call = call
       )
     }
   )
@@ -62,15 +76,21 @@ cnpj_listed_files <- function(listing, source, month) {
     table = table,
     file = listing$name,
     size = listing$size,
-    url = cnpj_source_url(source, if (entry$monthly) month, listing$name)
+    url = cnpj_source_url(source, if (entry$monthly) month, listing$name),
+    modified = listing$modified
   ))
 }
 
 # Lists the current files of a source that is not monthly, with the snapshot
 # in `month` and an extra `modified` column.
-cnpj_snapshot_files <- function(source, month, call = parent.frame()) {
+cnpj_snapshot_files <- function(
+  source,
+  month,
+  max_tries = 10L,
+  call = parent.frame()
+) {
   cnpj_check_month(month, call = call)
-  listing <- cnpj_source_listing(source = source)
+  listing <- cnpj_source_listing(source = source, max_tries = max_tries)
   listing <- listing[!listing$directory, , drop = FALSE]
   pattern <- cnpj_source_config(source)$snapshot_pattern
   modified <- listing$modified[grepl(pattern, listing$name)]
@@ -90,9 +110,7 @@ cnpj_snapshot_files <- function(source, month, call = parent.frame()) {
       call = call
     )
   }
-  files <- cnpj_listed_files(listing, source, snapshot)
-  files$modified <- listing$modified
-  return(files)
+  return(cnpj_listed_files(listing, source, snapshot))
 }
 
 # Deletes the local files whose modified time in the source changed, so that a
@@ -112,29 +130,61 @@ cnpj_delete_replaced <- function(files, month_dir, call = parent.frame()) {
   unchanged <- (files$modified == recorded) %in% TRUE
   local <- file.exists(file.path(month_dir, files$file))
   replaced <- files$file[local & !unchanged]
-  if (length(replaced) == 0L) {
-    return(invisible(replaced))
+  cnpj_delete_files(
+    file.path(month_dir, replaced),
+    "replaced in the source",
+    call = call
+  )
+  return(invisible(replaced))
+}
+
+cnpj_delete_files <- function(path, reason, call = parent.frame()) {
+  if (length(path) == 0L) {
+    return(invisible(path))
   }
   cli::cli_alert_info(
-    "The source replaced {.file {replaced}}; deleting the old version."
+    "{.file {basename(path)}}: {reason}; deleting the local {cli::qty(path)}cop{?y/ies}."
   )
-  unlink(file.path(month_dir, replaced))
-  kept <- replaced[file.exists(file.path(month_dir, replaced))]
+  unlink(path, expand = FALSE)
+  kept <- path[file.exists(path)]
   if (length(kept) > 0L) {
     cli::cli_abort(
-      "Could not delete the old version of {.file {kept}} in {.path {month_dir}}.",
+      c(
+        "Could not delete {.file {basename(kept)}} in {.path {dirname(kept[[1]])}}.",
+        i = "Delete {cli::qty(kept)}{?it/them} and run {.fn cnpj_download} again."
+      ),
       call = call
     )
   }
-  return(invisible(replaced))
+  return(invisible(path))
 }
 
 #' Download a month of CNPJ data
 #'
 #' Downloads the ZIP files of one month in parallel. Files already complete
 #' are skipped, and partial files resume where they stopped, so running the
-#' function again continues an interrupted download. A file is complete when
-#' its size matches the source listing.
+#' function again continues an interrupted download.
+#'
+#' @section Complete files:
+#' The function checks the selected files before it downloads and after each
+#' attempt. A file is complete when it has the size given by the source listing
+#' and its beginning and end belong to the same ZIP. This check reads only a
+#' few bytes. [cnpj_build()] tests the whole file.
+#'
+#' The function deletes the following files, says so, and downloads them from
+#' the start.
+#'
+#' * Files of any size that are not ZIP files, such as a maintenance page of
+#'   the server.
+#' * Files of the listed size that are damaged ZIP files.
+#' * Files that the source has replaced. For a complete monthly file whose
+#'   modified time differs from the listing, the function compares its last
+#'   bytes with the source. If they are equal, it keeps the file and sets the
+#'   time of the source. If the source does not answer, it keeps the file and
+#'   gives a warning. For the ECF files, a new modified time in the listing is
+#'   enough.
+#'
+#' A ZIP file larger than the listed size stops the download with an error.
 #'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` come from the ECF files, which are
@@ -168,8 +218,10 @@ cnpj_delete_replaced <- function(files, month_dir, call = parent.frame()) {
 #'   snapshot. `NULL` uses the
 #'   `empresasbr.cache_dir` option or, when the option is unset, the user
 #'   cache directory given by [tools::R_user_dir()].
-#' @param max_tries Maximum download attempts per call. Waits between
-#'   attempts grow from 2 seconds to 5 minutes.
+#' @param max_tries Maximum number of attempts. The limit applies to each
+#'   request for the source listing and to the downloads. Waits between
+#'   attempts start at 2 seconds and grow up to 1 minute for the listing and 5
+#'   minutes for the downloads.
 #'
 #' @return Invisibly, a data frame with one row per file of the selected
 #'   tables. It has the columns of [cnpj_files()] and an extra `path` column.
@@ -206,9 +258,9 @@ cnpj_download <- function(
   monthly <- cnpj_source_config(source)$monthly
 
   files <- if (monthly) {
-    cnpj_files(month)
+    cnpj_list_files(month, max_tries)
   } else {
-    cnpj_snapshot_files(source, month)
+    cnpj_snapshot_files(source, month, max_tries)
   }
   month <- files$month[[1L]]
   month_dir <- file.path(cnpj_source_root(source, dir), month)
@@ -223,7 +275,6 @@ cnpj_download <- function(
     file.path(month_dir, "files.csv"),
     row.names = FALSE
   )
-  files$modified <- NULL
   files <- files[files$table %in% tables, , drop = FALSE]
   missing <- setdiff(tables, files$table)
   if (length(missing) > 0L) {
@@ -238,6 +289,7 @@ cnpj_download <- function(
   files$path <- file.path(month_dir, files$file)
   rownames(files) <- NULL
   cnpj_fetch(files, max_tries = max_tries, source_time = monthly)
+  files$modified <- NULL
   return(invisible(files))
 }
 
@@ -316,10 +368,14 @@ cnpj_check_month <- function(month, arg = "month", call = parent.frame()) {
   return(invisible(month))
 }
 
-cnpj_resolve_month <- function(month, call = parent.frame()) {
+cnpj_resolve_month <- function(
+  month,
+  max_tries = 10L,
+  call = parent.frame()
+) {
   cnpj_check_month(month, call = call)
   if (month == "latest") {
-    months <- cnpj_months()
+    months <- cnpj_list_months(max_tries, call = call)
     return(months[[length(months)]])
   }
   return(month)
@@ -335,8 +391,7 @@ cnpj_fetch <- function(
   source_time = TRUE
 ) {
   dir <- dirname(files$path[[1L]])
-  cnpj_check_sizes(files)
-  done <- cnpj_file_size(files$path) == files$size
+  done <- cnpj_check_files(files, source_time)
   if (all(done)) {
     cli::cli_alert_success(
       "{nrow(files)} file{?s} already complete in {.path {dir}}."
@@ -355,6 +410,7 @@ cnpj_fetch <- function(
   result <- NULL
   for (attempt in seq_len(max_tries)) {
     todo <- which(!done)
+    offsets <- cnpj_file_size(files$path[todo])
     result <- curl::multi_download(
       files$url[todo],
       files$path[todo],
@@ -367,10 +423,9 @@ cnpj_fetch <- function(
       failonerror = TRUE,
       filetime = source_time,
       userpwd = paste0(empresasbr_source$share_token, ":"),
-      useragent = "empresasbr (https://github.com/viniciusoike/empresasbr)"
+      useragent = empresasbr_source$user_agent
     )
-    cnpj_check_sizes(files[todo, , drop = FALSE])
-    done[todo] <- cnpj_file_size(files$path[todo]) == files$size[todo]
+    done[todo] <- cnpj_check_files(files[todo, , drop = FALSE], source_time)
     if (all(done)) {
       break
     }
@@ -384,15 +439,82 @@ cnpj_fetch <- function(
 
   if (!all(done)) {
     failed <- files$file[!done]
-    errors <- unique(stats::na.omit(result$error[!result$success %in% TRUE]))
+    unsuccessful <- !result$success %in% TRUE
+    errors <- unique(stats::na.omit(result$error[unsuccessful]))
+    # HTTP status 200 means that the server sent the whole file, or another
+    # page, instead of the rest of the file. curl then leaves the file as it
+    # was.
+    refused <- offsets > 0 & unsuccessful & result$status_code %in% 200L
+    not_resumed <- files$file[todo][refused]
     cli::cli_abort(c(
       "Could not download {length(failed)} file{?s} after {max_tries} attempt{?s}: {.file {failed}}.",
       x = if (length(errors) > 0L) "Last error: {errors[[1]]}",
-      i = "Partial files are kept; run {.fn cnpj_download} again to resume."
+      i = if (length(not_resumed) > 0L) {
+        "The server did not resume {.file {not_resumed}}. If this happens again, delete {?it/them} from {.path {dir}} and run {.fn cnpj_download} to start from the beginning."
+      },
+      i = if (length(setdiff(failed, not_resumed)) > 0L) {
+        "Partial files are kept; run {.fn cnpj_download} again to resume."
+      }
     ))
   }
   cli::cli_alert_success("Downloaded {n_todo} file{?s} to {.path {dir}}.")
   return(invisible(files$path))
+}
+
+# Tells which files are complete, and deletes the ones that are not the listed
+# ZIP. With `source_time = TRUE`, a complete file should have the modified time
+# of the source.
+cnpj_check_files <- function(files, source_time, call = parent.frame()) {
+  not_zip <- vapply(files$path, cnpj_not_zip, logical(1))
+  cnpj_delete_files(files$path[not_zip], "not a ZIP file", call = call)
+  cnpj_check_sizes(files, call = call)
+
+  complete <- which(cnpj_file_size(files$path) == files$size)
+  damaged <- vapply(files$path[complete], cnpj_zip_damaged, logical(1))
+  cnpj_delete_files(files$path[complete[damaged]], "damaged ZIP", call = call)
+  if (source_time) {
+    cnpj_check_versions(files[complete[!damaged], , drop = FALSE], call = call)
+  }
+  return(cnpj_file_size(files$path) == files$size)
+}
+
+# A complete file with another modified time may be a copy or an older version
+# of the same size, so its last bytes are compared with the source.
+cnpj_check_versions <- function(files, call = parent.frame()) {
+  modified <- as.POSIXct(
+    files$modified,
+    format = "%Y-%m-%dT%H:%M:%SZ",
+    tz = "UTC"
+  )
+  delay <- abs(as.numeric(file.mtime(files$path)) - as.numeric(modified))
+  suspect <- which(delay > 2)
+  same <- vapply(
+    suspect,
+    function(i) {
+      return(cnpj_matches_source(
+        files$path[[i]],
+        files$url[[i]],
+        files$size[[i]]
+      ))
+    },
+    logical(1)
+  )
+  # The next call then needs no request for these files.
+  confirmed <- suspect[same %in% TRUE]
+  Sys.setFileTime(files$path[confirmed], modified[confirmed])
+  unknown <- files$file[suspect[is.na(same)]]
+  if (length(unknown) > 0L) {
+    cli::cli_warn(
+      "Could not check whether {.file {unknown}} {?is/are} the current version; keeping the local {cli::qty(unknown)}cop{?y/ies}.",
+      call = call
+    )
+  }
+  cnpj_delete_files(
+    files$path[suspect[same %in% FALSE]],
+    "replaced in the source",
+    call = call
+  )
+  return(invisible(files))
 }
 
 cnpj_check_sizes <- function(files, call = parent.frame()) {

@@ -28,7 +28,7 @@ test_that("PROPFIND retries empty 200 and malformed 207 responses", {
     listing_response()
   ))
   result <- cnpj_source_listing(backoff = function(n) 0)
-  expect_named(result, c("name", "size", "directory"))
+  expect_named(result, c("name", "size", "directory", "modified"))
   expect_identical(result$name, c("2026-09", "Estabelecimentos0.zip"))
   expect_equal(result$size, c(NA_real_, 1234))
   expect_identical(result$directory, c(TRUE, FALSE))
