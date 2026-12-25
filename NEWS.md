@@ -25,6 +25,8 @@
 * Fixed `cnpj_build()` skipping a ZIP replaced by one of the same size, with the
   new manifest column `source_crc32`, and leaving the temporary files of killed
   builds on disk (#69).
+* Fixed `cnpj_build()` failing on files whose first record has a line break
+  inside a field that differs from the line ending of the file (#70).
 
 # empresasbr 0.1.0
 
