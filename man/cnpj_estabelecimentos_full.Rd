@@ -25,10 +25,14 @@ Returns a lazy table of \code{estabelecimentos} joined with \code{empresas} by
 municipality code (\code{\link[=cnpj_add_ibge]{cnpj_add_ibge()}}) and code labels (\code{\link[=cnpj_add_labels]{cnpj_add_labels()}}).
 Establishments without a company row keep \code{NA} in the company columns. A
 \code{cnpj_basico} that appears more than once in \code{empresas} repeats its
-establishments once per company row. The function stops if the build of
-\code{estabelecimentos}, \code{empresas} or a lookup table did not finish.
+establishments once per company row.
 }
 \details{
+The function needs \code{estabelecimentos}, \code{empresas} and all the lookup tables of
+the month. It stops if one of them is missing or its build did not finish. It
+also stops if a lookup table has a code in more than one row, because the
+labels would repeat establishments. The error names the table and the code.
+
 The table holds its own connection open. Disconnect it after collecting the
 results with \code{DBI::dbDisconnect(dbplyr::remote_con(query))}.
 }

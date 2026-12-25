@@ -18,6 +18,16 @@
   files, damaged ZIP files and older versions of the same size.
 * Fixed `cnpj_download()` to apply `max_tries` to the requests for the source
   listing.
+* Fixed `cnpj_add_cnpj()`, which joined the remaining parts when one was `NA`.
+  The `cnpj` is now `NA` (#64).
+* Changed the `cnpj_add_*()` helpers to keep the columns that `x` already has,
+  add the missing ones and stop when there is none to add (#66).
+* Changed `cnpj_estabelecimentos_full()` and `cnpj_add_labels()` to say how to
+  get the lookup tables that are missing (#66).
+* Changed `cnpj_add_labels()` and `cnpj_estabelecimentos_full()` to stop when a
+  lookup table has a code in more than one row, instead of repeating rows (#67).
+* Fixed the missing country labels of `pais` codes without leading zeros, such
+  as `23` for `023` (#68).
 * Fixed remote reads on machines without DuckDB's httpfs extension, which the
   package now installs when a remote read needs it.
 * Fixed simultaneous builds of one month, which could lose manifest rows.

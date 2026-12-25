@@ -8,7 +8,7 @@ cnpj_add_labels(x)
 }
 \arguments{
 \item{x}{A lazy table from \code{\link[=cnpj_tbl]{cnpj_tbl()}} or \code{\link[=cnpj_connect]{cnpj_connect()}}. Its connection
-must hold the lookup tables that the labels need.}
+must hold the lookup tables of the labels to add.}
 }
 \value{
 A lazy table with the added columns.
@@ -27,7 +27,26 @@ The labelled columns are \code{cnae_fiscal}, \code{natureza_juridica},
 \code{qualificacao_responsavel}, \code{qualificacao_socio},
 \code{qualificacao_representante_legal}, \code{situacao_cadastral}, \code{matriz_filial}
 and \code{porte_empresa}.
+
+The function never changes a label that \code{x} already has. It adds the labels
+that are missing, and stops if there are none to add.
 }
+\section{Country codes}{
+
+The source writes some country codes without their leading zeros. A \code{pais} of
+one or two digits gets the label of the code with three digits, so \code{23} gets
+the label of \code{023}. Empty values, \code{0} and \code{00} get \code{NA}. The \code{pais} column
+itself does not change.
+}
+
+\section{Repeated codes}{
+
+The labels never change the number of rows of \code{x}. The function stops if a
+lookup table that it needs has a code in more than one row, and the error
+names the table and the code. To add the other labels, remove the column with
+that code from \code{x} first.
+}
+
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 query <- cnpj_tbl("estabelecimentos")

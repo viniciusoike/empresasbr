@@ -24,6 +24,9 @@ individual microentrepreneurs. Companies that are not in \code{simples} get \cod
 The result has the same rows as \code{x}. All establishments of a company get the
 values of the company. If \code{simples} has different values for a company, the
 column has both, as \verb{N; S}.
+
+The function never changes an option that \code{x} already has. If \code{x} has one of
+the two columns, it adds the other. If \code{x} has both, it stops.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
