@@ -88,11 +88,14 @@ default as <code><a href="cnpj_download.html">cnpj_download()</a></code>.</p></d
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>Invisibly, the manifest rows for the selected tables: a data frame
 with the columns <code>month</code>, <code>table</code>, <code>source_file</code>, <code>source_bytes</code>,
-<code>parquet_file</code> (relative to the Parquet directory), <code>parquet_bytes</code>,
-<code>rows</code>, <code>invalid_dates</code>, <code>nul_bytes</code>, <code>duplicate_rows</code>, <code>blank_rows</code>,
-<code>padded_codes</code>, <code>table_complete</code> and <code>md5</code>. <code>padded_codes</code> is <code>NA</code> for files
-built before the column existed. <code>table_complete</code> is <code>TRUE</code> in the returned
-rows, because the build finished. For ECF files, <code>month</code> holds the snapshot.</p>
+<code>source_crc32</code>, <code>parquet_file</code> (relative to the Parquet directory),
+<code>parquet_bytes</code>, <code>rows</code>, <code>invalid_dates</code>, <code>nul_bytes</code>, <code>duplicate_rows</code>,
+<code>blank_rows</code>, <code>padded_codes</code>, <code>table_complete</code> and <code>md5</code>. <code>source_crc32</code> is
+the CRC-32 of the CSV in the ZIP, in hexadecimal. For a ZIP with several
+CSVs, it holds their values in the order of the ZIP, separated by spaces.
+<code>source_crc32</code> and <code>padded_codes</code> are <code>NA</code> for files built before these
+columns existed. <code>table_complete</code> is <code>TRUE</code> in the returned rows, because
+the build finished. For ECF files, <code>month</code> holds the snapshot.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -109,15 +112,36 @@ its exact copies are dropped.</p>
 <code>manifest.csv</code> with the source file, row count, number of invalid dates and
 NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
 file. Files already in the manifest are skipped when their size and checksum
-match and their source metadata is unchanged. Rebuilds keep the previous
-Parquet file until its replacement is ready. After the build, the function
-reports rows per table and the share of invalid dates, and warns about empty
-files and duplicated keys. <code><a href="cnpj_duplicates.html">cnpj_duplicates()</a></code> returns those rows.</p>
+match and their source ZIP is unchanged. A ZIP replaced by another of the
+same size is converted again, because the CRC-32 of its CSV differs. Files
+built before the manifest recorded the CRC-32 skip this comparison. Rebuilds
+keep the previous Parquet file until its replacement is ready. After the
+build, the function reports rows per table and the share of invalid dates,
+and warns about empty files and duplicated keys. <code><a href="cnpj_duplicates.html">cnpj_duplicates()</a></code> returns
+those rows.</p>
 <p>If a build stops after it converts some files of a table, <code>table_complete</code> is
 <code>FALSE</code> in all manifest rows of that table, and queries do not read it. Call
 <code>cnpj_build()</code> again to convert the remaining files and complete the table. If
 a build stops before it converts any file of a table, the previous version
 stays available.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="simultaneous-builds">Simultaneous builds<a class="anchor" aria-label="anchor" href="#simultaneous-builds"></a></h2>
+
+
+<p>Only one build at a time can use the Parquet directory of a month or ECF
+snapshot. If another R process is building there, <code>cnpj_build()</code> stops with an
+error and changes nothing. Different months and snapshots can be built at the
+same time, and queries work during a build. The build locks the file
+<code>parquet/.lock</code>, which stays on disk and does not block later builds.</p>
+<p>A call for monthly and ECF tables runs two builds, one after the other. If the
+second one stops, the first one stays complete.</p>
+<p>A build that is killed can leave its temporary files in a folder named
+<code>parquet/.tmp/build-*</code>. The next build deletes these folders, unless <code>.tmp</code> is
+a symbolic link. It deletes nothing else in <code>.tmp</code>. Files named
+<code>previous-*.parquet</code> are previous versions that a build could not put back in
+place. Other folders come from older versions of the package, and you can
+delete them if you need no file in them.</p>
     </div>
     <div class="section level2">
     <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>
