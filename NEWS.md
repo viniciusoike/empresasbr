@@ -27,6 +27,8 @@
   builds on disk (#69).
 * Fixed `cnpj_build()` failing on files whose first record has a line break
   inside a field that differs from the line ending of the file (#70).
+* Clarified in `?cnpj_duplicates` and `?cnpj_build` how the build compares
+  copies, and when identical rows can remain (#72).
 
 # empresasbr 0.1.0
 

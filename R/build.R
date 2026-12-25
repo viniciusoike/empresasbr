@@ -11,11 +11,17 @@
 #' CNAE codes that lost their leading zero in `imunes_isentas`, and it drops NUL
 #' bytes, which some text fields use as padding. Identifiers stay as character.
 #'
-#' Within each source file, rows that share a key lose two kinds of duplicate:
-#' exact copies, and blank rows when the key also has a complete row. A row is
-#' blank when every column outside the key is empty, zero or `NA`. Rows with
-#' the same key and different values are kept. `socios` has no key, so only
-#' its exact copies are dropped.
+#' Within each ZIP file, rows that share a key lose two kinds of duplicate:
+#' exact copies, and blank rows when the key also has a row that is not blank. A
+#' row is blank when every column outside the key is empty, zero or `NA`. All
+#' other rows that share a key are kept. `socios` has no key, so only its exact
+#' copies are dropped.
+#'
+#' Copies are compared as text, after the encoding is converted and NUL bytes
+#' are dropped, and before dates, numbers and CNAE codes are converted.
+#' Identical rows can therefore remain, because their source text differed or
+#' because they come from different ZIP files. For example, the dates `0`,
+#' `00000000` and empty in `simples` all become `NA`.
 #'
 #' Parquet files are written to `<dir>/<month>/parquet/<table>/`, next to a
 #' `manifest.csv` with the source file, row count, number of invalid dates and

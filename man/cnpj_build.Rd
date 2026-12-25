@@ -45,11 +45,17 @@ encoding, column types, invalid dates (which become \code{NA}), decimal commas a
 CNAE codes that lost their leading zero in \code{imunes_isentas}, and it drops NUL
 bytes, which some text fields use as padding. Identifiers stay as character.
 
-Within each source file, rows that share a key lose two kinds of duplicate:
-exact copies, and blank rows when the key also has a complete row. A row is
-blank when every column outside the key is empty, zero or \code{NA}. Rows with
-the same key and different values are kept. \code{socios} has no key, so only
-its exact copies are dropped.
+Within each ZIP file, rows that share a key lose two kinds of duplicate:
+exact copies, and blank rows when the key also has a row that is not blank. A
+row is blank when every column outside the key is empty, zero or \code{NA}. All
+other rows that share a key are kept. \code{socios} has no key, so only its exact
+copies are dropped.
+
+Copies are compared as text, after the encoding is converted and NUL bytes
+are dropped, and before dates, numbers and CNAE codes are converted.
+Identical rows can therefore remain, because their source text differed or
+because they come from different ZIP files. For example, the dates \code{0},
+\code{00000000} and empty in \code{simples} all become \code{NA}.
 
 Parquet files are written to \verb{<dir>/<month>/parquet/<table>/}, next to a
 \code{manifest.csv} with the source file, row count, number of invalid dates and

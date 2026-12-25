@@ -26,12 +26,21 @@ collecting the results with \code{DBI::dbDisconnect(dbplyr::remote_con(query))}.
 }
 \description{
 Returns the rows whose key appears more than once in the selected month.
-\code{\link[=cnpj_build]{cnpj_build()}} drops exact copies and blank rows with a duplicated key, so
-the remaining duplicates have conflicting values or come from different
-source files. The build keeps every such row and warns about them; this
-function shows them.
+Within each ZIP file, \code{\link[=cnpj_build]{cnpj_build()}} drops exact copies, and blank rows when
+the key also has a row that is not blank. It keeps all other rows that share
+a key and warns about them. This function shows them.
 }
 \details{
+Some of these rows have different values, and others can be identical. The
+build compares copies as text, after it converts the encoding and drops NUL
+bytes, and before it converts dates, numbers and CNAE codes. Identical rows
+can therefore remain in two cases.
+\itemize{
+\item Their source text differed. For example, the dates \code{0}, \code{00000000} and
+empty in \code{simples} all become \code{NA}.
+\item They come from different ZIP files.
+}
+
 The keys are \code{cnpj_basico} for \code{empresas} and \code{simples}; \code{cnpj_basico},
 \code{cnpj_ordem} and \code{cnpj_dv} for \code{estabelecimentos}; \code{ano}, \code{cnpj} and
 \code{cnpj_da_scp} for \code{regime_tributario}; \code{cnpj}, \code{cod_scp}, \code{dt_ini} and
