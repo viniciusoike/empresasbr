@@ -226,6 +226,31 @@ test_that("cnpj_estabelecimentos_full() joins companies, codes and labels", {
   expect_false("socios" %in% DBI::dbListTables(dbplyr::remote_con(query)))
 })
 
+test_that("cnpj_estabelecimentos_full() stops at an incomplete table", {
+  # It joins the companies, and the lookup tables for the labels.
+  archives <- c(
+    estabelecimentos = "Estabelecimentos1.zip",
+    empresas = "Empresas1.zip",
+    cnaes = "Cnaes2.zip"
+  )
+  for (table in names(archives)) {
+    dir <- local_incomplete_month(archives[table], tables = all_tables)
+    drop_sources(file.path(dir, "2026-09"))
+    expect_incomplete(
+      cnpj_estabelecimentos_full(dir = dir),
+      table,
+      "2026-09"
+    )
+    local_published_build(dir)
+    expect_incomplete(
+      cnpj_estabelecimentos_full("2026-09", base_url = published_url),
+      table,
+      "2026-09",
+      published = TRUE
+    )
+  }
+})
+
 # Simples and tax regime ------------------------------------------------------
 
 # A directory with the 2026-09 month and an ECF snapshot with both tables, all

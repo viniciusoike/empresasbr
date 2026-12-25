@@ -22,21 +22,31 @@ local builds, \code{NULL} opens the most recent snapshot if there is one, and
 snapshot, and \code{"latest"} is not accepted.}
 }
 \value{
-A DuckDB DBI connection with views for the tables in the manifest
-of the month and in the manifest of the ECF snapshot.
+A DuckDB DBI connection with views for the complete tables in the
+manifest of the month and in the manifest of the ECF snapshot.
 }
 \description{
-Opens a DuckDB connection with one view per table in the selected month's
-manifest. Views read the Parquet files when queried; they do not copy data
-into DuckDB. A local build needs only its \code{parquet} directory and manifest,
-not the source ZIP files. For remote data, \code{base_url} points to a directory
-containing \verb{<month>/parquet/manifest.csv} and the paths listed in it.
+Opens a DuckDB connection with one view per complete table in the selected
+month's manifest. Views read the Parquet files when queried; they do not copy
+data into DuckDB. A local build needs only its \code{parquet} directory and
+manifest, not the source ZIP files. For remote data, \code{base_url} points to a
+directory containing \verb{<month>/parquet/manifest.csv} and the paths listed in
+it.
 }
 \details{
 Keep the connection open while using lazy tables, then call
 \code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads use DuckDB's \code{httpfs}
 extension and require an HTTP server that supports byte-range requests.
 }
+\section{Incomplete tables}{
+
+A table is incomplete if its build stopped before the last file. The
+connection leaves out incomplete tables, and a warning names them. For a
+local build, the warning also gives the \code{\link[=cnpj_build]{cnpj_build()}} call that finishes
+them. The function stops if no table is complete. Builds made before the
+manifest had the \code{table_complete} column open without this check.
+}
+
 \section{ECF snapshots}{
 
 \code{regime_tributario} and \code{imunes_isentas} are not monthly. \code{\link[=cnpj_build]{cnpj_build()}}

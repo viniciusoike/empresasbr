@@ -395,7 +395,8 @@ cnpj_cnaes_secundarias <- function(x) {
 #' municipality code ([cnpj_add_ibge()]) and code labels ([cnpj_add_labels()]).
 #' Establishments without a company row keep `NA` in the company columns. A
 #' `cnpj_basico` that appears more than once in `empresas` repeats its
-#' establishments once per company row.
+#' establishments once per company row. The function stops if the build of
+#' `estabelecimentos`, `empresas` or a lookup table did not finish.
 #'
 #' The table holds its own connection open. Disconnect it after collecting the
 #' results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
@@ -418,7 +419,14 @@ cnpj_estabelecimentos_full <- function(
   base_url = NULL
 ) {
   files <- cnpj_query_files(month, dir, base_url)
-  con <- cnpj_connect_tables(files, c("estabelecimentos", "empresas"))
+  # The labels need the lookup tables, so an incomplete one stops the query. If
+  # one is not in the manifest, cnpj_add_labels() gives the error.
+  tables <- c(
+    "estabelecimentos",
+    "empresas",
+    intersect(cnpj_lookup_tables, files$table)
+  )
+  con <- cnpj_connect_tables(files, tables, dir, base_url)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
   result <- dplyr::tbl(con, "estabelecimentos") |>

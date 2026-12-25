@@ -1,14 +1,22 @@
 #' Connect to built CNPJ Parquet files
 #'
-#' Opens a DuckDB connection with one view per table in the selected month's
-#' manifest. Views read the Parquet files when queried; they do not copy data
-#' into DuckDB. A local build needs only its `parquet` directory and manifest,
-#' not the source ZIP files. For remote data, `base_url` points to a directory
-#' containing `<month>/parquet/manifest.csv` and the paths listed in it.
+#' Opens a DuckDB connection with one view per complete table in the selected
+#' month's manifest. Views read the Parquet files when queried; they do not copy
+#' data into DuckDB. A local build needs only its `parquet` directory and
+#' manifest, not the source ZIP files. For remote data, `base_url` points to a
+#' directory containing `<month>/parquet/manifest.csv` and the paths listed in
+#' it.
 #'
 #' Keep the connection open while using lazy tables, then call
 #' [DBI::dbDisconnect()] when finished. Remote reads use DuckDB's `httpfs`
 #' extension and require an HTTP server that supports byte-range requests.
+#'
+#' @section Incomplete tables:
+#' A table is incomplete if its build stopped before the last file. The
+#' connection leaves out incomplete tables, and a warning names them. For a
+#' local build, the warning also gives the [cnpj_build()] call that finishes
+#' them. The function stops if no table is complete. Builds made before the
+#' manifest had the `table_complete` column open without this check.
 #'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` are not monthly. [cnpj_build()]
@@ -29,8 +37,8 @@
 #'   `"latest"` stops if there is none. For remote builds, `NULL` opens no
 #'   snapshot, and `"latest"` is not accepted.
 #'
-#' @return A DuckDB DBI connection with views for the tables in the manifest
-#'   of the month and in the manifest of the ECF snapshot.
+#' @return A DuckDB DBI connection with views for the complete tables in the
+#'   manifest of the month and in the manifest of the ECF snapshot.
 #' @export
 #' @examplesIf interactive()
 #' con <- cnpj_connect()
@@ -55,7 +63,48 @@ cnpj_connect <- function(
       cnpj_query_files(ecf, dir, base_url, source = "ecf", arg = "ecf")
     )
   }
-  return(cnpj_connect_files(files))
+
+  incomplete <- unique(files$table[files$incomplete])
+  if (length(incomplete) > 0L) {
+    hint <- if (is.null(base_url)) cnpj_finish_hint(files, incomplete, dir)
+    build <- if (is.null(base_url)) "local build" else "published build"
+    if (all(files$incomplete)) {
+      cli::cli_abort(c(
+        "No table is complete in the {build} for {.val {unique(files$month)}}.",
+        i = hint
+      ))
+    }
+    cli::cli_warn(c(
+      "Left out {.val {incomplete}}, because {?its/their} {build} is incomplete.",
+      i = hint
+    ))
+  }
+  return(cnpj_connect_files(files[!files$incomplete, , drop = FALSE]))
+}
+
+# The advice to finish incomplete tables of a local build. Monthly and ECF tables
+# need separate cnpj_build() calls.
+cnpj_finish_hint <- function(files, tables, dir) {
+  calls <- vapply(
+    cnpj_table_sources(tables),
+    function(tables) {
+      month <- files$month[match(tables[[1]], files$table)]
+      return(paste0(
+        "cnpj_build(month = ",
+        deparse1(month),
+        ", tables = ",
+        deparse1(tables),
+        ")"
+      ))
+    },
+    character(1)
+  )
+  same_dir <- if (!is.null(dir)) " with the same {.arg dir}"
+  return(cli::format_inline(paste0(
+    "Run {.code {unname(calls)}}",
+    same_dir,
+    " to finish the build."
+  )))
 }
 
 cnpj_connect_files <- function(files) {
@@ -90,6 +139,11 @@ cnpj_connect_files <- function(files) {
 #' `DBI::dbDisconnect(dbplyr::remote_con(query))`. That connection also holds
 #' the month's lookup tables, which [cnpj_add_labels()] uses.
 #'
+#' The function stops if the build of `table` did not finish. For a local build,
+#' the error gives the [cnpj_build()] call that finishes it. `"latest"` does not
+#' fall back to an older month. If a lookup table is incomplete, the connection
+#' leaves it out.
+#'
 #' @param table One CNPJ table name. See [cnpj_download()] for the table names.
 #' @param month A month in `YYYY-MM` format, or an ECF snapshot for
 #'   `regime_tributario` and `imunes_isentas`. `"latest"` selects the most
@@ -113,7 +167,7 @@ cnpj_tbl <- function(table, month = "latest", dir = NULL, base_url = NULL) {
   }
   source <- names(cnpj_table_sources(table))
   files <- cnpj_query_files(month, dir, base_url, source = source)
-  con <- cnpj_connect_tables(files, table)
+  con <- cnpj_connect_tables(files, table, dir, base_url)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
   view <- as.character(DBI::dbQuoteIdentifier(con, table))
@@ -132,8 +186,15 @@ cnpj_lookup_tables <- c(
 )
 
 # Connects to the selected tables plus the small lookup tables, so that
-# cnpj_add_labels() works on lazy tables from cnpj_tbl().
-cnpj_connect_tables <- function(files, tables, call = parent.frame()) {
+# cnpj_add_labels() works on lazy tables from cnpj_tbl(). Stops if a selected
+# table is incomplete, and leaves out the other incomplete tables.
+cnpj_connect_tables <- function(
+  files,
+  tables,
+  dir,
+  base_url,
+  call = parent.frame()
+) {
   missing <- setdiff(tables, files$table)
   if (length(missing) > 0L) {
     cli::cli_abort(
@@ -141,7 +202,20 @@ cnpj_connect_tables <- function(files, tables, call = parent.frame()) {
       call = call
     )
   }
-  keep <- files$table %in% c(tables, cnpj_lookup_tables)
+  incomplete <- intersect(tables, files$table[files$incomplete])
+  if (length(incomplete) > 0L) {
+    build <- if (is.null(base_url)) "local build" else "published build"
+    hint <- if (is.null(base_url)) cnpj_finish_hint(files, incomplete, dir)
+    month <- files$month[[1]]
+    cli::cli_abort(
+      c(
+        "{cli::qty(incomplete)}Table{?s} {.val {incomplete}} {?is/are} incomplete in the {build} for {.val {month}}.",
+        i = hint
+      ),
+      call = call
+    )
+  }
+  keep <- files$table %in% c(tables, cnpj_lookup_tables) & !files$incomplete
   return(cnpj_connect_files(files[keep, , drop = FALSE]))
 }
 
@@ -217,9 +291,13 @@ cnpj_query_files <- function(
   if (anyDuplicated(manifest$parquet_file)) {
     cli::cli_abort("The Parquet manifest lists a file more than once.")
   }
+  # Older manifests lack `table_complete`, so their tables count as complete.
+  stopped <- manifest$table[manifest$table_complete %in% FALSE]
+  incomplete <- manifest$table %in% stopped
   if (is.null(base_url)) {
     paths <- file.path(parquet_dir, manifest$parquet_file)
-    if (!all(file.exists(paths))) {
+    # No query reads an incomplete table, so its files may be missing.
+    if (!all(file.exists(paths[!incomplete]))) {
       cli::cli_abort(
         "The Parquet manifest lists missing files in {.path {parquet_dir}}."
       )
@@ -227,7 +305,12 @@ cnpj_query_files <- function(
   } else {
     paths <- paste0(parquet_dir, "/", manifest$parquet_file)
   }
-  return(data.frame(table = manifest$table, path = paths))
+  return(data.frame(
+    month = manifest$month,
+    table = manifest$table,
+    path = paths,
+    incomplete = incomplete
+  ))
 }
 
 cnpj_read_remote_manifest <- function(url) {

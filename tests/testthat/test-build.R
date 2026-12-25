@@ -31,12 +31,14 @@ test_that("cnpj_build() converts every table and writes a manifest", {
       "duplicate_rows",
       "blank_rows",
       "padded_codes",
+      "table_complete",
       "md5"
     )
   )
   expect_equal(manifest$duplicate_rows, rep(0, 10))
   expect_equal(manifest$blank_rows, rep(0, 10))
   expect_equal(manifest$padded_codes, rep(0, 10))
+  expect_identical(manifest$table_complete, rep(TRUE, 10))
   expect_identical(manifest$table, names(fixture_archives))
   expect_identical(
     manifest$parquet_file,
@@ -102,6 +104,7 @@ test_that("cnpj_build() converts Simples from its ZIP", {
       duplicate_rows = 0,
       blank_rows = 0,
       padded_codes = 0,
+      table_complete = TRUE,
       md5 = unname(tools::md5sum(path))
     )
   )
@@ -781,6 +784,185 @@ test_that("a month built before padded_codes existed is not converted again", {
   expect_equal(collect_table("empresas", dir = dir), empresas)
 })
 
+# Interrupted builds ---------------------------------------------------------
+
+test_that("the manifest marks a table complete only with its last file", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  states <- record_manifests(dir)
+  built <- record_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
+  # Cnaes.zip comes between the two files of empresas in the listing.
+  expect_identical(
+    states(),
+    list(
+      "Empresas0.zip FALSE",
+      c("Empresas0.zip FALSE", "Cnaes.zip TRUE"),
+      c("Empresas0.zip TRUE", "Cnaes.zip TRUE", "Empresas1.zip TRUE")
+    )
+  )
+  expect_identical(built$manifest$table_complete, rep(TRUE, 3))
+})
+
+test_that("an interrupted build continues with the missing file", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  repair <- break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
+  fail_build("2026-09", tables = "empresas", dir = dir)
+  expect_identical(completeness(saved_manifest(dir)), "Empresas0.zip FALSE")
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+
+  # The build of another table does not change the rows of this one.
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_identical(
+    completeness(saved_manifest(dir)),
+    c("Empresas0.zip FALSE", "Cnaes.zip TRUE")
+  )
+
+  repair()
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 1)
+  expect_match(converted, "Empresas1.zip", fixed = TRUE)
+  expect_identical(
+    completeness(built$manifest),
+    c("Empresas0.zip TRUE", "Empresas1.zip TRUE")
+  )
+  expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
+})
+
+test_that("a rebuild that stops midway leaves the table incomplete", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  record_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
+  repair <- break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
+  fail_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+  # The old version of Empresas1.zip is not part of the new build.
+  expect_identical(
+    completeness(saved_manifest(dir)),
+    c("Empresas0.zip FALSE", "Cnaes.zip TRUE")
+  )
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+
+  # A new call converts the file that the rebuild did not reach, even without
+  # `overwrite`, so the table never mixes old and new files.
+  repair()
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 1)
+  expect_match(converted, "Empresas1.zip", fixed = TRUE)
+  expect_identical(built$manifest$table_complete, c(TRUE, TRUE))
+  expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
+})
+
+test_that("a manifest that fails on the last file leaves the table incomplete", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  manifest_path <- file.path(dir, "2026-09", "parquet", "manifest.csv")
+  rename <- base::file.rename
+  writes <- 0
+  local_mocked_bindings(
+    file.rename = function(from, to) {
+      if (identical(to, manifest_path)) {
+        writes <<- writes + 1
+        if (writes == 2) {
+          return(FALSE)
+        }
+      }
+      return(rename(from, to))
+    },
+    .package = "base"
+  )
+  expect_error(
+    record_build("2026-09", tables = "empresas", dir = dir),
+    "Could not publish the manifest"
+  )
+  expect_identical(completeness(saved_manifest(dir)), "Empresas0.zip FALSE")
+  expect_incomplete(cnpj_tbl("empresas", dir = dir), "empresas", "2026-09")
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  expect_identical(built$manifest$table_complete, c(TRUE, TRUE))
+})
+
+test_that("a rebuild that fails on its first file keeps the previous table", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  original <- record_build("2026-09", tables = "empresas", dir = dir)$manifest
+  parquet_dir <- file.path(dir, "2026-09", "parquet")
+  manifest_path <- file.path(parquet_dir, "manifest.csv")
+  saved <- file_bytes(manifest_path)
+  break_archive(file.path(dir, "2026-09", "Empresas0.zip"))
+  fail_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+
+  expect_identical(file_bytes(manifest_path), saved)
+  expect_identical(
+    completeness(saved_manifest(dir)),
+    c("Empresas0.zip TRUE", "Empresas1.zip TRUE")
+  )
+  paths <- file.path(parquet_dir, original$parquet_file)
+  expect_identical(unname(tools::md5sum(paths)), original$md5)
+  expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
+})
+
+test_that("a rebuild drops a file that left the listing, even if it stops", {
+  extra <- c(empresas = "Empresas1.zip", empresas = "Empresas2.zip")
+  dir <- local_month_dir(extra = extra)
+  record_build("2026-09", tables = "empresas", dir = dir)
+  listing_path <- file.path(dir, "2026-09", "files.csv")
+  original <- file_bytes(listing_path)
+  listing <- utils::read.csv(listing_path)
+  listing <- listing[listing$file != "Empresas2.zip", ]
+  utils::write.csv(listing, listing_path, row.names = FALSE)
+  repair <- break_archive(file.path(dir, "2026-09", "Empresas1.zip"))
+  fail_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+  expect_identical(completeness(saved_manifest(dir)), "Empresas0.zip FALSE")
+
+  # The file returns to the listing. Its Parquet file is from the older build.
+  repair()
+  writeBin(original, listing_path)
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  converted <- grep("Converting", built$messages, value = TRUE)
+  expect_length(converted, 2)
+  expect_match(converted, "Empresas2.zip", fixed = TRUE, all = FALSE)
+  expect_identical(built$manifest$table_complete, rep(TRUE, 3))
+})
+
+test_that("a complete table never has a file that left the listing", {
+  dir <- local_month_dir(
+    extra = c(empresas = "Empresas1.zip", empresas = "Empresas2.zip")
+  )
+  record_build("2026-09", tables = "empresas", dir = dir)
+  path <- file.path(dir, "2026-09", "files.csv")
+  listing <- utils::read.csv(path)
+  listing <- listing[listing$file != "Empresas2.zip", ]
+  utils::write.csv(listing, path, row.names = FALSE)
+
+  states <- record_manifests(dir)
+  record_build("2026-09", tables = "empresas", dir = dir, overwrite = TRUE)
+  expect_length(states(), 2)
+  # The table is incomplete with or without the row of the old file.
+  expect_match(states()[[1]], " FALSE$")
+  expect_identical(
+    states()[[2]],
+    c("Empresas0.zip TRUE", "Empresas1.zip TRUE")
+  )
+})
+
+test_that("a manifest without table_complete is read and then completed", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  tables <- c("empresas", "cnaes")
+  record_build("2026-09", tables = tables, dir = dir)
+  drop_manifest_column(file.path(dir, "2026-09", "parquet"), "table_complete")
+  expect_no_warning(con <- cnpj_connect(dir = dir))
+  expect_setequal(DBI::dbListTables(con), tables)
+  DBI::dbDisconnect(con, shutdown = TRUE)
+  expect_equal(nrow(collect_table("empresas", dir = dir)), 2)
+
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  expect_match(built$messages, "Skipping 2 files", all = FALSE)
+  expect_no_match(built$messages, "Converting")
+  # The table that was not selected stays unknown, and can be read.
+  expect_identical(
+    completeness(saved_manifest(dir)),
+    c("Empresas0.zip TRUE", "Cnaes.zip NA", "Empresas1.zip TRUE")
+  )
+  expect_no_warning(cnaes <- collect_table("cnaes", dir = dir))
+  expect_equal(nrow(cnaes), 1)
+})
+
 # ECF snapshots --------------------------------------------------------------
 
 test_that("cnpj_build() converts the ECF tax regime ZIPs", {
@@ -817,6 +999,7 @@ test_that("cnpj_build() converts the ECF tax regime ZIPs", {
       duplicate_rows = 0,
       blank_rows = 0,
       padded_codes = 0,
+      table_complete = TRUE,
       md5 = unname(tools::md5sum(paths))
     )
   )
@@ -1049,12 +1232,10 @@ test_that("a CSV with another header stops the build and publishes nothing", {
     manifest <- utils::read.csv(
       file.path(built_dir, "ecf", "2026-12", "parquet", "manifest.csv")
     )
-    expect_equal(
-      manifest[manifest$source_file == archive, ],
-      original,
-      ignore_attr = TRUE,
-      info = info
-    )
+    # The build replaced Lucro Arbitrado before it stopped, so the manifest
+    # lists only the files of the new build.
+    expect_false(archive %in% manifest$source_file, info = info)
+    expect_false(any(manifest$table_complete), info = info)
   }
 })
 
@@ -1248,6 +1429,7 @@ test_that("cnpj_build() converts the ZIP of immune and exempt entities", {
       duplicate_rows = 0,
       blank_rows = 0,
       padded_codes = 3,
+      table_complete = TRUE,
       md5 = unname(tools::md5sum(path))
     )
   )

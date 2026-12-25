@@ -101,3 +101,113 @@ replace_month_archive <- function(dir, archive, text) {
 }
 
 all_tables <- names(empresasbr_source$sources$cnpj$file_patterns)
+
+# Interrupted builds ---------------------------------------------------------
+
+# Overwrites a ZIP with zeros and keeps its size, so that a build fails when it
+# reaches the file. Returns a function that repairs the ZIP.
+break_archive <- function(zip) {
+  bytes <- file_bytes(zip)
+  writeBin(raw(length(bytes)), zip)
+  return(function() writeBin(bytes, zip))
+}
+
+# Runs a build that must stop at a broken ZIP.
+fail_build <- function(...) {
+  return(invisible(testthat::expect_error(
+    record_build(...),
+    "integrity check"
+  )))
+}
+
+# A directory with a month in which the build of `tables` stopped at `archive`,
+# the last file of the listing.
+local_incomplete_month <- function(
+  archive = c(empresas = "Empresas1.zip"),
+  tables = c("empresas", "cnaes"),
+  env = parent.frame()
+) {
+  dir <- local_month_dir(extra = archive, env = env)
+  break_archive(file.path(dir, "2026-09", archive))
+  fail_build("2026-09", tables = tables, dir = dir)
+  return(dir)
+}
+
+# Leaves only the `parquet` folder of a month or snapshot.
+drop_sources <- function(period_dir) {
+  zips <- list.files(period_dir, pattern = "[.]zip$", full.names = TRUE)
+  return(unlink(c(zips, file.path(period_dir, "files.csv"))))
+}
+
+saved_manifest <- function(dir, period = "2026-09") {
+  return(utils::read.csv(file.path(dir, period, "parquet", "manifest.csv")))
+}
+
+# The source file and `table_complete` of each manifest row, as one string.
+completeness <- function(manifest) {
+  return(paste(manifest$source_file, manifest$table_complete))
+}
+
+# Records the completeness of the manifest on disk after each write, which is
+# what a build killed at that point leaves. Returns a function that gives the
+# distinct states so far.
+record_manifests <- function(dir, env = parent.frame()) {
+  path <- file.path(dir, "2026-09", "parquet", "manifest.csv")
+  states <- list()
+  rename <- base::file.rename
+  testthat::local_mocked_bindings(
+    file.rename = function(from, to) {
+      renamed <- rename(from, to)
+      if (identical(to, path)) {
+        states[[length(states) + 1L]] <<- completeness(saved_manifest(dir))
+      }
+      return(renamed)
+    },
+    .package = "base",
+    .env = env
+  )
+  return(function() unique(states))
+}
+
+# Removes a column from a manifest, as in the builds made before it existed.
+drop_manifest_column <- function(parquet_dir, column) {
+  path <- file.path(parquet_dir, "manifest.csv")
+  manifest <- utils::read.csv(path, colClasses = "character")
+  manifest[[column]] <- NULL
+  utils::write.csv(manifest, path, row.names = FALSE)
+  return(invisible(path))
+}
+
+# The cnpj_build() calls that an error message suggests.
+hinted_builds <- function(err) {
+  text <- conditionMessage(err)
+  return(regmatches(text, gregexpr("cnpj_build\\([^`\n]+\\)", text))[[1]])
+}
+
+# Expects `code` to stop because the build of `table` did not finish. The error
+# for a local build gives the call that finishes it. A user cannot finish a
+# published build, so that error gives no call.
+expect_incomplete <- function(code, table, month, published = FALSE) {
+  err <- tryCatch(code, error = identity)
+  testthat::expect_s3_class(err, "error")
+  if (!inherits(err, "error")) {
+    return(invisible(err))
+  }
+  message <- conditionMessage(err)
+  testthat::expect_match(message, table, fixed = TRUE)
+  testthat::expect_match(message, month, fixed = TRUE)
+  hints <- hinted_builds(err)
+  if (published) {
+    testthat::expect_match(message, "publish", ignore.case = TRUE)
+    testthat::expect_match(message, "complete", ignore.case = TRUE)
+    testthat::expect_length(hints, 0)
+    return(invisible(err))
+  }
+  testthat::expect_length(hints, 1)
+  for (hint in hints) {
+    call <- match.call(cnpj_build, str2lang(hint))
+    testthat::expect_identical(call$month, month)
+    testthat::expect_identical(eval(call$tables), table)
+  }
+  return(invisible(err))
+}

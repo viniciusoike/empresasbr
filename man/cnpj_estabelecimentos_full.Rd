@@ -25,7 +25,8 @@ Returns a lazy table of \code{estabelecimentos} joined with \code{empresas} by
 municipality code (\code{\link[=cnpj_add_ibge]{cnpj_add_ibge()}}) and code labels (\code{\link[=cnpj_add_labels]{cnpj_add_labels()}}).
 Establishments without a company row keep \code{NA} in the company columns. A
 \code{cnpj_basico} that appears more than once in \code{empresas} repeats its
-establishments once per company row.
+establishments once per company row. The function stops if the build of
+\code{estabelecimentos}, \code{empresas} or a lookup table did not finish.
 }
 \details{
 The table holds its own connection open. Disconnect it after collecting the

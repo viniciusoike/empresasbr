@@ -110,8 +110,9 @@ locally.
 ## Query several tables
 
 `cnpj_connect()` opens one connection with a view per table in the month's
-manifest. Use `dplyr::tbl()` on it for each table, and disconnect the
-connection when you finish.
+manifest. It leaves out tables whose build did not finish, with a warning.
+Use `dplyr::tbl()` on it for each table, and disconnect the connection when
+you finish.
 
 ```{r}
 con <- cnpj_connect(month = "2026-11")

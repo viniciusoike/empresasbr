@@ -26,6 +26,12 @@
 #' reports rows per table and the share of invalid dates, and warns about empty
 #' files and duplicated keys. [cnpj_duplicates()] returns those rows.
 #'
+#' If a build stops after it converts some files of a table, `table_complete` is
+#' `FALSE` in all manifest rows of that table, and queries do not read it. Call
+#' `cnpj_build()` again to convert the remaining files and complete the table. If
+#' a build stops before it converts any file of a table, the previous version
+#' stays available.
+#'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` are built from the ECF snapshot that
 #' [cnpj_download()] stores in `<dir>/ecf/<YYYY-MM>/`. Their Parquet files and
@@ -52,8 +58,9 @@
 #'   with the columns `month`, `table`, `source_file`, `source_bytes`,
 #'   `parquet_file` (relative to the Parquet directory), `parquet_bytes`,
 #'   `rows`, `invalid_dates`, `nul_bytes`, `duplicate_rows`, `blank_rows`,
-#'   `padded_codes` and `md5`. `padded_codes` is `NA` for files built before the
-#'   column existed. For ECF files, `month` holds the snapshot.
+#'   `padded_codes`, `table_complete` and `md5`. `padded_codes` is `NA` for files
+#'   built before the column existed. `table_complete` is `TRUE` in the returned
+#'   rows, because the build finished. For ECF files, `month` holds the snapshot.
 #' @export
 #' @examplesIf interactive()
 #' cnpj_download(tables = "cnaes")
@@ -185,6 +192,16 @@ cnpj_build <- function(
       manifest[manifest$parquet_file != row$parquet_file, , drop = FALSE],
       row
     )
+    # Every write leaves a correct manifest, in case the build stops. A table
+    # with files still to convert is incomplete, and it loses the rows of their
+    # previous versions, so that the next build converts them.
+    waiting <- files[todo[-seq_len(k)], , drop = FALSE]
+    manifest <- cnpj_update_tables(
+      manifest,
+      tables = file$table,
+      done = setdiff(files$parquet_file, waiting$parquet_file),
+      complete = !file$table %in% waiting$table
+    )
     tryCatch(
       cnpj_write_manifest(manifest, parquet_dir, month_dir),
       error = function(error) {
@@ -205,17 +222,27 @@ cnpj_build <- function(
     unlink(previous)
   }
 
-  manifest <- manifest[
-    !manifest$table %in% tables | manifest$parquet_file %in% files$parquet_file,
-    ,
-    drop = FALSE
-  ]
+  manifest <- cnpj_update_tables(
+    manifest,
+    tables = tables,
+    done = files$parquet_file,
+    complete = TRUE
+  )
   cnpj_write_manifest(manifest, parquet_dir, month_dir)
 
   result <- manifest[match(files$parquet_file, manifest$parquet_file), ]
   rownames(result) <- NULL
   cnpj_report(result, manifest, parquet_dir, con)
   return(invisible(result))
+}
+
+# Sets `table_complete` for tables and keeps only their rows for the Parquet
+# files in `done`. This drops files that left the source listing.
+cnpj_update_tables <- function(manifest, tables, done, complete) {
+  kept <- !manifest$table %in% tables | manifest$parquet_file %in% done
+  manifest <- manifest[kept, , drop = FALSE]
+  manifest$table_complete[manifest$table %in% tables] <- complete
+  return(manifest)
 }
 
 cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
@@ -246,6 +273,8 @@ cnpj_build_file <- function(file, month, month_dir, parquet_dir, tmp_dir, con) {
     duplicate_rows = metrics$duplicate_rows,
     blank_rows = metrics$blank_rows,
     padded_codes = metrics$padded_codes,
+    # cnpj_build() sets it to TRUE with the last file of the table.
+    table_complete = FALSE,
     md5 = md5
   )
   ready <- TRUE
@@ -374,6 +403,7 @@ cnpj_manifest_columns <- c(
   duplicate_rows = "numeric",
   blank_rows = "numeric",
   padded_codes = "numeric",
+  table_complete = "logical",
   md5 = "character"
 )
 
@@ -386,17 +416,18 @@ cnpj_read_manifest <- function(parquet_dir) {
   manifest <- utils::read.csv(path, colClasses = "character")
   # Manifests from older builds lack some columns. Their files get NA counts.
   # Files without duplicate or blank counts are rebuilt. A missing
-  # `padded_codes` causes no rebuild.
+  # `padded_codes` or `table_complete` causes no rebuild.
   for (column in names(cnpj_manifest_columns)) {
     value <- manifest[[column]]
     if (is.null(value)) {
       value <- rep(NA, nrow(manifest))
     }
-    manifest[[column]] <- if (cnpj_manifest_columns[[column]] == "numeric") {
-      as.numeric(value)
-    } else {
-      as.character(value)
-    }
+    manifest[[column]] <- switch(
+      cnpj_manifest_columns[[column]],
+      numeric = as.numeric(value),
+      logical = as.logical(value),
+      character = as.character(value)
+    )
   }
   return(manifest[, names(cnpj_manifest_columns), drop = FALSE])
 }
