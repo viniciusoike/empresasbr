@@ -82,6 +82,24 @@ from an agent. When a change affects real-data handling, such as encodings,
 layouts, deduplication or the manifest, the PR says so. Vinicius then decides
 whether to dispatch `build-month.yaml` before merging.
 
+## macOS CI pilot
+
+Pull requests and pushes to `main` run Linux and Windows checks and Air.
+The same workflow runs the macOS ARM64 check on Wednesdays and on demand.
+Use the on-demand check for changes that affect macOS and before tagging a
+release or submitting to CRAN. Select the branch with the candidate commit
+in **Actions → R CMD check → Run workflow**, or run:
+
+```sh
+gh workflow run R-CMD-check.yaml --ref <candidate-branch>
+```
+
+Confirm the run checked the candidate commit and passed. If GitHub reports
+that a hosted runner never acquired the job, retry that job once. Record a
+second capacity cancellation separately from a check that ran and failed.
+Track macOS runner acquisition and time to complete PR checks over four weeks
+before deciding whether to use this workflow elsewhere.
+
 ## Review checklist
 
 The reviewer and CodeRabbit both use this list.
