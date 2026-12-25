@@ -898,10 +898,12 @@ test_that("the helpers check the columns of their input", {
       companies,
       dplyr::all_of(stats::setNames("razao_social", column))
     )
-    message <- error_text(cnpj_add_simples(taken))
-    expect_match(message, column, fixed = TRUE)
+    # One of the two columns is not enough to stop.
     other <- setdiff(c("opcao_simples", "opcao_mei"), column)
-    expect_no_match(message, other, fixed = TRUE)
+    expect_identical(
+      colnames(cnpj_add_simples(taken)),
+      c(colnames(taken), other)
+    )
   }
   expect_error(
     cnpj_add_regime(
@@ -939,5 +941,527 @@ test_that("the helpers work on a published build", {
       opcao_mei = "N",
       regime_tributario = "ISENTO DO IRPJ; LUCRO PRESUMIDO"
     )
+  )
+})
+
+# Missing parts, existing columns and lookup codes -----------------------------
+
+# Replaces a lookup table of local_derived_con(). By default, the label of a
+# code is the code after the table name, as in "paises 105".
+write_lookup <- function(con, table, codigo, descricao = paste(table, codigo)) {
+  lookup <- data.frame(codigo = codigo, descricao = descricao)
+  DBI::dbWriteTable(con, table, lookup, overwrite = TRUE)
+  return(invisible(lookup))
+}
+
+# Writes `data` to the connection and returns its lazy table.
+write_input <- function(con, data, name = "input") {
+  DBI::dbWriteTable(con, name, data, overwrite = TRUE)
+  return(dplyr::tbl(con, name))
+}
+
+# Collects a lazy table as a data frame, in the order of the columns in `...`.
+collect_by <- function(query, ...) {
+  rows <- dplyr::collect(dplyr::arrange(query, dplyr::pick(...)))
+  return(as.data.frame(rows))
+}
+
+# Expects `message` to have each of `words`, and none of `absent`, as a whole
+# word. `cnpj` does not match in `cnpj_basico`.
+expect_words <- function(message, words, absent = character()) {
+  for (word in words) {
+    expect_match(message, paste0("\\b", word, "\\b"), perl = TRUE)
+  }
+  for (word in absent) {
+    expect_no_match(message, paste0("\\b", word, "\\b"), perl = TRUE)
+  }
+  return(invisible(message))
+}
+
+test_that("cnpj_add_cnpj() gives NA when a part is missing", {
+  con <- local_derived_con()
+  parts <- data.frame(
+    id = 1:6,
+    cnpj_basico = c("00012345", NA, "00012345", "00012345", NA, "00067890"),
+    cnpj_ordem = c("0001", "0001", NA, "0001", NA, "0002"),
+    cnpj_dv = c("09", "09", "09", NA, NA, "05")
+  )
+  result <- collect_by(cnpj_add_cnpj(write_input(con, parts)), "id")
+  expect_identical(
+    result$cnpj,
+    c("00012345000109", NA, NA, NA, NA, "00067890000205")
+  )
+  expect_identical(result[names(parts)], parts)
+})
+
+test_that("cnpj_add_cnpj() keeps leading zeros and letters", {
+  con <- local_derived_con()
+  parts <- data.frame(
+    id = 1:3,
+    cnpj_basico = c("00000000", "12ABC345", "0A000001"),
+    cnpj_ordem = c("0001", "01DE", "0001"),
+    cnpj_dv = c("91", "35", "00")
+  )
+  result <- collect_by(cnpj_add_cnpj(write_input(con, parts)), "id")
+  expect_identical(
+    result$cnpj,
+    c("00000000000191", "12ABC34501DE35", "0A000001000100")
+  )
+})
+
+test_that("cnpj_add_simples() gives NA to a company without options", {
+  con <- local_regime_con()
+  # The first company has no value, the second has no opcao_mei, and the third
+  # has a missing value next to the others.
+  companies <- c("56000001", "56000002", "56000003")
+  DBI::dbWriteTable(
+    con,
+    "simples",
+    data.frame(
+      cnpj_basico = rep(companies, c(2, 1, 3)),
+      opcao_simples = c(NA, NA, "S", "S", NA, "N"),
+      opcao_mei = c(NA, NA, NA, NA, "N", NA)
+    ),
+    overwrite = TRUE
+  )
+  query <- write_input(con, data.frame(cnpj_basico = companies)) |>
+    cnpj_add_simples()
+  expect_identical(
+    company_values(query, "opcao_simples"),
+    c("56000001" = NA, "56000002" = "S", "56000003" = "N; S")
+  )
+  expect_identical(
+    company_values(query, "opcao_mei"),
+    c("56000001" = NA, "56000002" = NA, "56000003" = "N")
+  )
+})
+
+test_that("cnpj_add_cnpj() and cnpj_add_ibge() stop if their column exists", {
+  con <- local_derived_con()
+  establishments <- dplyr::tbl(con, "estabelecimentos")
+  helpers <- list(cnpj = cnpj_add_cnpj, municipio_ibge = cnpj_add_ibge)
+  for (column in names(helpers)) {
+    helper <- helpers[[column]]
+    # The column can come from the user or from an earlier call.
+    taken <- dplyr::rename(
+      establishments,
+      dplyr::all_of(stats::setNames("matriz_filial", column))
+    )
+    expect_words(error_text(helper(taken)), column)
+    expect_words(error_text(helper(helper(establishments))), column)
+  }
+})
+
+test_that("cnpj_add_labels() stops if every label exists", {
+  con <- local_derived_con()
+  companies <- dplyr::tbl(con, "empresas")
+  labels <- c(
+    "natureza_juridica_descricao",
+    "qualificacao_responsavel_descricao",
+    "porte_empresa_descricao"
+  )
+  expect_words(error_text(cnpj_add_labels(cnpj_add_labels(companies))), labels)
+
+  # The lookup tables do not matter, because there is no label to add.
+  labelled <- dplyr::collect(cnpj_add_labels(companies))
+  other <- local_derived_con()
+  query <- write_input(other, as.data.frame(labelled))
+  write_lookup(other, "naturezas", c("2062", "2062"))
+  DBI::dbRemoveTable(other, "qualificacoes")
+  expect_words(error_text(cnpj_add_labels(query)), labels)
+})
+
+test_that("cnpj_add_labels() adds only the labels that are missing", {
+  con <- local_derived_con()
+  # The existing labels are not next to their codes, and differ from the ones
+  # in the lookup tables and in the RFB layout.
+  input <- data.frame(
+    pais_descricao = c("mine", NA),
+    situacao_cadastral = c("02", "08"),
+    pais = c("105", "105"),
+    motivo_situacao_cadastral = c("00", "01"),
+    id = 1:2,
+    situacao_cadastral_descricao = c("open", NA)
+  )
+  result <- collect_by(cnpj_add_labels(write_input(con, input)), "id")
+  expect_identical(
+    names(result),
+    c(
+      "pais_descricao",
+      "situacao_cadastral",
+      "pais",
+      "motivo_situacao_cadastral",
+      "motivo_situacao_cadastral_descricao",
+      "id",
+      "situacao_cadastral_descricao"
+    )
+  )
+  expect_identical(
+    result$motivo_situacao_cadastral_descricao,
+    c("SEM MOTIVO", "EXTINCAO")
+  )
+  expect_identical(result[names(input)], input)
+})
+
+test_that("cnpj_add_labels() adds company labels after a join", {
+  con <- local_derived_con()
+  labelled <- dplyr::tbl(con, "estabelecimentos") |>
+    cnpj_add_labels()
+  joined <- labelled |>
+    dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico")
+  first <- collect_by(joined, "cnpj_basico", "cnpj_ordem")
+  result <- collect_by(cnpj_add_labels(joined), "cnpj_basico", "cnpj_ordem")
+  expect_identical(
+    names(result),
+    c(
+      colnames(labelled),
+      "razao_social",
+      "natureza_juridica",
+      "natureza_juridica_descricao",
+      "qualificacao_responsavel",
+      "qualificacao_responsavel_descricao",
+      "porte_empresa",
+      "porte_empresa_descricao"
+    )
+  )
+  # The labels of the first call stay.
+  expect_identical(result[names(first)], first)
+  nature <- "Sociedade Empres\u00e1ria Limitada"
+  expect_identical(result$natureza_juridica_descricao, c(nature, nature, NA))
+  expect_identical(
+    result$porte_empresa_descricao,
+    c("MICRO EMPRESA", "MICRO EMPRESA", NA)
+  )
+})
+
+test_that("cnpj_add_labels() needs only the lookup tables of new labels", {
+  con <- local_derived_con()
+  labelled <- as.data.frame(dplyr::collect(
+    cnpj_add_labels(dplyr::tbl(con, "estabelecimentos"))
+  ))
+  query <- write_input(con, labelled) |>
+    dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico")
+  for (table in c("cnaes", "motivos", "municipios", "paises")) {
+    DBI::dbRemoveTable(con, table)
+  }
+  result <- collect_by(cnpj_add_labels(query), "cnpj_basico", "cnpj_ordem")
+  expect_identical(
+    result$qualificacao_responsavel_descricao,
+    c("S\u00f3cio-Administrador", "S\u00f3cio-Administrador", NA)
+  )
+
+  # A lookup table that a missing label needs is still required.
+  DBI::dbRemoveTable(con, "naturezas")
+  expect_words(
+    error_text(cnpj_add_labels(query)),
+    "naturezas",
+    absent = c("cnaes", "motivos", "municipios", "paises")
+  )
+})
+
+test_that("cnpj_add_simples() adds the option that is missing", {
+  con <- local_regime_con()
+  options <- list(
+    opcao_simples = c("00012345" = "S", "00067890" = NA),
+    opcao_mei = c("00012345" = "N", "00067890" = NA)
+  )
+  for (column in names(options)) {
+    other <- setdiff(names(options), column)
+    input <- data.frame(
+      cnpj_basico = c("00012345", "00067890"),
+      existing = c("mine", NA),
+      last = c("a", "b")
+    )
+    names(input)[[2]] <- column
+    query <- cnpj_add_simples(write_input(con, input))
+    result <- collect_by(query, "cnpj_basico")
+    expect_identical(names(result), c(names(input), other))
+    expect_identical(result[names(input)], input)
+    expect_identical(company_values(query, other), options[[other]])
+  }
+})
+
+test_that("cnpj_add_labels() says how to get missing lookup tables", {
+  con <- local_derived_con()
+  DBI::dbRemoveTable(con, "cnaes")
+  DBI::dbRemoveTable(con, "paises")
+  # `estabelecimentos` does not need this one.
+  DBI::dbRemoveTable(con, "naturezas")
+  message <- error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos")))
+  expect_words(
+    message,
+    c("cnaes", "paises"),
+    absent = c("motivos", "municipios", "naturezas", "qualificacoes")
+  )
+  expect_words(message, c("cnpj_build", "cnpj_tbl", "cnpj_connect"))
+})
+
+test_that("cnpj_add_labels() stops at a repeated lookup code", {
+  establishment_lookups <- c("cnaes", "motivos", "municipios", "paises")
+  # The rows of the repeated code have different labels, then the same label.
+  for (labels in list(c("A", "B", "C"), c("A", "A", "C"))) {
+    con <- local_derived_con()
+    write_lookup(con, "paises", c("105", "105", "249"), labels)
+    expect_words(
+      error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos"))),
+      c("paises", "105"),
+      absent = c("249", setdiff(establishment_lookups, "paises"))
+    )
+  }
+})
+
+test_that("cnpj_add_labels() names every table with repeated codes", {
+  con <- local_derived_con()
+  write_lookup(con, "cnaes", c("4711301", "6201501", "4711301"))
+  write_lookup(con, "paises", c("249", "105", "023", "249", "105", "105"))
+  # `estabelecimentos` does not need this one.
+  write_lookup(con, "naturezas", c("2062", "2062"))
+  expect_words(
+    error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos"))),
+    c("cnaes", "4711301", "paises", "105", "249"),
+    absent = c("6201501", "023", "motivos", "municipios", "naturezas", "2062")
+  )
+})
+
+test_that("a repeated code stops the labels even if `x` does not have it", {
+  con <- local_derived_con()
+  write_lookup(con, "motivos", c("00", "01", "77", "77"))
+  expect_words(
+    error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos"))),
+    c("motivos", "77"),
+    absent = c("00", "01")
+  )
+})
+
+test_that("the error shows repeated codes as text", {
+  con <- local_derived_con()
+  # cli would run the code between braces.
+  write_lookup(con, "paises", c("{stop('ran')}", "{stop('ran')}"))
+  message <- error_text(cnpj_add_labels(dplyr::tbl(con, "estabelecimentos")))
+  expect_match(message, "paises", fixed = TRUE)
+  expect_match(message, "{stop('ran')}", fixed = TRUE)
+})
+
+test_that("a missing lookup code is not a repeated code", {
+  con <- local_derived_con()
+  establishments <- dplyr::tbl(con, "estabelecimentos")
+  write_lookup(con, "paises", c(NA, "105", NA))
+  result <- establishments |>
+    dplyr::mutate(pais = dplyr::na_if(.data$pais, "")) |>
+    cnpj_add_labels() |>
+    collect_by("cnpj_basico", "cnpj_ordem")
+  expect_identical(result$pais_descricao, c(NA, "paises 105", NA))
+
+  write_lookup(con, "paises", c(NA, "105", NA, "105"))
+  expect_words(
+    error_text(cnpj_add_labels(establishments)),
+    c("paises", "105"),
+    absent = c("NA", "NULL")
+  )
+})
+
+test_that("a repeated code in a lookup table without use gives no error", {
+  con <- local_derived_con()
+  # No column of `estabelecimentos` uses these tables.
+  write_lookup(con, "naturezas", c("2062", "2062"))
+  write_lookup(con, "qualificacoes", c("49", "49"))
+  result <- dplyr::tbl(con, "estabelecimentos") |>
+    cnpj_add_labels() |>
+    collect_by("cnpj_basico", "cnpj_ordem")
+  expect_identical(result$cnpj_ordem, c("0001", "0002", "0001"))
+  expect_identical(result$pais_descricao, c(NA, "BRASIL", NA))
+})
+
+test_that("a repeated code gives no error if the label exists", {
+  con <- local_derived_con()
+  write_lookup(con, "naturezas", c("2062", "2062"))
+  companies <- dplyr::tbl(con, "empresas") |>
+    dplyr::mutate(natureza_juridica_descricao = "mine")
+  result <- collect_by(cnpj_add_labels(companies), "cnpj_basico")
+  expect_identical(result$cnpj_basico, c("00012345", "00067890"))
+  expect_identical(result$natureza_juridica_descricao, c("mine", "mine"))
+  expect_identical(result$porte_empresa_descricao, c("MICRO EMPRESA", NA))
+
+  # Another missing label uses the same table as an existing one.
+  write_lookup(con, "naturezas", "2062")
+  write_lookup(con, "qualificacoes", c("49", "50", "49"))
+  partners <- dplyr::tbl(con, "empresas") |>
+    dplyr::mutate(
+      qualificacao_responsavel_descricao = "mine",
+      qualificacao_socio = "50"
+    )
+  expect_words(
+    error_text(cnpj_add_labels(partners)),
+    c("qualificacoes", "49"),
+    absent = "50"
+  )
+})
+
+test_that("cnpj_add_labels() keeps the rows of `x` and stays lazy", {
+  con <- local_derived_con()
+  # Identical rows, and codes without a label.
+  input <- data.frame(
+    situacao_cadastral = c("02", "02", "02", "99", NA),
+    municipio = c("7107", "7107", "7107", "0000", NA)
+  )
+  query <- cnpj_add_labels(write_input(con, input))
+  expect_s3_class(query, "tbl_sql")
+  result <- collect_by(query, "situacao_cadastral")
+  expect_identical(result$situacao_cadastral, input$situacao_cadastral)
+  expect_identical(result$municipio_descricao, rep(c("SAO PAULO", NA), 3:2))
+
+  # A change of the table after the call appears in the result.
+  DBI::dbExecute(con, "DELETE FROM input WHERE situacao_cadastral = '02'")
+  result <- collect_by(query, "situacao_cadastral")
+  expect_identical(result$situacao_cadastral, c("99", NA))
+})
+
+test_that("short country codes get the label of the padded code", {
+  con <- local_derived_con()
+  # "010" is what a four-digit code would become if it were cut.
+  write_lookup(con, "paises", c("000", "005", "010", "023", "069", "105"))
+  expected <- c(
+    "23" = "paises 023",
+    "69" = "paises 069",
+    "5" = "paises 005",
+    "05" = "paises 005",
+    # Not in the lookup table, padded or not.
+    "42" = NA,
+    "7" = NA,
+    # No country.
+    " " = NA,
+    "0" = NA,
+    "00" = NA,
+    # Three digits, as in the lookup table.
+    "000" = "paises 000",
+    "005" = "paises 005",
+    "105" = "paises 105",
+    "999" = NA,
+    # Four digits.
+    "0105" = NA
+  )
+  codes <- names(expected)
+  codes[codes == " "] <- ""
+  input <- data.frame(
+    id = seq_len(length(codes) + 1L),
+    pais = c(codes, NA),
+    uf = "SP"
+  )
+  result <- collect_by(cnpj_add_labels(write_input(con, input)), "id")
+  # The source values stay, and there is no other new column.
+  expect_identical(names(result), c("id", "pais", "pais_descricao", "uf"))
+  expect_identical(result[names(input)], input)
+  expect_identical(result$pais_descricao, c(unname(expected), NA))
+})
+
+test_that("numeric country codes keep the rows of `x`", {
+  con <- local_derived_con()
+  write_lookup(con, "paises", c("000", "005", "023", "105"))
+  for (type in c("integer", "double")) {
+    input <- data.frame(id = 1:6, pais = c(5, 23, 105, 42, 0, NA))
+    storage.mode(input$pais) <- type
+    result <- collect_by(cnpj_add_labels(write_input(con, input)), "id")
+    expect_identical(result[names(input)], input)
+    expect_identical(
+      result$pais_descricao,
+      c("paises 005", "paises 023", "paises 105", NA, NA, NA),
+      info = type
+    )
+  }
+})
+
+test_that("only country codes are padded", {
+  con <- local_derived_con()
+  lookups <- c(
+    motivo_situacao_cadastral = "motivos",
+    cnae_fiscal = "cnaes",
+    municipio = "municipios",
+    natureza_juridica = "naturezas",
+    qualificacao_responsavel = "qualificacoes",
+    qualificacao_socio = "qualificacoes",
+    qualificacao_representante_legal = "qualificacoes"
+  )
+  for (table in unique(lookups)) {
+    write_lookup(con, table, c("02", "002", "0002", "0000002"))
+  }
+  # The RFB layout has these codes with a zero, as in "02".
+  columns <- c(names(lookups), "situacao_cadastral", "porte_empresa")
+  codes <- rep(list("2"), length(columns))
+  names(codes) <- columns
+  codes$porte_empresa <- "1"
+  result <- as.data.frame(dplyr::collect(
+    cnpj_add_labels(write_input(con, as.data.frame(codes)))
+  ))
+  expect_identical(nrow(result), 1L)
+  for (column in columns) {
+    expect_identical(
+      result[[paste0(column, "_descricao")]],
+      NA_character_,
+      info = column
+    )
+  }
+})
+
+test_that("cnpj_estabelecimentos_full() names lookup tables not built", {
+  dir <- local_month_dir()
+  missing <- c("cnaes", "paises")
+  record_build("2026-09", tables = setdiff(all_tables, missing), dir = dir)
+  built <- setdiff(cnpj_lookup_tables, missing)
+
+  # "latest" is the default, and the error gives the month.
+  message <- error_text(cnpj_estabelecimentos_full(dir = dir))
+  expect_words(message, c(missing, "2026-09", "cnpj_build"), absent = built)
+  # The user did not give `x`.
+  expect_words(message, character(), absent = "x")
+
+  local_published_build(dir)
+  message <- error_text(
+    cnpj_estabelecimentos_full("2026-09", base_url = published_url)
+  )
+  # The user cannot build a published month.
+  expect_words(
+    message,
+    c(missing, "2026-09"),
+    absent = c(built, "cnpj_build", "x")
+  )
+})
+
+test_that("cnpj_estabelecimentos_full() names a main table not built", {
+  dir <- local_month_dir()
+  for (table in c("estabelecimentos", "empresas")) {
+    built <- setdiff(c("estabelecimentos", "empresas"), table)
+    unlink(file.path(dir, "2026-09", "parquet"), recursive = TRUE)
+    # The lookup tables are not built either, but the error is about `table`.
+    record_build("2026-09", tables = built, dir = dir)
+    expect_words(
+      error_text(cnpj_estabelecimentos_full(dir = dir)),
+      table,
+      absent = c(built, cnpj_lookup_tables)
+    )
+  }
+})
+
+test_that("cnpj_estabelecimentos_full() stops at a repeated lookup code", {
+  dir <- local_month_dir()
+  replace_month_archive(
+    dir,
+    "Paises.zip",
+    '"023";"Alemanha"\n"105";"Brasil"\n"105";"Brazil"\n'
+  )
+  record_build("2026-09", tables = all_tables, dir = dir)
+  others <- setdiff(cnpj_lookup_tables, "paises")
+  expect_words(
+    error_text(cnpj_estabelecimentos_full(dir = dir)),
+    c("paises", "105"),
+    absent = c("023", others)
+  )
+
+  local_published_build(dir)
+  expect_words(
+    error_text(
+      cnpj_estabelecimentos_full("2026-09", base_url = published_url)
+    ),
+    c("paises", "105"),
+    absent = c("023", others)
   )
 })

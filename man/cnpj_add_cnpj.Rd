@@ -16,7 +16,10 @@ A lazy table with the added column.
 \description{
 Adds a \code{cnpj} column that concatenates \code{cnpj_basico}, \code{cnpj_ordem} and
 \code{cnpj_dv}, placed after \code{cnpj_dv}. The column is character and keeps the
-leading zeros.
+leading zeros. It is \code{NA} if any of the three parts is \code{NA}.
+}
+\details{
+The function stops if \code{x} already has a \code{cnpj} column.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

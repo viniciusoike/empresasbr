@@ -2,7 +2,9 @@
 #'
 #' Adds a `cnpj` column that concatenates `cnpj_basico`, `cnpj_ordem` and
 #' `cnpj_dv`, placed after `cnpj_dv`. The column is character and keeps the
-#' leading zeros.
+#' leading zeros. It is `NA` if any of the three parts is `NA`.
+#'
+#' The function stops if `x` already has a `cnpj` column.
 #'
 #' @param x A lazy table from [cnpj_tbl()] or [cnpj_connect()] with the columns
 #'   `cnpj_basico`, `cnpj_ordem` and `cnpj_dv`.
@@ -18,9 +20,17 @@
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_cnpj <- function(x) {
   cnpj_check_lazy(x, c("cnpj_basico", "cnpj_ordem", "cnpj_dv"))
+  cnpj_new_columns(x, "cnpj")
+  # paste0() becomes CONCAT_WS in DuckDB, which skips missing values.
   x <- x |>
     dplyr::mutate(
-      cnpj = paste0(.data$cnpj_basico, .data$cnpj_ordem, .data$cnpj_dv)
+      cnpj = dplyr::if_else(
+        is.na(.data$cnpj_basico) |
+          is.na(.data$cnpj_ordem) |
+          is.na(.data$cnpj_dv),
+        NA_character_,
+        paste0(.data$cnpj_basico, .data$cnpj_ordem, .data$cnpj_dv)
+      )
     ) |>
     dplyr::relocate("cnpj", .after = "cnpj_dv")
   return(x)
@@ -36,6 +46,8 @@ cnpj_add_cnpj <- function(x) {
 #' list of SIAFI municipalities, whose codes the RFB uses, plus municipalities
 #' created after that list was last updated.
 #'
+#' The function stops if `x` already has a `municipio_ibge` column.
+#'
 #' @param x A lazy table from [cnpj_tbl()] or [cnpj_connect()] with a
 #'   `municipio` column.
 #'
@@ -50,6 +62,7 @@ cnpj_add_cnpj <- function(x) {
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_ibge <- function(x) {
   cnpj_check_lazy(x, "municipio")
+  cnpj_new_columns(x, "municipio_ibge")
   con <- dbplyr::remote_con(x)
   name <- "empresasbr_municipios_ibge"
   if (!DBI::dbExistsTable(con, name)) {
@@ -88,8 +101,23 @@ cnpj_municipios_ibge <- function() {
 #' `qualificacao_representante_legal`, `situacao_cadastral`, `matriz_filial`
 #' and `porte_empresa`.
 #'
+#' The function never changes a label that `x` already has. It adds the labels
+#' that are missing, and stops if there are none to add.
+#'
+#' @section Country codes:
+#' The source writes some country codes without their leading zeros. A `pais` of
+#' one or two digits gets the label of the code with three digits, so `23` gets
+#' the label of `023`. Empty values, `0` and `00` get `NA`. The `pais` column
+#' itself does not change.
+#'
+#' @section Repeated codes:
+#' The labels never change the number of rows of `x`. The function stops if a
+#' lookup table that it needs has a code in more than one row, and the error
+#' names the table and the code. To add the other labels, remove the column with
+#' that code from `x` first.
+#'
 #' @param x A lazy table from [cnpj_tbl()] or [cnpj_connect()]. Its connection
-#'   must hold the lookup tables that the labels need.
+#'   must hold the lookup tables of the labels to add.
 #'
 #' @return A lazy table with the added columns.
 #' @export
@@ -102,23 +130,22 @@ cnpj_municipios_ibge <- function() {
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_labels <- function(x) {
   cnpj_check_lazy(x)
-  columns <- names(cnpj_label_sources)
-  columns <- columns[columns %in% colnames(x)]
+  return(cnpj_join_labels(x))
+}
+
+# Does the work of cnpj_add_labels(). `call` is the function that the errors
+# name.
+cnpj_join_labels <- function(x, call = parent.frame()) {
+  columns <- intersect(names(cnpj_label_sources), colnames(x))
   if (length(columns) == 0L) {
-    cli::cli_abort("{.arg x} has no column with labels.")
+    cli::cli_abort("{.arg x} has no column with labels.", call = call)
   }
+  labels <- stats::setNames(columns, paste0(columns, "_descricao"))
+  labels <- labels[cnpj_new_columns(x, names(labels), call = call)]
 
   con <- dbplyr::remote_con(x)
-  lookups <- setdiff(unique(cnpj_label_sources[columns]), "codes")
-  missing <- lookups[
-    !vapply(lookups, DBI::dbExistsTable, logical(1), conn = con)
-  ]
-  if (length(missing) > 0L) {
-    cli::cli_abort(c(
-      "Lookup table{?s} {.val {missing}} {?is/are} not on the connection of {.arg x}.",
-      i = "Use {.fn cnpj_tbl} or {.fn cnpj_connect} to create {.arg x}."
-    ))
-  }
+  tables <- setdiff(unique(cnpj_label_sources[labels]), "codes")
+  cnpj_check_lookups(con, tables, call = call)
   codes_name <- "empresasbr_codes"
   if (!DBI::dbExistsTable(con, codes_name)) {
     path <- system.file("codes.csv", package = "empresasbr", mustWork = TRUE)
@@ -126,28 +153,104 @@ cnpj_add_labels <- function(x) {
     DBI::dbWriteTable(con, codes_name, codes, temporary = TRUE)
   }
 
-  for (column in columns) {
-    label <- paste0(column, "_descricao")
+  for (label in names(labels)) {
+    column <- labels[[label]]
     source <- cnpj_label_sources[[column]]
     if (source == "codes") {
       lookup <- dplyr::tbl(con, codes_name) |>
         dplyr::filter(.data$column == !!column) |>
-        dplyr::select(dplyr::all_of(stats::setNames(
-          c("code", "label"),
-          c(column, label)
-        )))
+        dplyr::select(codigo = "code", descricao = "label")
     } else {
-      lookup <- dplyr::tbl(con, source) |>
-        dplyr::select(dplyr::all_of(stats::setNames(
-          c("codigo", "descricao"),
-          c(column, label)
-        )))
+      lookup <- dplyr::tbl(con, source)
     }
+    if (column == "pais") {
+      # A numeric `pais` already matches codes without their leading zeros, so
+      # the short codes would repeat rows. Drop `000`, so that 0 gets no label.
+      pais <- dplyr::pull(utils::head(x, 0L), "pais")
+      lookup <- if (is.numeric(pais)) {
+        dplyr::filter(lookup, .data$codigo != "000")
+      } else {
+        cnpj_short_countries(lookup)
+      }
+    }
+    lookup <- lookup |>
+      dplyr::select(dplyr::all_of(stats::setNames(
+        c("codigo", "descricao"),
+        c(column, label)
+      )))
     x <- x |>
       dplyr::left_join(lookup, by = column) |>
       dplyr::relocate(dplyr::all_of(label), .after = dplyr::all_of(column))
   }
   return(x)
+}
+
+# Checks that the lookup `tables` are on the connection and have one row per
+# code, so that the labels cannot repeat rows.
+cnpj_check_lookups <- function(con, tables, call = parent.frame()) {
+  missing <- cnpj_missing_tables(con, tables)
+  if (length(missing) > 0L) {
+    cli::cli_abort(
+      c(
+        "Lookup table{?s} {.val {missing}} {?is/are} not on the connection of {.arg x}.",
+        i = "Build {cli::qty(missing)}{?it/them} with {.fn cnpj_build}, then create {.arg x} with {.fn cnpj_tbl} or {.fn cnpj_connect}."
+      ),
+      call = call
+    )
+  }
+
+  repeated <- lapply(stats::setNames(tables, tables), function(table) {
+    codes <- dplyr::tbl(con, table) |>
+      dplyr::filter(!is.na(.data$codigo)) |>
+      dplyr::count(.data$codigo) |>
+      dplyr::filter(.data$n > 1L) |>
+      dplyr::pull("codigo")
+    return(sort(codes))
+  })
+  repeated <- repeated[lengths(repeated) > 0L]
+  if (length(repeated) > 0L) {
+    details <- vapply(
+      names(repeated),
+      function(table) {
+        codes <- repeated[[table]]
+        return(cli::format_inline(
+          "Table {.val {table}} has {cli::qty(codes)}code{?s} {.val {codes}} in more than one row."
+        ))
+      },
+      character(1)
+    )
+    cli::cli_abort(
+      c(
+        "Labels need lookup tables with one row per code.",
+        # A template per detail, because cli would run code in the lookup data.
+        stats::setNames(
+          paste0("{details[[", seq_along(details), "]]}"),
+          rep("x", length(details))
+        )
+      ),
+      call = call
+    )
+  }
+  return(invisible(tables))
+}
+
+# The source drops the leading zeros of some countries in `pais`. Adds the short
+# forms of each code to the lookup table, such as `23` for `023`, and `05` and
+# `5` for `005`. This keeps an equality join on the large table. `000` has no
+# short form, because `0`, `00` and empty values are not countries. Short codes
+# of the lookup table itself are dropped, so no code can repeat.
+cnpj_short_countries <- function(lookup) {
+  full <- dplyr::filter(lookup, !grepl("^[0-9]{0,2}$", .data$codigo))
+  two_digits <- lookup |>
+    dplyr::filter(grepl("^0[0-9]{2}$", .data$codigo), .data$codigo != "000") |>
+    dplyr::mutate(codigo = substr(.data$codigo, 2L, 3L))
+  one_digit <- lookup |>
+    dplyr::filter(grepl("^00[1-9]$", .data$codigo)) |>
+    dplyr::mutate(codigo = substr(.data$codigo, 3L, 3L))
+  result <- full |>
+    dplyr::union_all(two_digits) |>
+    dplyr::union_all(one_digit)
+  return(result)
 }
 
 cnpj_label_sources <- c(
@@ -175,6 +278,9 @@ cnpj_label_sources <- c(
 #' values of the company. If `simples` has different values for a company, the
 #' column has both, as `N; S`.
 #'
+#' The function never changes an option that `x` already has. If `x` has one of
+#' the two columns, it adds the other. If `x` has both, it stops.
+#'
 #' @param x A lazy table from [cnpj_connect()] with a `cnpj_basico` column. Its
 #'   connection must have the `simples` table. [cnpj_tbl()] opens one table
 #'   only, so its connection does not have it.
@@ -189,8 +295,7 @@ cnpj_label_sources <- c(
 #'   dplyr::collect()
 #' DBI::dbDisconnect(con)
 cnpj_add_simples <- function(x) {
-  columns <- c("opcao_simples", "opcao_mei")
-  cnpj_check_company(x, columns, "simples")
+  columns <- cnpj_check_company(x, c("opcao_simples", "opcao_mei"), "simples")
   # The options are S or N, so min() and max() find every value. They are much
   # faster than string_agg() on the whole table.
   options <- dplyr::tbl(dbplyr::remote_con(x), "simples") |>
@@ -222,6 +327,9 @@ cnpj_add_simples <- function(x) {
 #' `LUCRO PRESUMIDO/REAL`, are labels of the source. If a company has several
 #' labels in the year, the column has all of them in alphabetical order, such
 #' as `ISENTO DO IRPJ; LUCRO PRESUMIDO`.
+#'
+#' The function stops if `x` already has a `regime_tributario` column. To add
+#' the regimes of two years, rename the first column before the second call.
 #'
 #' @section Missing values:
 #' Companies without a return of their own in `ano` get `NA`. Companies in
@@ -323,17 +431,11 @@ cnpj_add_regime <- function(x, ano) {
 }
 
 # Checks the input of the helpers that add `columns` by company from `tables`.
+# Returns the columns to add.
 cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
   cnpj_check_lazy(x, "cnpj_basico", call = call)
-  taken <- intersect(columns, colnames(x))
-  if (length(taken) > 0L) {
-    cli::cli_abort(
-      "{.arg x} already has the column{?s} {.field {taken}}.",
-      call = call
-    )
-  }
-  con <- dbplyr::remote_con(x)
-  missing <- tables[!vapply(tables, DBI::dbExistsTable, logical(1), conn = con)]
+  columns <- cnpj_new_columns(x, columns, call = call)
+  missing <- cnpj_missing_tables(dbplyr::remote_con(x), tables)
   if (length(missing) > 0L) {
     ecf <- names(cnpj_table_sources(missing)) == "ecf"
     cli::cli_abort(
@@ -348,7 +450,7 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
       call = call
     )
   }
-  return(invisible(x))
+  return(columns)
 }
 
 #' List secondary CNAEs as a long table
@@ -395,8 +497,12 @@ cnpj_cnaes_secundarias <- function(x) {
 #' municipality code ([cnpj_add_ibge()]) and code labels ([cnpj_add_labels()]).
 #' Establishments without a company row keep `NA` in the company columns. A
 #' `cnpj_basico` that appears more than once in `empresas` repeats its
-#' establishments once per company row. The function stops if the build of
-#' `estabelecimentos`, `empresas` or a lookup table did not finish.
+#' establishments once per company row.
+#'
+#' The function needs `estabelecimentos`, `empresas` and all the lookup tables of
+#' the month. It stops if one of them is missing or its build did not finish. It
+#' also stops if a lookup table has a code in more than one row, because the
+#' labels would repeat establishments. The error names the table and the code.
 #'
 #' The table holds its own connection open. Disconnect it after collecting the
 #' results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
@@ -419,8 +525,7 @@ cnpj_estabelecimentos_full <- function(
   base_url = NULL
 ) {
   files <- cnpj_query_files(month, dir, base_url)
-  # The labels need the lookup tables, so an incomplete one stops the query. If
-  # one is not in the manifest, cnpj_add_labels() gives the error.
+  # The labels need the lookup tables, so an incomplete one stops the query.
   tables <- c(
     "estabelecimentos",
     "empresas",
@@ -429,11 +534,21 @@ cnpj_estabelecimentos_full <- function(
   con <- cnpj_connect_tables(files, tables, dir, base_url)
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
+  missing <- setdiff(cnpj_lookup_tables, files$table)
+  if (length(missing) > 0L) {
+    build <- if (is.null(base_url)) "local build" else "published build"
+    month <- files$month[[1]]
+    wanted <- data.frame(month = month, table = missing)
+    cli::cli_abort(c(
+      "{cli::qty(missing)}Lookup table{?s} {.val {missing}} {?is/are} not in the {build} for {.val {month}}.",
+      i = if (is.null(base_url)) cnpj_finish_hint(wanted, missing, dir)
+    ))
+  }
   result <- dplyr::tbl(con, "estabelecimentos") |>
     dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico") |>
     cnpj_add_cnpj() |>
     cnpj_add_ibge() |>
-    cnpj_add_labels()
+    cnpj_join_labels()
   ready <- TRUE
   return(result)
 }
@@ -453,4 +568,22 @@ cnpj_check_lazy <- function(x, columns = character(), call = parent.frame()) {
     )
   }
   return(invisible(x))
+}
+
+# Returns the `columns` that `x` does not have yet. Stops if it has them all, so
+# that no helper changes a column of `x`.
+cnpj_new_columns <- function(x, columns, call = parent.frame()) {
+  new <- setdiff(columns, colnames(x))
+  if (length(new) == 0L) {
+    cli::cli_abort(
+      "{.arg x} already has the column{?s} {.field {columns}}.",
+      call = call
+    )
+  }
+  return(new)
+}
+
+cnpj_missing_tables <- function(con, tables) {
+  exists <- vapply(tables, DBI::dbExistsTable, logical(1), conn = con)
+  return(tables[!exists])
 }

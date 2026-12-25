@@ -22,6 +22,8 @@ IBGE equivalent, such as \code{9707} (abroad), get \code{NA}.
 The crosswalk ships with the package. It comes from the Tesouro Nacional
 list of SIAFI municipalities, whose codes the RFB uses, plus municipalities
 created after that list was last updated.
+
+The function stops if \code{x} already has a \code{municipio_ibge} column.
 }
 \examples{
 \dontshow{if (interactive()) withAutoprint(\{ # examplesIf}

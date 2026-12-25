@@ -799,3 +799,488 @@ test_that("local queries neither install nor load httpfs", {
   expect_identical(describe_connection(con)$tables, "cnaes")
   expect_identical(sent_statements(published), c("CREATE VIEW", "CREATE VIEW"))
 })
+
+# Glob characters and relative paths -----------------------------------------
+
+path_tables <- c("cnaes", "motivos")
+
+# The codes in the build `label`: two files per table, with one row each. No two
+# builds, tables or files share a code.
+build_codes <- function(label, tables) {
+  return(paste(label, rep(tables, each = 2), 1:2))
+}
+
+# Creates `dir` with the build `label`. The files are written in a plain folder
+# and then copied, because these tests are about reading, not building.
+write_build <- function(
+  dir,
+  label,
+  tables = path_tables,
+  period = "2026-09"
+) {
+  plain <- withr::local_tempdir()
+  con <- DBI::dbConnect(suppressMessages(duckdb::duckdb()))
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  manifest <- data.frame(
+    month = basename(period),
+    table = rep(tables, each = 2),
+    parquet_file = paste0(rep(tables, each = 2), "/part-", 1:2, ".parquet")
+  )
+  utils::write.csv(
+    manifest,
+    file.path(plain, "manifest.csv"),
+    row.names = FALSE
+  )
+  for (table in tables) {
+    dir.create(file.path(plain, table))
+  }
+  sql <- paste0(
+    "COPY (SELECT '",
+    build_codes(label, tables),
+    "' AS codigo, 'x' AS descricao) TO '",
+    file.path(plain, manifest$parquet_file),
+    "' (FORMAT parquet)"
+  )
+  for (statement in sql) {
+    DBI::dbExecute(con, statement)
+  }
+  parquet_dir <- file.path(dir, period, "parquet")
+  dir.create(parquet_dir, recursive = TRUE)
+  copied <- file.copy(
+    list.files(plain, full.names = TRUE),
+    parquet_dir,
+    recursive = TRUE
+  )
+  stopifnot(copied)
+  return(invisible(dir))
+}
+
+# Writes the build "own" in the folder `name` and the build "sibling" in the
+# folder `sibling` next to it, or in the subfolder `child` of both. Returns the
+# path of "own".
+local_siblings <- function(
+  name,
+  sibling,
+  child = NULL,
+  env = parent.frame()
+) {
+  root <- withr::local_tempdir(.local_envir = env)
+  dirs <- file.path(root, c(name, sibling))
+  if (!is.null(child)) {
+    dirs <- file.path(dirs, child)
+  }
+  write_build(dirs[[1]], "own")
+  write_build(dirs[[2]], "sibling")
+  return(dirs[[1]])
+}
+
+# Opens a build with cnpj_tbl() and with cnpj_connect(). Returns a function that
+# reads the codes of `table` from the first and of every table from the second.
+open_build <- function(dir = NULL, table = "cnaes", env = parent.frame()) {
+  query <- cnpj_tbl(table, dir = dir)
+  withr::defer(
+    DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE),
+    envir = env
+  )
+  con <- cnpj_connect(dir = dir)
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE), envir = env)
+  return(function() {
+    codes <- lapply(DBI::dbListTables(con), function(name) {
+      return(dplyr::pull(dplyr::tbl(con, name), "codigo"))
+    })
+    return(list(
+      cnpj_tbl = sort(dplyr::pull(query, "codigo"), method = "radix"),
+      cnpj_connect = sort(unlist(codes), method = "radix")
+    ))
+  })
+}
+
+# What that function returns if both read only the build `label`.
+opened_codes <- function(label, table = "cnaes", tables = path_tables) {
+  return(list(
+    cnpj_tbl = build_codes(label, table),
+    cnpj_connect = sort(build_codes(label, tables), method = "radix")
+  ))
+}
+
+# Expects queries to read the folders named in `siblings`, whose values are the
+# names of the folders next to them.
+expect_own_codes <- function(siblings, child = NULL) {
+  for (name in names(siblings)) {
+    dir <- local_siblings(name, siblings[[name]], child)
+    read <- open_build(dir)
+    expect_identical(read(), opened_codes("own"), info = name)
+  }
+}
+
+# On Windows, a link to a folder is a junction, because unlink() cannot delete
+# symbolic links to folders there.
+local_link <- function(target, link) {
+  is_junction <- .Platform$OS.type == "windows" && dir.exists(target)
+  make_link <- if (is_junction) Sys.junction else file.symlink
+  linked <- suppressWarnings(make_link(target, link))
+  skip_if_not(linked && file.exists(link), "symbolic links are not supported")
+  return(invisible(link))
+}
+
+# Points `link` to another target.
+replace_link <- function(target, link) {
+  unlink(link, recursive = TRUE)
+  stopifnot(!file.exists(link))
+  return(local_link(target, link))
+}
+
+# Both ways to open a build, as functions that also disconnect.
+path_queries <- list(
+  cnpj_tbl = function(...) collect_table("cnaes", ...),
+  cnpj_connect = function(...) {
+    con <- cnpj_connect(...)
+    return(describe_connection(con))
+  }
+)
+
+# The tests with `*`, `?` or `\` in a folder name skip Windows, where these
+# characters are not valid in names.
+
+test_that("brackets in `dir` do not select a sibling folder", {
+  expect_own_codes(c(
+    "data[1]" = "data1",
+    "[ab]" = "a",
+    "[!a]" = "b",
+    "[]a]" = "a"
+  ))
+})
+
+test_that("wildcards in `dir` do not select a sibling folder", {
+  skip_on_os("windows")
+  expect_own_codes(c(
+    "v*" = "v-old",
+    "q?" = "q1",
+    "**" = "other",
+    "[*]" = "*",
+    "v*[1]?" = "v-old1a"
+  ))
+})
+
+test_that("glob characters in a parent folder do not select another one", {
+  expect_own_codes(c("data[1]" = "data1"), child = "cnpj")
+  skip_on_os("windows")
+  expect_own_codes(c("v*" = "v-old", "q?" = "q1"), child = "cnpj")
+})
+
+test_that("glob characters in the cache option do not select a sibling", {
+  dir <- local_siblings("data[1]", "data1")
+  withr::local_options(empresasbr.cache_dir = dir)
+  read <- open_build()
+  expect_identical(read(), opened_codes("own"))
+})
+
+test_that("glob characters do not select the ECF snapshot of a sibling", {
+  dir <- local_siblings("data[1]", "data1")
+  ecf <- "regime_tributario"
+  write_build(dir, "own", ecf, "ecf/2026-12")
+  sibling <- file.path(dirname(dir), "data1")
+  write_build(sibling, "sibling", ecf, "ecf/2026-12")
+  read <- open_build(dir, table = ecf)
+  expect_identical(read(), opened_codes("own", ecf, c(path_tables, ecf)))
+})
+
+test_that("cnpj_estabelecimentos_full() reads only the selected folder", {
+  tables <- setdiff(all_tables, c("simples", "socios"))
+  plain <- local_month_dir()
+  record_build("2026-09", tables = tables, dir = plain)
+  drop_sources(file.path(plain, "2026-09"))
+  root <- withr::local_tempdir()
+  for (name in c("data[1]", "data1")) {
+    dir.create(file.path(root, name))
+    file.copy(
+      file.path(plain, "2026-09"),
+      file.path(root, name),
+      recursive = TRUE
+    )
+  }
+  # The sibling has the same tables, but no establishments of the fixture.
+  con <- DBI::dbConnect(suppressMessages(duckdb::duckdb()))
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  file <- saved_manifest(plain)
+  file <- file$parquet_file[file$table == "estabelecimentos"]
+  path <- file.path("2026-09", "parquet", file)
+  DBI::dbExecute(
+    con,
+    paste0(
+      "COPY (SELECT * REPLACE ('99999999' AS cnpj_basico) FROM read_parquet('",
+      file.path(plain, path),
+      "')) TO '",
+      file.path(root, "data1", path),
+      "' (FORMAT parquet)"
+    )
+  )
+
+  expected <- utils::read.csv(
+    test_path("fixtures", "estabelecimentos.csv"),
+    sep = ";",
+    header = FALSE,
+    colClasses = "character",
+    fileEncoding = "latin1"
+  )
+  withr::local_dir(root)
+  query <- cnpj_estabelecimentos_full(dir = "data[1]")
+  withr::defer(DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE))
+  # The second read is from a directory without a build.
+  for (folder in c(root, withr::local_tempdir())) {
+    withr::local_dir(folder)
+    expect_setequal(dplyr::pull(query, "cnpj_basico"), expected[[1]])
+  }
+})
+
+# Opens relative paths in the folder `start`, as `dir` and as the cache option.
+# Then changes the working directory to `folder` and expects to read the same
+# build. The folder `other` has builds with the same relative paths, and `empty`
+# has none.
+expect_same_build_in <- function(folder) {
+  root <- withr::local_tempdir()
+  write_build(file.path(root, "start", "cache"), "start")
+  write_build(file.path(root, "start", "data[1]"), "start")
+  write_build(file.path(root, "start", "data1"), "sibling")
+  write_build(file.path(root, "other", "cache"), "other")
+  write_build(file.path(root, "other", "data[1]"), "other")
+  dir.create(file.path(root, "empty"))
+  withr::local_dir(file.path(root, "start"))
+  read <- lapply(
+    c("cache", "./cache", "../start/cache", "data[1]"),
+    open_build,
+    env = environment()
+  )
+  withr::local_options(empresasbr.cache_dir = "cache")
+  read <- c(read, open_build())
+  withr::local_dir(file.path(root, folder))
+  for (read_codes in read) {
+    expect_identical(read_codes(), opened_codes("start"))
+  }
+}
+
+test_that("an open query ignores a build in the new working directory", {
+  expect_same_build_in("other")
+})
+
+test_that("an open query works from a directory without a build", {
+  expect_same_build_in("empty")
+})
+
+test_that("a relative `dir` works in a folder with glob characters", {
+  dir <- local_siblings("data[1]", "data1", child = "cnpj")
+  withr::local_dir(dirname(dir))
+  read <- open_build("cnpj")
+  expect_identical(read(), opened_codes("own"))
+})
+
+test_that("`dir` can be a symbolic link or hold one", {
+  dir <- local_siblings("data[1]", "data1")
+  root <- dirname(dir)
+  # To a folder with glob characters, and with glob characters in the link.
+  local_link(dir, file.path(root, "link"))
+  write_build(file.path(root, "plain"), "plain")
+  local_link(file.path(root, "plain"), file.path(root, "link[1]"))
+  write_build(file.path(root, "link1"), "sibling")
+  # To the folder of a month.
+  dir.create(file.path(root, "months"))
+  local_link(
+    file.path(dir, "2026-09"),
+    file.path(root, "months", "2026-09")
+  )
+  labels <- c("link" = "own", "link[1]" = "plain", "months" = "own")
+  for (name in names(labels)) {
+    read <- open_build(file.path(root, name))
+    expect_identical(read(), opened_codes(labels[[name]]), info = name)
+  }
+})
+
+test_that("an open query keeps the folder that a link pointed to", {
+  root <- withr::local_tempdir()
+  write_build(file.path(root, "first"), "first")
+  write_build(file.path(root, "second"), "second")
+  link <- local_link(file.path(root, "first"), file.path(root, "link"))
+  read <- open_build(link)
+  replace_link(file.path(root, "second"), link)
+  expect_identical(read(), opened_codes("first"))
+})
+
+# Replaces `path`, inside the Parquet folder of a build, with a link to another
+# build. Then changes the link, and expects an open query to keep reading `codes`
+# from the table `cnaes`.
+expect_first_target <- function(path, codes) {
+  root <- withr::local_tempdir()
+  for (name in c("first", "second", "cache")) {
+    write_build(file.path(root, name), name)
+  }
+  target <- function(name) file.path(root, name, "2026-09", "parquet", path)
+  link <- target("cache")
+  replace_link(target("first"), link)
+  read <- open_build(file.path(root, "cache"))
+  expected <- list(
+    cnpj_tbl = codes,
+    cnpj_connect = c(build_codes("cache", "motivos"), codes)
+  )
+  expected$cnpj_connect <- sort(expected$cnpj_connect, method = "radix")
+  expect_identical(read(), expected)
+  replace_link(target("second"), link)
+  expect_identical(read(), expected)
+}
+
+test_that("an open query keeps the target of a link to a table folder", {
+  expect_first_target("cnaes", build_codes("first", "cnaes"))
+})
+
+test_that("an open query keeps the target of a link to a Parquet file", {
+  # unlink() cannot delete symbolic links on Windows, and junctions are only for
+  # folders.
+  skip_on_os("windows")
+  expect_first_target(
+    "cnaes/part-1.parquet",
+    c("cache cnaes 2", "first cnaes 1")
+  )
+})
+
+test_that("`~` in `dir` is the home folder", {
+  home <- dirname(local_siblings("data[1]", "data1"))
+  write_build(file.path(home, "cache"), "home")
+  withr::local_envvar(HOME = home)
+  skip_if_not(identical(path.expand("~"), home), "`~` does not follow HOME")
+  read <- open_build("~/cache")
+  expect_identical(read(), opened_codes("home"))
+  read <- open_build("~/data[1]")
+  expect_identical(read(), opened_codes("own"))
+})
+
+test_that("spaces, accents, apostrophes and other characters work", {
+  names <- c(
+    "with space",
+    "S\u00e3o Jos\u00e9",
+    "d'agua",
+    "a]b {c} 100% #1 ~x",
+    "Caixa d'\u00e1gua 'S\u00e3o Jo\u00e3o'"
+  )
+  expect_own_codes(stats::setNames(rep("other", length(names)), names))
+  expect_own_codes(stats::setNames(paste0(names, "1"), paste0(names, "[1]")))
+})
+
+# Expects to read the folder `disk` with the name `given`, where the file system
+# treats both as the same.
+expect_same_folder <- function(disk, given, sibling) {
+  dir <- local_siblings(disk, sibling)
+  given <- file.path(dirname(dir), given)
+  skip_if_not(dir.exists(given), "the file system tells the names apart")
+  read <- open_build(given)
+  expect_identical(read(), opened_codes("own"), info = given)
+}
+
+test_that("`dir` can differ from the name on disk in case", {
+  expect_same_folder("Data", "data", "other")
+  expect_same_folder("Data[1]", "data[1]", "data1")
+})
+
+test_that("`dir` can differ from the name on disk in Unicode form", {
+  expect_same_folder("S\u00e3o", "Sa\u0303o", "other")
+  expect_same_folder("S\u00e3o[1]", "Sa\u0303o[1]", "Sa\u0303o1")
+})
+
+test_that("a glob character and a backslash in a local path stop a query", {
+  skip_on_os("windows")
+  withr::local_options(cli.condition_width = Inf)
+  root <- withr::local_tempdir()
+  withr::local_dir(root)
+  for (dir in c("a\\b[1]", "a\\b*", "a\\b?", "a\\b/data[1]", "v*/a\\b")) {
+    write_build(dir, "own")
+    for (query in path_queries) {
+      text <- tryCatch(
+        {
+          query(dir = dir)
+          "The query did not stop."
+        },
+        error = conditionMessage
+      )
+      expect_match(text, "rename|move", ignore.case = TRUE)
+      expect_match(text, dir, fixed = TRUE)
+      # The path is shown as given, so without the working directory.
+      expect_no_match(text, basename(root), fixed = TRUE)
+    }
+  }
+})
+
+# DuckDB finds an escaped path only in folders that it can list. If it finds
+# none, it reads the folder with the escaped name.
+test_that("a glob character in a folder that cannot be listed stops a query", {
+  skip_on_os("windows")
+  withr::local_options(cli.condition_width = Inf)
+  dir <- local_siblings("data[1]", "data[[]1]")
+  parent <- dirname(dir)
+  Sys.chmod(parent, "111")
+  withr::defer(Sys.chmod(parent, "755"))
+  skip_if(file.access(parent, 4) == 0, "the user can list every folder")
+  for (query in path_queries) {
+    err <- expect_error(query(dir = dir), "rename|move", ignore.case = TRUE)
+    expect_match(conditionMessage(err), dir, fixed = TRUE)
+  }
+})
+
+test_that("a backslash without a glob character works", {
+  skip_on_os("windows")
+  expect_own_codes(c("a\\b" = "ab"))
+})
+
+test_that("messages show `dir` as given", {
+  withr::local_options(cli.condition_width = Inf)
+  withr::local_dir(dirname(local_siblings("data[1]", "data1")))
+  dir.create("empty[1]")
+  write_build("missing[1]", "own")
+  unlink("missing[1]/2026-09/parquet/cnaes", recursive = TRUE, expand = FALSE)
+  for (query in path_queries) {
+    expect_error(query(dir = "empty[1]"), "'empty[1]'", fixed = TRUE)
+    expect_error(
+      query(month = "2026-08", dir = "data[1]"),
+      "'data[1]/2026-08/parquet'",
+      fixed = TRUE
+    )
+    expect_error(
+      query(dir = "missing[1]"),
+      "'missing[1]/2026-09/parquet'",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("a folder named like a Hive partition adds no column", {
+  dir <- local_siblings("ano=2026", "other", child = "cache")
+  withr::local_dir(dirname(dir))
+  # Both the relative path and the absolute path of the same folder.
+  for (path in c("cache", dir)) {
+    codes <- collect_table("cnaes", dir = path)
+    expect_named(codes, c("codigo", "descricao"), info = path)
+  }
+})
+
+test_that("remote URLs reach DuckDB unchanged", {
+  root <- withr::local_tempdir()
+  name <- "data[1]%20~b"
+  write_build(file.path(root, name), "own")
+  published <- local_published_build(root)
+  base_url <- paste0(published_url, "/", name)
+  codes <- collect_table("cnaes", month = "2026-09", base_url = base_url)$codigo
+  expect_identical(codes, build_codes("own", "cnaes"))
+  parquet <- paste0(
+    base_url,
+    "/2026-09/parquet/",
+    rep(path_tables, each = 2),
+    "/part-",
+    1:2,
+    ".parquet"
+  )
+  expect_identical(
+    published("urls"),
+    c(paste0(base_url, "/2026-09/parquet/manifest.csv"), parquet)
+  )
+  views <- paste(published("statements"), collapse = "\n")
+  for (url in parquet) {
+    expect_match(views, paste0("'", url, "'"), fixed = TRUE)
+  }
+})

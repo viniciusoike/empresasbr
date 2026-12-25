@@ -18,6 +18,16 @@
   files, damaged ZIP files and older versions of the same size.
 * Fixed `cnpj_download()` to apply `max_tries` to the requests for the source
   listing.
+* Fixed `cnpj_add_cnpj()`, which joined the remaining parts when one was `NA`.
+  The `cnpj` is now `NA` (#64).
+* Changed the `cnpj_add_*()` helpers to keep the columns that `x` already has,
+  add the missing ones and stop when there is none to add (#66).
+* Changed `cnpj_estabelecimentos_full()` and `cnpj_add_labels()` to say how to
+  get the lookup tables that are missing (#66).
+* Changed `cnpj_add_labels()` and `cnpj_estabelecimentos_full()` to stop when a
+  lookup table has a code in more than one row, instead of repeating rows (#67).
+* Fixed the missing country labels of `pais` codes without leading zeros, such
+  as `23` for `023` (#68).
 * Fixed remote reads on machines without DuckDB's httpfs extension, which the
   package now installs when a remote read needs it.
 * Fixed simultaneous builds of one month, which could lose manifest rows.
@@ -29,6 +39,12 @@
   inside a field that differs from the line ending of the file (#70).
 * Clarified in `?cnpj_duplicates` and `?cnpj_build` how the build compares
   copies, and when identical rows can remain (#72).
+* Fixed local queries that read a sibling folder when the path had `*`, `?` or
+  `[`.
+* Fixed queries of a relative `dir`, which read another folder or failed after
+  the working directory changed.
+* Fixed the extra column in queries when a folder in the path had a name like
+  `ano=2026`.
 
 # empresasbr 0.1.0
 
