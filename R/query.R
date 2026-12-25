@@ -43,7 +43,9 @@
 #' @param month A month in `YYYY-MM` format. `"latest"` selects the most recent
 #'   locally built month; remote reads require an explicit month.
 #' @param dir Root directory used by [cnpj_build()]. `NULL` uses the same
-#'   default as [cnpj_download()].
+#'   default as [cnpj_download()]. A relative path is resolved when the
+#'   connection is created, so a later `setwd()` does not change what queries
+#'   read.
 #' @param base_url Optional HTTP(S) URL of a published build root. When given,
 #'   `dir` is not used.
 #' @param ecf ECF snapshot to open with the month, in `YYYY-MM` format. For
@@ -126,18 +128,23 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
 
-  if (any(grepl("^https?://", files$path))) {
+  remote <- grepl("^https?://", files$path)
+  if (any(remote)) {
     cnpj_load_httpfs(con, call = call)
   }
+  # read_parquet() expands `*`, `?` and `[`, so a folder named `data[1]` would
+  # select `data1`. In brackets, each character matches only itself.
+  sources <- ifelse(remote, files$path, gsub("([*?[])", "[\\1]", files$path))
   for (table in unique(files$table)) {
-    paths <- files$path[files$table == table]
+    paths <- sources[files$table == table]
     quoted <- as.character(DBI::dbQuoteString(con, paths))
+    # By default, a folder named `ano=2026` in the path adds a column `ano`.
     sql <- paste0(
       "CREATE VIEW ",
       DBI::dbQuoteIdentifier(con, table),
       " AS SELECT * FROM read_parquet([",
       paste(quoted, collapse = ", "),
-      "])"
+      "], hive_partitioning = false)"
     )
     DBI::dbExecute(con, sql)
   }
@@ -354,6 +361,7 @@ cnpj_query_files <- function(
         "The Parquet manifest lists missing files in {.path {parquet_dir}}."
       )
     }
+    paths <- file.path(cnpj_resolve_dir(parquet_dir), manifest$parquet_file)
   } else {
     paths <- paste0(parquet_dir, "/", manifest$parquet_file)
   }
@@ -363,6 +371,29 @@ cnpj_query_files <- function(
     path = paths,
     incomplete = incomplete
   ))
+}
+
+# Returns the absolute path of a local folder. Views keep it, so they read the
+# same files if the working directory or a link changes. It also has the names as
+# they are on disk, which DuckDB needs to match an escaped path.
+cnpj_resolve_dir <- function(dir, call = parent.frame()) {
+  resolved <- normalizePath(dir, winslash = "/", mustWork = TRUE)
+  # The escape in cnpj_connect_files() fails if the path also has a backslash.
+  unreadable <- function(path) {
+    return(grepl("[*?[]", path) && grepl("\\", path, fixed = TRUE))
+  }
+  if (unreadable(resolved)) {
+    cli::cli_abort(
+      c(
+        "DuckDB cannot read {.path {dir}}, because the path has a backslash and a {.code *}, {.code ?} or {.code [}.",
+        # Without this, a short path would not explain the problem.
+        i = if (!unreadable(dir)) "The full path is {.path {resolved}}.",
+        i = "Rename or move the folder."
+      ),
+      call = call
+    )
+  }
+  return(resolved)
 }
 
 cnpj_read_remote_manifest <- function(url) {

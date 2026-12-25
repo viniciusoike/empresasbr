@@ -1187,6 +1187,16 @@ test_that("messages show `dir` as given", {
   }
 })
 
+test_that("a folder named like a Hive partition adds no column", {
+  dir <- local_siblings("ano=2026", "other", child = "cache")
+  withr::local_dir(dirname(dir))
+  # Both the relative path and the absolute path of the same folder.
+  for (path in c("cache", dir)) {
+    codes <- collect_table("cnaes", dir = path)
+    expect_named(codes, c("codigo", "descricao"), info = path)
+  }
+})
+
 test_that("remote URLs reach DuckDB unchanged", {
   root <- withr::local_tempdir()
   name <- "data[1]%20~b"

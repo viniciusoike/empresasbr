@@ -16,6 +16,12 @@
   read tables whose build stopped before the last file.
 * Fixed remote reads on machines without DuckDB's httpfs extension, which the
   package now installs when a remote read needs it.
+* Fixed local queries that read a sibling folder when the path had `*`, `?` or
+  `[`.
+* Fixed queries of a relative `dir`, which read another folder or failed after
+  the working directory changed.
+* Fixed the extra column in queries when a folder in the path had a name like
+  `ano=2026`.
 
 # empresasbr 0.1.0
 
