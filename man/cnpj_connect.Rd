@@ -35,9 +35,25 @@ it.
 }
 \details{
 Keep the connection open while using lazy tables, then call
-\code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads use DuckDB's \code{httpfs}
-extension and require an HTTP server that supports byte-range requests.
+\code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when finished. Remote reads require an HTTP server that
+supports byte-range requests.
 }
+\section{Remote reads and the httpfs extension}{
+
+DuckDB, the database engine behind the duckdb package, reads files over
+HTTP(S) with an add-on called \code{httpfs}. The first remote read downloads it
+from \code{extensions.duckdb.org}, a few megabytes, and later reads use the
+installed copy.
+
+The duckdb package chooses where to store the extension. Recent versions use
+the directory \verb{~/.duckdb} if it exists. On Windows, this is \code{.duckdb} in your
+user profile folder, such as \verb{C:/Users/<name>/.duckdb}. Without a permanent
+directory such as this one, they use a temporary directory, and each R
+session downloads the extension again. To keep it, create the directory. The
+help topic \code{duckdb_storage} of the duckdb package lists the other ways to set
+the location.
+}
+
 \section{Incomplete tables}{
 
 A table is incomplete if its build stopped before the last file. The

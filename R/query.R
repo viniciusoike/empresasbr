@@ -8,8 +8,22 @@
 #' it.
 #'
 #' Keep the connection open while using lazy tables, then call
-#' [DBI::dbDisconnect()] when finished. Remote reads use DuckDB's `httpfs`
-#' extension and require an HTTP server that supports byte-range requests.
+#' [DBI::dbDisconnect()] when finished. Remote reads require an HTTP server that
+#' supports byte-range requests.
+#'
+#' @section Remote reads and the httpfs extension:
+#' DuckDB, the database engine behind the duckdb package, reads files over
+#' HTTP(S) with an add-on called `httpfs`. The first remote read downloads it
+#' from `extensions.duckdb.org`, a few megabytes, and later reads use the
+#' installed copy.
+#'
+#' The duckdb package chooses where to store the extension. Recent versions use
+#' the directory `~/.duckdb` if it exists. On Windows, this is `.duckdb` in your
+#' user profile folder, such as `C:/Users/<name>/.duckdb`. Without a permanent
+#' directory such as this one, they use a temporary directory, and each R
+#' session downloads the extension again. To keep it, create the directory. The
+#' help topic `duckdb_storage` of the duckdb package lists the other ways to set
+#' the location.
 #'
 #' @section Incomplete tables:
 #' A table is incomplete if its build stopped before the last file. The
@@ -107,11 +121,14 @@ cnpj_finish_hint <- function(files, tables, dir) {
   )))
 }
 
-cnpj_connect_files <- function(files) {
+cnpj_connect_files <- function(files, call = parent.frame()) {
   con <- DBI::dbConnect(suppressMessages(duckdb::duckdb()))
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
 
+  if (any(grepl("^https?://", files$path))) {
+    cnpj_load_httpfs(con, call = call)
+  }
   for (table in unique(files$table)) {
     paths <- files$path[files$table == table]
     quoted <- as.character(DBI::dbQuoteString(con, paths))
@@ -126,6 +143,41 @@ cnpj_connect_files <- function(files) {
   }
   ready <- TRUE
   return(con)
+}
+
+# DuckDB reads HTTP(S) files with its httpfs extension. LOAD fails if the
+# extension is not installed yet, and INSTALL downloads it.
+cnpj_load_httpfs <- function(con, call = parent.frame()) {
+  loaded <- tryCatch(
+    {
+      DBI::dbExecute(con, "LOAD httpfs")
+      TRUE
+    },
+    error = function(err) FALSE
+  )
+  if (loaded) {
+    return(invisible(con))
+  }
+  cli::cli_alert_info(
+    "Installing DuckDB's httpfs extension, which remote reads need."
+  )
+  tryCatch(
+    {
+      DBI::dbExecute(con, "INSTALL httpfs")
+      DBI::dbExecute(con, "LOAD httpfs")
+    },
+    error = function(err) {
+      cli::cli_abort(
+        c(
+          "Remote reads need DuckDB's httpfs extension, which could not be installed or loaded.",
+          i = "If the download failed, check the internet connection and the access to {.url extensions.duckdb.org}."
+        ),
+        parent = err,
+        call = call
+      )
+    }
+  )
+  return(invisible(con))
 }
 
 #' Query a CNPJ table lazily
@@ -216,7 +268,7 @@ cnpj_connect_tables <- function(
     )
   }
   keep <- files$table %in% c(tables, cnpj_lookup_tables) & !files$incomplete
-  return(cnpj_connect_files(files[keep, , drop = FALSE]))
+  return(cnpj_connect_files(files[keep, , drop = FALSE], call = call))
 }
 
 cnpj_query_files <- function(

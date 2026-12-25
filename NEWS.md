@@ -14,6 +14,8 @@
   and MEI options and the tax regime of a year to lazy tables.
 * Added the `table_complete` column to the build manifest, so queries no longer
   read tables whose build stopped before the last file.
+* Fixed remote reads on machines without DuckDB's httpfs extension, which the
+  package now installs when a remote read needs it.
 
 # empresasbr 0.1.0
 
