@@ -33,6 +33,9 @@ The result has the same rows as `x`. All establishments of a company get
 the values of the company. If `simples` has different values for a
 company, the column has both, as `N; S`.
 
+The function never changes an option that `x` already has. If `x` has
+one of the two columns, it adds the other. If `x` has both, it stops.
+
 ## Examples
 
 ``` r

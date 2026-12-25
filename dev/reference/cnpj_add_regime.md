@@ -42,6 +42,10 @@ Labels stay as the source writes them. Mixed regimes, such as
 several labels in the year, the column has all of them in alphabetical
 order, such as `ISENTO DO IRPJ; LUCRO PRESUMIDO`.
 
+The function stops if `x` already has a `regime_tributario` column. To
+add the regimes of two years, rename the first column before the second
+call.
+
 ## Missing values
 
 Companies without a return of their own in `ano` get `NA`. Companies in

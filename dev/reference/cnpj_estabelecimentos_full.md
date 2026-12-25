@@ -9,8 +9,7 @@ and code labels
 ([`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md)).
 Establishments without a company row keep `NA` in the company columns. A
 `cnpj_basico` that appears more than once in `empresas` repeats its
-establishments once per company row. The function stops if the build of
-`estabelecimentos`, `empresas` or a lookup table did not finish.
+establishments once per company row.
 
 ## Usage
 
@@ -42,6 +41,12 @@ cnpj_estabelecimentos_full(month = "latest", dir = NULL, base_url = NULL)
 A lazy `tbl_sql`.
 
 ## Details
+
+The function needs `estabelecimentos`, `empresas` and all the lookup
+tables of the month. It stops if one of them is missing or its build did
+not finish. It also stops if a lookup table has a code in more than one
+row, because the labels would repeat establishments. The error names the
+table and the code.
 
 The table holds its own connection open. Disconnect it after collecting
 the results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.

@@ -21,7 +21,7 @@ cnpj_add_labels(x)
   [`cnpj_tbl()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_tbl.md)
   or
   [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md).
-  Its connection must hold the lookup tables that the labels need.
+  Its connection must hold the lookup tables of the labels to add.
 
 ## Value
 
@@ -34,6 +34,23 @@ The labelled columns are `cnae_fiscal`, `natureza_juridica`,
 `qualificacao_responsavel`, `qualificacao_socio`,
 `qualificacao_representante_legal`, `situacao_cadastral`,
 `matriz_filial` and `porte_empresa`.
+
+The function never changes a label that `x` already has. It adds the
+labels that are missing, and stops if there are none to add.
+
+## Country codes
+
+The source writes some country codes without their leading zeros. A
+`pais` of one or two digits gets the label of the code with three
+digits, so `23` gets the label of `023`. Empty values, `0` and `00` get
+`NA`. The `pais` column itself does not change.
+
+## Repeated codes
+
+The labels never change the number of rows of `x`. The function stops if
+a lookup table that it needs has a code in more than one row, and the
+error names the table and the code. To add the other labels, remove the
+column with that code from `x` first.
 
 ## Examples
 

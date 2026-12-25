@@ -68,7 +68,7 @@ get <code>NA</code>.</p>
 
 <dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
 <dd><p>A lazy table from <code><a href="cnpj_tbl.html">cnpj_tbl()</a></code> or <code><a href="cnpj_connect.html">cnpj_connect()</a></code>. Its connection
-must hold the lookup tables that the labels need.</p></dd>
+must hold the lookup tables of the labels to add.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -82,6 +82,26 @@ must hold the lookup tables that the labels need.</p></dd>
 <code>qualificacao_responsavel</code>, <code>qualificacao_socio</code>,
 <code>qualificacao_representante_legal</code>, <code>situacao_cadastral</code>, <code>matriz_filial</code>
 and <code>porte_empresa</code>.</p>
+<p>The function never changes a label that <code>x</code> already has. It adds the labels
+that are missing, and stops if there are none to add.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="country-codes">Country codes<a class="anchor" aria-label="anchor" href="#country-codes"></a></h2>
+
+
+<p>The source writes some country codes without their leading zeros. A <code>pais</code> of
+one or two digits gets the label of the code with three digits, so <code>23</code> gets
+the label of <code>023</code>. Empty values, <code>0</code> and <code>00</code> get <code>NA</code>. The <code>pais</code> column
+itself does not change.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="repeated-codes">Repeated codes<a class="anchor" aria-label="anchor" href="#repeated-codes"></a></h2>
+
+
+<p>The labels never change the number of rows of <code>x</code>. The function stops if a
+lookup table that it needs has a code in more than one row, and the error
+names the table and the code. To add the other labels, remove the column with
+that code from <code>x</code> first.</p>
     </div>
 
     <div class="section level2">

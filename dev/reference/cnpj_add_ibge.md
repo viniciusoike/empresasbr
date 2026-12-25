@@ -30,6 +30,8 @@ The crosswalk ships with the package. It comes from the Tesouro Nacional
 list of SIAFI municipalities, whose codes the RFB uses, plus
 municipalities created after that list was last updated.
 
+The function stops if `x` already has a `municipio_ibge` column.
+
 ## Examples
 
 ``` r

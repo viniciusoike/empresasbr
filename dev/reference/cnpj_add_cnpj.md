@@ -2,7 +2,7 @@
 
 Adds a `cnpj` column that concatenates `cnpj_basico`, `cnpj_ordem` and
 `cnpj_dv`, placed after `cnpj_dv`. The column is character and keeps the
-leading zeros.
+leading zeros. It is `NA` if any of the three parts is `NA`.
 
 ## Usage
 
@@ -23,6 +23,10 @@ cnpj_add_cnpj(x)
 ## Value
 
 A lazy table with the added column.
+
+## Details
+
+The function stops if `x` already has a `cnpj` column.
 
 ## Examples
 
