@@ -47,6 +47,8 @@
 <li>Added the <code>imunes_isentas</code> table to the download, build and query functions, and the <code>padded_codes</code> column to the build manifest.</li>
 <li>Added <code><a href="../reference/cnpj_add_simples.html">cnpj_add_simples()</a></code> and <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> to add the Simples Nacional and MEI options and the tax regime of a year to lazy tables.</li>
 <li>Added the <code>table_complete</code> column to the build manifest, so queries no longer read tables whose build stopped before the last file.</li>
+<li>Fixed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to delete and download again files that are not ZIP files, damaged ZIP files and older versions of the same size.</li>
+<li>Fixed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to apply <code>max_tries</code> to the requests for the source listing.</li>
 <li>Fixed remote reads on machines without DuckDB’s httpfs extension, which the package now installs when a remote read needs it.</li>
 <li>Fixed simultaneous builds of one month, which could lose manifest rows. <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> now stops if another build is using the month (<a href="https://github.com/viniciusoike/empresasbr/issues/62" class="external-link">#62</a>).</li>
 <li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> skipping a ZIP replaced by one of the same size, with the new manifest column <code>source_crc32</code>, and leaving the temporary files of killed builds on disk (<a href="https://github.com/viniciusoike/empresasbr/issues/69" class="external-link">#69</a>).</li>

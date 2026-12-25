@@ -2,8 +2,7 @@
 
 Downloads the ZIP files of one month in parallel. Files already complete
 are skipped, and partial files resume where they stopped, so running the
-function again continues an interrupted download. A file is complete
-when its size matches the source listing.
+function again continues an interrupted download.
 
 ## Usage
 
@@ -37,8 +36,10 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
 
 - max_tries:
 
-  Maximum download attempts per call. Waits between attempts grow from 2
-  seconds to 5 minutes.
+  Maximum number of attempts. The limit applies to each request for the
+  source listing and to the downloads. Waits between attempts start at 2
+  seconds and grow up to 1 minute for the listing and 5 minutes for the
+  downloads.
 
 ## Value
 
@@ -46,6 +47,32 @@ Invisibly, a data frame with one row per file of the selected tables. It
 has the columns of
 [`cnpj_files()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_files.md)
 and an extra `path` column. For ECF files, `month` holds the snapshot.
+
+## Complete files
+
+The function checks the selected files before it downloads and after
+each attempt. A file is complete when it has the size given by the
+source listing and its beginning and end belong to the same ZIP. This
+check reads only a few bytes.
+[`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+tests the whole file.
+
+The function deletes the following files, says so, and downloads them
+from the start.
+
+- Files of any size that are not ZIP files, such as a maintenance page
+  of the server.
+
+- Files of the listed size that are damaged ZIP files.
+
+- Files that the source has replaced. For a complete monthly file whose
+  modified time differs from the listing, the function compares its last
+  bytes with the source. If they are equal, it keeps the file and sets
+  the time of the source. If the source does not answer, it keeps the
+  file and gives a warning. For the ECF files, a new modified time in
+  the listing is enough.
+
+A ZIP file larger than the listed size stops the download with an error.
 
 ## ECF snapshots
 
