@@ -603,6 +603,46 @@ test_that("a corrupt archive stops the build without publishing it", {
   )
 })
 
+test_that("the integrity error says how to download the file again", {
+  local_ecf_server()
+  ecf_dir <- withr::local_tempdir()
+  download_ecf(ecf_dir)
+  cases <- list(
+    motivos = file.path(local_month_dir(), "2026-09", "Motivos.zip"),
+    regime_tributario = file.path(
+      ecf_dir,
+      "ecf",
+      "2026-12",
+      "entidades-lucro-real.zip"
+    )
+  )
+  dirs <- c(
+    motivos = dirname(dirname(cases$motivos)),
+    regime_tributario = ecf_dir
+  )
+  contents <- c(motivos = "Motivo", regime_tributario = "LUCRO REAL")
+  for (table in names(cases)) {
+    path <- cases[[table]]
+    bytes <- file_bytes(path)
+    offset <- grepRaw(contents[[table]], bytes, fixed = TRUE)
+    bytes[[offset]] <- charToRaw("X")
+    writeBin(bytes, path)
+    err <- tryCatch(
+      record_build(tables = table, dir = dirs[[table]]),
+      error = identity
+    )
+    expect_s3_class(err, "error")
+    message <- conditionMessage(err)
+    expect_match(message, "integrity check", info = table)
+    expect_match(message, basename(path), fixed = TRUE, info = table)
+    expect_match(message, "exit status [1-9]", info = table)
+    expect_match(message, "bad CRC", fixed = TRUE, info = table)
+    expect_match(message, "delete", ignore.case = TRUE, info = table)
+    expect_match(message, "cnpj_download", fixed = TRUE, info = table)
+    expect_identical(file_bytes(path), bytes, info = table)
+  }
+})
+
 test_that("duplicate cnpj_basico values in empresas raise a warning", {
   dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
   expect_warning(
