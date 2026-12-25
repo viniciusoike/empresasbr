@@ -96,8 +96,24 @@ manifest of the month and in the manifest of the ECF snapshot.</p>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Keep the connection open while using lazy tables, then call
-<code><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">DBI::dbDisconnect()</a></code> when finished. Remote reads use DuckDB's <code>httpfs</code>
-extension and require an HTTP server that supports byte-range requests.</p>
+<code><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">DBI::dbDisconnect()</a></code> when finished. Remote reads require an HTTP server that
+supports byte-range requests.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="remote-reads-and-the-httpfs-extension">Remote reads and the httpfs extension<a class="anchor" aria-label="anchor" href="#remote-reads-and-the-httpfs-extension"></a></h2>
+
+
+<p>DuckDB, the database engine behind the duckdb package, reads files over
+HTTP(S) with an add-on called <code>httpfs</code>. The first remote read downloads it
+from <code>extensions.duckdb.org</code>, a few megabytes, and later reads use the
+installed copy. An update of duckdb needs a new download.</p>
+<p>The duckdb package chooses where to store the extension. Since version 1.5.5,
+it uses the directory <code>~/.duckdb</code> if it exists. On Windows, this is <code>.duckdb</code>
+in your user profile folder, such as <code>C:/Users/&lt;name&gt;/.duckdb</code>. Otherwise it
+uses a temporary directory, and each R session downloads the extension again.
+To keep it, create the directory. The help topic <code>duckdb_storage</code> of the
+duckdb package lists the other ways to set the location. Versions before
+1.5.5 use other directories.</p>
     </div>
     <div class="section level2">
     <h2 id="incomplete-tables">Incomplete tables<a class="anchor" aria-label="anchor" href="#incomplete-tables"></a></h2>

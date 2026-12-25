@@ -312,7 +312,10 @@ files it lists, and it must support byte-range requests.</p>
 <span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">establishments</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <p>DuckDB fetches the manifest and only the Parquet bytes the query
-needs. Remote reads do not download the source ZIPs.</p>
+needs. Remote reads do not download the source ZIPs. The first remote
+read downloads DuckDB’s <code>httpfs</code> extension. Each R session
+may download it again, and <code><a href="../reference/cnpj_connect.html">?cnpj_connect</a></code> explains how to
+keep it.</p>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside>

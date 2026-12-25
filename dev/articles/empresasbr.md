@@ -296,4 +296,8 @@ DBI::dbDisconnect(dbplyr::remote_con(establishments))
 ```
 
 DuckDB fetches the manifest and only the Parquet bytes the query needs.
-Remote reads do not download the source ZIPs.
+Remote reads do not download the source ZIPs. The first remote read
+downloads DuckDB’s `httpfs` extension. Each R session may download it
+again, and
+[`?cnpj_connect`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+explains how to keep it.
