@@ -39,6 +39,9 @@
   inside a field that differs from the line ending of the file (#70).
 * Clarified in `?cnpj_duplicates` and `?cnpj_build` how the build compares
   copies, and when identical rows can remain (#72).
+* Fixed the duplicated-key check of `cnpj_build()`, which read a sibling folder
+  when the path had `*`, `?` or `[`. The build now warns if it cannot check the
+  keys (#80).
 * Fixed local queries that read a sibling folder when the path had `*`, `?` or
   `[`.
 * Fixed queries of a relative `dir`, which read another folder or failed after

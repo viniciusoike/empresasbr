@@ -67,7 +67,8 @@ built before the manifest recorded the CRC-32 skip this comparison. Rebuilds
 keep the previous Parquet file until its replacement is ready. After the
 build, the function reports rows per table and the share of invalid dates,
 and warns about empty files and duplicated keys. \code{\link[=cnpj_duplicates]{cnpj_duplicates()}} returns
-those rows.
+those rows. If DuckDB cannot read the path of the Parquet files, a warning
+names the tables whose keys were not checked.
 
 If a build stops after it converts some files of a table, \code{table_complete} is
 \code{FALSE} in all manifest rows of that table, and queries do not read it. Call
