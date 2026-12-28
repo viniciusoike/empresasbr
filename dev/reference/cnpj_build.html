@@ -103,11 +103,16 @@ the build finished. For ECF files, <code>month</code> holds the snapshot.</p>
 encoding, column types, invalid dates (which become <code>NA</code>), decimal commas and
 CNAE codes that lost their leading zero in <code>imunes_isentas</code>, and it drops NUL
 bytes, which some text fields use as padding. Identifiers stay as character.</p>
-<p>Within each source file, rows that share a key lose two kinds of duplicate:
-exact copies, and blank rows when the key also has a complete row. A row is
-blank when every column outside the key is empty, zero or <code>NA</code>. Rows with
-the same key and different values are kept. <code>socios</code> has no key, so only
-its exact copies are dropped.</p>
+<p>Within each ZIP file, rows that share a key lose two kinds of duplicate:
+exact copies, and blank rows when the key also has a row that is not blank. A
+row is blank when every column outside the key is empty, zero or <code>NA</code>. All
+other rows that share a key are kept. <code>socios</code> has no key, so only its exact
+copies are dropped.</p>
+<p>Copies are compared as text, after the encoding is converted and NUL bytes
+are dropped, and before dates, numbers and CNAE codes are converted.
+Identical rows can therefore remain, because their source text differed or
+because they come from different ZIP files. For example, the dates <code>0</code>,
+<code>00000000</code> and empty in <code>simples</code> all become <code>NA</code>.</p>
 <p>Parquet files are written to <code>&lt;dir&gt;/&lt;month&gt;/parquet/&lt;table&gt;/</code>, next to a
 <code>manifest.csv</code> with the source file, row count, number of invalid dates and
 NUL bytes, dropped rows, padded codes, and the MD5 checksum of each Parquet
@@ -118,7 +123,8 @@ built before the manifest recorded the CRC-32 skip this comparison. Rebuilds
 keep the previous Parquet file until its replacement is ready. After the
 build, the function reports rows per table and the share of invalid dates,
 and warns about empty files and duplicated keys. <code><a href="cnpj_duplicates.html">cnpj_duplicates()</a></code> returns
-those rows.</p>
+those rows. If DuckDB cannot read the path of the Parquet files, a warning
+names the tables whose keys were not checked.</p>
 <p>If a build stops after it converts some files of a table, <code>table_complete</code> is
 <code>FALSE</code> in all manifest rows of that table, and queries do not read it. Call
 <code>cnpj_build()</code> again to convert the remaining files and complete the table. If

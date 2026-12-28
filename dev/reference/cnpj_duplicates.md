@@ -1,11 +1,11 @@
 # Rows that share a key
 
 Returns the rows whose key appears more than once in the selected month.
+Within each ZIP file,
 [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
-drops exact copies and blank rows with a duplicated key, so the
-remaining duplicates have conflicting values or come from different
-source files. The build keeps every such row and warns about them; this
-function shows them.
+drops exact copies, and blank rows when the key also has a row that is
+not blank. It keeps all other rows that share a key and warns about
+them. This function shows them.
 
 ## Usage
 
@@ -48,6 +48,16 @@ collecting the results with
 `DBI::dbDisconnect(dbplyr::remote_con(query))`.
 
 ## Details
+
+Some of these rows have different values, and others can be identical.
+The build compares copies as text, after it converts the encoding and
+drops NUL bytes, and before it converts dates, numbers and CNAE codes.
+Identical rows can therefore remain in two cases.
+
+- Their source text differed. For example, the dates `0`, `00000000` and
+  empty in `simples` all become `NA`.
+
+- They come from different ZIP files.
 
 The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
 `cnpj_ordem` and `cnpj_dv` for `estabelecimentos`; `ano`, `cnpj` and

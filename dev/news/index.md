@@ -64,6 +64,27 @@
   column `source_crc32`, and leaving the temporary files of killed
   builds on disk
   ([\#69](https://github.com/viniciusoike/empresasbr/issues/69)).
+- Fixed
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+  failing on files whose first record has a line break inside a field
+  that differs from the line ending of the file
+  ([\#70](https://github.com/viniciusoike/empresasbr/issues/70)).
+- Clarified in
+  [`?cnpj_duplicates`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_duplicates.md)
+  and
+  [`?cnpj_build`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+  how the build compares copies, and when identical rows can remain
+  ([\#72](https://github.com/viniciusoike/empresasbr/issues/72)).
+- Fixed the duplicated-key check of
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md),
+  which read a sibling folder when the path had `*`, `?` or `[`. The
+  build now warns if it cannot check the keys
+  ([\#80](https://github.com/viniciusoike/empresasbr/issues/80)).
+- Fixed
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
+  reading folder names like `uf=SP` in the path as column values, which
+  could replace source values, drop rows or stop the build
+  ([\#85](https://github.com/viniciusoike/empresasbr/issues/85)).
 - Fixed local queries that read a sibling folder when the path had `*`,
   `?` or `[`.
 - Fixed queries of a relative `dir`, which read another folder or failed
