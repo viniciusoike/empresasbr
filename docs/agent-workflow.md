@@ -33,6 +33,10 @@ cannot shape the tests around its code.
    of scope. Vinicius approves the backlog in one batch (gate 1).
 2. **Spec.** On the day of work, the orchestrator rereads the issue against
    the current `main` and posts the final spec as an issue comment.
+   - A spec that deletes files also lists valid files that look wrong, and
+     its tests show that they stay.
+   - A fix to a DuckDB option or to path handling checks every DuckDB read in
+     the package.
 3. **Tests.** The test writer adds failing tests on a new branch,
    `agent/issue-<n>-<slug>`. The tests must fail because the feature is
    missing, not because of a syntax or fixture error. It commits and posts a
