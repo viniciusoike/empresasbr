@@ -252,3 +252,79 @@ followed symbolic links and could delete files outside `.tmp`. GitHub cancelled
 the macOS check once.
 Protocol change: a spec that deletes files names what must stay, and its tests
 cover symbolic links.
+
+## #63 and #71 Replace wrong downloads and limit listing requests (2026-12-25)
+
+Stages: tests and implementation by Opus 5.6 in separate agents, orchestrator
+Opus 5.6. Final spec 00:49 UTC, tests 01:15, implementation 03:13 (includes an
+interruption). PR #79 opened 03:16, fixes 03:31, merged 04:30.
+Review rounds: Sol 1 (six findings, three fixed and three rejected);
+CodeRabbit skipped. The fixes had no second review, because the plan for this
+batch set one round.
+Vinicius touches: approved the plan and the split of the open issues between
+threads; asked for the merge.
+Went well: 15 cases ran by hand against a local HTTP server. The new checks
+accept the 22 real ZIPs on the external drive, up to 2.3 GB.
+Went wrong: the first version could delete a valid file in two ways, when a
+range response held other bytes and when a ZIP comment contained the end
+signature. The spec, the tests and the orchestrator missed both, and Sol found
+them. A restart of the T3 server stopped the implementer before the commit, so
+the orchestrator reviewed, checked and committed its code.
+Protocol change: a spec that deletes files also lists valid files that look
+wrong, and its tests show that they stay.
+
+## #64, #66, #67 and #68 Fix the label helpers (2026-12-25)
+
+Stages: same models. Final spec 00:47 UTC, tests 00:55, implementation 01:02.
+PR #77 opened 01:05, fixes 03:14, merged 04:42.
+Review rounds: Sol 1 (three findings, two fixed and one rejected); CodeRabbit
+skipped. Sol did not review the fixes.
+Vinicius touches: approved the plan and the split; decided to pad only `pais`
+codes of one or two digits other than zero; asked for the merge.
+Went well: a query of the real data before the spec found about 72 million
+empty `pais` values, which simple padding would have labeled `COLIS POSTAUX`.
+On the real build of `2026-11`, the 74,373,417 rows stayed the same and 505
+more rows got a country label.
+Went wrong: the spec and the tests missed a numeric `pais`, which repeated
+rows, and lookup text in braces, which `cli` ran as R code. Sol found both.
+Protocol change: none.
+
+## #65 Read the exact local path in queries (2026-12-25)
+
+Stages: same models. Final spec 01:00 UTC, tests 01:07, implementation 01:11.
+PR #78 opened 01:14, fixes 03:18 and 03:26, merged 04:42.
+Review rounds: Sol 1 (four findings, three fixed and one rejected); CodeRabbit
+skipped. The fixes change more than 20 lines and had no second review, because
+the plan set one round.
+Vinicius touches: chose to start after the merge of PR #75; asked for an issue
+about the same problem in `R/build.R` (#80); asked for the merge.
+Went well: tests of duckdb 1.4.0, 1.5.6 and 2.0.1 before the spec settled the
+design. The row counts of the 7 tables of the real build match the manifest.
+Went wrong: the spec missed links inside a build, folders that the user cannot
+list and wildcards in the first folder of a path. One test of links checked
+nothing on Windows, and its first fix failed there. GitHub cancelled the macOS
+check once.
+Protocol change: none.
+
+## #70, #72, #80 and #85 Fix how the build reads CSV and Parquet (2026-12-28)
+
+Stages: same models. For #70, #72 and #80 (2026-12-25): final spec 04:34 UTC,
+tests 04:39 and 04:49, implementation 04:42 and 04:52, PR #82 opened 04:56,
+review 06:23. For #85, added to the same PR: spec 17:56, tests 18:00,
+implementation 18:02, review 18:17. Month build from 18:18 to 20:06, merged
+2026-12-28 04:36.
+Review rounds: Fable 5.2 (high) on the first three issues (one minor finding,
+listed under Tradeoffs in the PR); Sol on #85 (no P0 or P1); CodeRabbit
+skipped. The code did not change after the reviews.
+Vinicius touches: replaced Sol with Fable when Sol did not start; asked for
+issues #85 and #86; asked for the fix of #85 in the same PR and for the month
+build; asked for the merge.
+Went well: the agent that wrote the tests for #80 found #85, the most serious
+bug of the batch, which stored wrong values and dropped rows without an error.
+The month build of `2026-11` passed with 37 files and 225,449,810 rows.
+Went wrong: the Sol task waited about an hour without starting. The spec of
+#80 described the effect of a folder named `codigo=9` as only a false warning,
+but the conversion had stored wrong values. PR #78 had fixed the same folder
+names in queries, and nobody checked the other reads.
+Protocol change: a fix to a DuckDB option or to path handling checks every
+DuckDB read in the package in the same issue.
