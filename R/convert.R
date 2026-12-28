@@ -140,7 +140,7 @@ cnpj_convert_csv <- function(
   # By default, a folder named `uf=SP` in the path replaces the column `uf`.
   reader <- paste0(
     "read_csv([",
-    paste(quote(utf8), collapse = ", "),
+    paste(quote(cnpj_readable_paths(con, utf8)), collapse = ", "),
     "], header = true, auto_detect = false, delim = ",
     quote(entry$delimiter),
     ", quote = ",
@@ -257,7 +257,7 @@ cnpj_convert_csv <- function(
     con,
     paste0(
       "SELECT count(*) AS n FROM read_parquet(",
-      quote(partial),
+      quote(cnpj_readable_paths(con, partial)),
       ", hive_partitioning = false)"
     )
   )$n
@@ -279,6 +279,19 @@ cnpj_convert_csv <- function(
     cli::cli_abort("Could not publish the Parquet file: {.path {output}}.")
   }
   return(metrics)
+}
+
+# The paths of temporary files for DuckDB to read. As a pattern, a path with glob
+# characters could also match through a symbolic link, and DuckDB would read the
+# file twice. If DuckDB cannot escape a path, the paths stay as they are. The
+# pattern then usually matches no file, and DuckDB reads it as a name.
+cnpj_readable_paths <- function(con, paths) {
+  resolved <- normalizePath(paths, winslash = "/", mustWork = TRUE)
+  readable <- tryCatch(
+    cnpj_escape_paths(con, resolved, shown = paths),
+    empresasbr_unreadable_path = function(err) paths
+  )
+  return(readable)
 }
 
 # Drops two objective defects among rows that share a key: exact duplicate
