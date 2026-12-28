@@ -271,7 +271,7 @@ signature. The spec, the tests and the orchestrator missed both, and Sol found
 them. A restart of the T3 server stopped the implementer before the commit, so
 the orchestrator reviewed, checked and committed its code.
 Protocol change: a spec that deletes files also lists valid files that look
-wrong, and its tests show that they stay.
+wrong, and its tests show that they stay. Adopted on 2026-12-28.
 
 ## #64, #66, #67 and #68 Fix the label helpers (2026-12-25)
 
@@ -327,4 +327,4 @@ Went wrong: the Sol task waited about an hour without starting. The spec of
 but the conversion had stored wrong values. PR #78 had fixed the same folder
 names in queries, and nobody checked the other reads.
 Protocol change: a fix to a DuckDB option or to path handling checks every
-DuckDB read in the package in the same issue.
+DuckDB read in the package in the same issue. Adopted on 2026-12-28.
