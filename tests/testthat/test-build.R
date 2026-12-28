@@ -2428,6 +2428,57 @@ test_that("a folder named like a Hive partition does not change the key check", 
   }
 })
 
+# Links that match a path with glob characters --------------------------------
+
+# Builds `cnaes` and `estabelecimentos` in a folder called `name`, and again
+# after adding `link` next to it, a symbolic link to the same folder. Expects the
+# right counts both times. Returns the second build.
+expect_same_counts <- function(name, link) {
+  root <- withr::local_tempdir()
+  dir <- file.path(root, name)
+  stopifnot(file.rename(local_month_dir(), dir))
+  tables <- c("cnaes", "estabelecimentos")
+  expected <- data.frame(
+    table = tables,
+    rows = 1,
+    invalid_dates = c(0, 1),
+    nul_bytes = 0,
+    duplicate_rows = 0,
+    blank_rows = 0,
+    padded_codes = 0
+  )
+  counts <- function(built) {
+    rows <- match(tables, built$manifest$table)
+    counts <- built$manifest[rows, names(expected)]
+    rownames(counts) <- NULL
+    return(counts)
+  }
+
+  built <- record_build("2026-09", tables = tables, dir = dir)
+  expect_equal(counts(built), expected, info = name)
+  linked <- file.symlink(dir, file.path(root, link))
+  skip_if_not(linked, "the platform cannot create the link")
+  built <- record_build("2026-09", tables, dir = dir, overwrite = TRUE)
+  expect_equal(counts(built), expected, info = paste(name, link))
+  saved <- saved_manifest(dir)
+  expect_equal(saved[names(built$manifest)], built$manifest, info = name)
+  return(invisible(built))
+}
+
+test_that("a link that matches the path does not change the counts", {
+  skip_on_os("windows")
+  built <- expect_same_counts("v*", "v-link")
+  expect_identical(built$warnings, character())
+  expect_same_counts("v-?", "v-1")
+})
+
+test_that("a build finishes if DuckDB cannot escape the path", {
+  skip_on_os("windows")
+  # The path also has a backslash, so the keys are not checked.
+  built <- expect_same_counts("a\\b*", "a\\b-link")
+  expect_match(built$warnings, "not checked")
+})
+
 # Folders named like a column -------------------------------------------------
 
 # DuckDB can read a folder named `uf=SP` as the value of the column `uf`. These
