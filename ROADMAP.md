@@ -212,7 +212,7 @@ See [Simples and ECF spike notes](docs/phase-6.md).
       layouts from `entidades-regime-tributario-dicionarios/`.
 - [x] Derived helpers that add Simples/MEI status and the tax regime to
       `estabelecimentos` or `empresas`.
-- [ ] Move source paths and file patterns into one configuration that
+- [x] Move source paths and file patterns into one configuration that
       covers all three sources.
 
 Done when: both sources build from a full download, pass validation checks,

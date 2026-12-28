@@ -47,6 +47,8 @@
   Later builds keep files that already have this damage. If a folder in your
   path has a name like `uf=SP`, rebuild them with
   `cnpj_build(overwrite = TRUE)`.
+* Fixed the counts that `cnpj_build()` writes to the manifest when the path has
+  `*`, `?` or `[` and a symbolic link to the same folder matches it (#86).
 * Fixed local queries that read a sibling folder when the path had `*`, `?` or
   `[`.
 * Fixed queries of a relative `dir`, which read another folder or failed after
