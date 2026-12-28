@@ -84,7 +84,10 @@
   [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md)
   reading folder names like `uf=SP` in the path as column values, which
   could replace source values, drop rows or stop the build
-  ([\#85](https://github.com/viniciusoike/empresasbr/issues/85)).
+  ([\#85](https://github.com/viniciusoike/empresasbr/issues/85)). Later
+  builds keep files that already have this damage. If a folder in your
+  path has a name like `uf=SP`, rebuild them with
+  `cnpj_build(overwrite = TRUE)`.
 - Fixed local queries that read a sibling folder when the path had `*`,
   `?` or `[`.
 - Fixed queries of a relative `dir`, which read another folder or failed
