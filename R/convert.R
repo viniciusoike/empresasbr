@@ -1,9 +1,15 @@
-# `input` is a file path or an unopened connection, such as `unz()`.
+# DuckDB fails to read a line longer than this many bytes.
+cnpj_max_line_bytes <- 2000000
+
+# `input` is a file path or an unopened connection, such as `unz()`. `header` is
+# a first line to add to the output, with the line ending of the source.
 cnpj_transcode <- function(
   input,
   output,
   chunk_size = 1024L * 1024L,
-  encoding = cnpj_source_config()$encoding
+  encoding = cnpj_source_config()$encoding,
+  header = NULL,
+  quote = "\""
 ) {
   src <- if (is.character(input)) file(input) else input
   open(src, "rb")
@@ -12,11 +18,11 @@ cnpj_transcode <- function(
   on.exit(close(dest), add = TRUE)
   total <- 0
   nul_bytes <- 0
+  # The start of the file, held until the line ending is known.
+  start <- raw()
   repeat {
     bytes <- readBin(src, "raw", n = chunk_size)
-    if (length(bytes) == 0L) {
-      break
-    }
+    at_end <- length(bytes) == 0L
     total <- total + length(bytes)
     # NUL bytes pad some text fields. R strings cannot hold them, so they are
     # dropped and counted.
@@ -30,9 +36,51 @@ cnpj_transcode <- function(
       text <- iconv(rawToChar(bytes), from = encoding, to = "UTF-8")
       bytes <- charToRaw(text)
     }
+    if (!is.null(header)) {
+      start <- c(start, bytes)
+      # A longer first record cannot be read, so the search stops there.
+      final <- at_end || length(start) > cnpj_max_line_bytes
+      line_ending <- cnpj_line_ending(start, quote, final)
+      if (is.null(line_ending)) {
+        next
+      }
+      writeBin(charToRaw(paste0(header, line_ending)), dest)
+      bytes <- start
+      header <- NULL
+    }
     writeBin(bytes, dest)
+    if (at_end) {
+      break
+    }
   }
   return(invisible(list(bytes = total, nul_bytes = nul_bytes)))
+}
+
+# The line ending of a CSV that starts with `bytes`: the first line break
+# outside quotes. Returns NULL if more bytes are needed to find it. If `final`
+# is TRUE there are no more, and the first line break inside quotes or, without
+# any, a line feed is used.
+cnpj_line_ending <- function(bytes, quote, final) {
+  lf <- charToRaw("\n")
+  cr <- charToRaw("\r")
+  breaks <- which(bytes == lf | bytes == cr)
+  # An escaped quote is two quotes, so an odd count means inside a field.
+  quotes <- cumsum(bytes == charToRaw(quote))
+  first <- breaks[quotes[breaks] %% 2 == 0][1]
+  if (is.na(first) && final) {
+    first <- breaks[1]
+  }
+  if (is.na(first)) {
+    return(if (final) "\n")
+  }
+  if (bytes[first] == lf) {
+    return("\n")
+  }
+  if (first == length(bytes)) {
+    # The next byte may be the line feed of a CRLF.
+    return(if (final) "\r")
+  }
+  return(if (bytes[first + 1L] == lf) "\r\n" else "\r")
 }
 
 # Cleaning rules that read dates. `missing` holds the source sentinels for a
@@ -71,21 +119,29 @@ cnpj_convert_csv <- function(
   utf8 <- tempfile(rep("csv", length(input)), tmpdir, fileext = ".csv")
   partial <- tempfile(tmpdir = tmpdir, fileext = ".parquet")
   on.exit(unlink(c(utf8, partial)))
+  # DuckDB takes the first line break of a file as its line ending, even inside
+  # a quoted field. A header line puts the right line ending first.
+  header <- if (!entry$header) paste(schema$column, collapse = entry$delimiter)
   started <- proc.time()[["elapsed"]]
   transcoded <- list(bytes = 0, nul_bytes = 0)
   for (i in seq_along(input)) {
-    result <- cnpj_transcode(input[[i]], utf8[[i]], encoding = entry$encoding)
+    result <- cnpj_transcode(
+      input[[i]],
+      utf8[[i]],
+      encoding = entry$encoding,
+      header = header,
+      quote = entry$quote
+    )
     transcoded <- Map(`+`, transcoded, result)
   }
   transcoding_seconds <- proc.time()[["elapsed"]] - started
   quote <- function(x) as.character(DBI::dbQuoteString(con, x))
   columns <- paste(paste0(quote(schema$column), ": 'VARCHAR'"), collapse = ", ")
+  # By default, a folder named `uf=SP` in the path replaces the column `uf`.
   reader <- paste0(
     "read_csv([",
     paste(quote(utf8), collapse = ", "),
-    "], header = ",
-    tolower(entry$header),
-    ", auto_detect = false, delim = ",
+    "], header = true, auto_detect = false, delim = ",
     quote(entry$delimiter),
     ", quote = ",
     quote(entry$quote),
@@ -95,7 +151,7 @@ cnpj_convert_csv <- function(
     columns,
     "}, force_not_null = [",
     paste(quote(schema$column), collapse = ", "),
-    "], strict_mode = true)"
+    "], strict_mode = true, hive_partitioning = false)"
   )
   source_reader <- reader
   duplicate_rows <- DBI::dbGetQuery(
@@ -199,7 +255,11 @@ cnpj_convert_csv <- function(
   elapsed <- proc.time()[["elapsed"]] - started
   rows <- DBI::dbGetQuery(
     con,
-    paste0("SELECT count(*) AS n FROM read_parquet(", quote(partial), ")")
+    paste0(
+      "SELECT count(*) AS n FROM read_parquet(",
+      quote(partial),
+      ", hive_partitioning = false)"
+    )
   )$n
   metrics <- data.frame(
     table = table,

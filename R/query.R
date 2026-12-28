@@ -133,14 +133,12 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
     cnpj_load_httpfs(con, call = call)
   }
   sources <- files$path
-  for (i in which(!remote & grepl("[*?[]", files$path))) {
-    sources[[i]] <- cnpj_escape_path(
-      con,
-      files$path[[i]],
-      files$shown[[i]],
-      call = call
-    )
-  }
+  sources[!remote] <- cnpj_escape_paths(
+    con,
+    files$path[!remote],
+    files$shown[!remote],
+    call = call
+  )
   for (table in unique(files$table)) {
     paths <- sources[files$table == table]
     quoted <- as.character(DBI::dbQuoteString(con, paths))
@@ -156,6 +154,15 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
   }
   ready <- TRUE
   return(con)
+}
+
+# Escapes the local paths that have glob characters. `paths` must come from
+# normalizePath() with `/` as the separator.
+cnpj_escape_paths <- function(con, paths, shown, call = parent.frame()) {
+  for (i in grep("[*?[]", paths)) {
+    paths[[i]] <- cnpj_escape_path(con, paths[[i]], shown[[i]], call = call)
+  }
+  return(paths)
 }
 
 # read_parquet() expands `*`, `?` and `[`, so a folder named `data[1]` would
@@ -181,6 +188,7 @@ cnpj_escape_path <- function(con, path, shown, call = parent.frame()) {
         i = "DuckDB uses {.code *}, {.code ?} and {.code [} as wildcards, and here it cannot read them as part of a name.",
         i = "Rename or move the folder."
       ),
+      class = "empresasbr_unreadable_path",
       call = call
     )
   }
