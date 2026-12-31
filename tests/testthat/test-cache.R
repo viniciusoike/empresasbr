@@ -651,6 +651,21 @@ test_that("cnpj_cache_clear() deletes nothing while one build is running", {
   expect_false(any(dir.exists(c(first, second, snapshot))))
 })
 
+test_that("a month can be cleared after a build was refused", {
+  dir <- local_month_dir()
+  month_dir <- file.path(dir, "2026-09")
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  other <- lock_elsewhere(month_dir)
+  expect_true(other$locked)
+  message <- error_text(cnpj_build("2026-09", tables = "cnaes", dir = dir))
+  expect_match(message, "another build")
+  other$kill()
+
+  clear_quietly("2026-09", dir = dir)
+
+  expect_false(dir.exists(month_dir))
+})
+
 test_that("a build of another month does not stop cnpj_cache_clear()", {
   dir <- withr::local_tempdir()
   month_dir <- add_period(dir, "2026-09")

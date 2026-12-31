@@ -126,7 +126,7 @@ cnpj_build <- function(
   parquet_dir <- file.path(month_dir, "parquet")
   dir.create(parquet_dir, showWarnings = FALSE)
   # The system releases the lock if the process dies, so the file can stay.
-  lock <- filelock::lock(file.path(parquet_dir, ".lock"), timeout = 0)
+  lock <- cnpj_lock(parquet_dir)
   if (is.null(lock)) {
     cli::cli_abort(c(
       "Cannot build in {.path {parquet_dir}} because another build is using it.",
@@ -297,6 +297,22 @@ cnpj_build <- function(
   rownames(result) <- NULL
   cnpj_report(result, manifest, parquet_dir, con)
   return(invisible(result))
+}
+
+# Locks a Parquet directory, or returns NULL if another process has the lock.
+cnpj_lock <- function(parquet_dir) {
+  # unlink() does not expand `~` when `expand = FALSE`.
+  path <- path.expand(file.path(parquet_dir, ".lock"))
+  # On Windows, a refused filelock::lock() (1.0.3) leaves the file open, and this
+  # R session could not delete it any more. Windows does not delete a file that
+  # another process holds, so trying to delete it shows whether it is locked.
+  if (.Platform$OS.type == "windows") {
+    unlink(path, expand = FALSE)
+    if (file.exists(path)) {
+      return(NULL)
+    }
+  }
+  return(filelock::lock(path, timeout = 0))
 }
 
 # Sets `table_complete` for tables and keeps only their rows for the Parquet
