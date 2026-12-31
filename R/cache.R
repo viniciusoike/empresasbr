@@ -176,7 +176,7 @@ cnpj_cache_clear <- function(
   on.exit(cnpj_unlock_all(locks))
   for (path in periods$path[dir.exists(file.path(periods$path, "parquet"))]) {
     parquet_dir <- file.path(path, "parquet")
-    lock <- filelock::lock(file.path(parquet_dir, ".lock"), timeout = 0)
+    lock <- cnpj_lock(parquet_dir)
     if (is.null(lock)) {
       cli::cli_abort(c(
         "Cannot clear {.path {parquet_dir}} because a build is using it.",
@@ -257,6 +257,7 @@ cnpj_cached_periods <- function(dir, sources) {
     return(data.frame(
       source = rep(source, length(months)),
       month = months,
+      root = rep(root, length(months)),
       path = file.path(rep(root, length(months)), months)
     ))
   })
@@ -286,21 +287,24 @@ cnpj_select_periods <- function(dir, month, source, call = parent.frame()) {
 }
 
 # The folders that the package creates for each month or snapshot, from the
-# innermost to the outermost. The root of the cache belongs to the user.
+# innermost to the outermost. The root of the cache belongs to the user. The
+# paths start like the ones of the files, which dirname() would change on
+# Windows.
 cnpj_period_folders <- function(periods) {
   return(Map(
-    function(path, source) {
+    function(path, source, root) {
       entry <- cnpj_source_config(source)
       parquet_dir <- file.path(path, "parquet")
       return(c(
         file.path(parquet_dir, c(names(entry$file_patterns), ".tmp")),
         parquet_dir,
         path,
-        if (!entry$monthly) dirname(path)
+        if (!entry$monthly) root
       ))
     },
     periods$path,
-    periods$source
+    periods$source,
+    periods$root
   ))
 }
 
