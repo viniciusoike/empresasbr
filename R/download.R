@@ -186,6 +186,14 @@ cnpj_delete_files <- function(path, reason, call = parent.frame()) {
 #'
 #' A ZIP file larger than the listed size stops the download with an error.
 #'
+#' @section Disk space:
+#' The nine registry tables of a month take about 7.5 GB of ZIP files and 5.5 GB
+#' of Parquet files, and disk use peaks at about 17 GB during the build.
+#' `simples` adds about 0.3 GB of ZIP and 0.2 GB of Parquet files.
+#'
+#' The package keeps every month until you delete it. [cnpj_cache()] shows the
+#' months on disk and their sizes, and [cnpj_cache_clear()] deletes them.
+#'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` come from the ECF files, which are
 #' not monthly. The source replaces them under the same names and keeps only
@@ -217,7 +225,8 @@ cnpj_delete_files <- function(path, reason, call = parent.frame()) {
 #'   subdirectory named after the month, or in `ecf/<YYYY-MM>` for an ECF
 #'   snapshot. `NULL` uses the
 #'   `empresasbr.cache_dir` option or, when the option is unset, the user
-#'   cache directory given by [tools::R_user_dir()].
+#'   cache directory given by [tools::R_user_dir()]. [cnpj_cache()] shows what
+#'   this directory holds.
 #' @param max_tries Maximum number of attempts. The limit applies to each
 #'   request for the source listing and to the downloads. Waits between
 #'   attempts start at 2 seconds and grow up to 1 minute for the listing and 5
