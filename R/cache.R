@@ -4,7 +4,8 @@
 #' and Parquet files. [cnpj_cache_clear()] deletes them.
 #'
 #' The sizes count only the files that [cnpj_cache_clear()] can delete, so they
-#' leave out your own files. A symbolic link to a file counts as zero bytes.
+#' leave out your own files. Symbolic links and the files in linked folders count
+#' as zero bytes. `parquet_bytes` includes the temporary files of killed builds.
 #'
 #' @inheritParams cnpj_build
 #'
@@ -12,7 +13,7 @@
 #'   snapshot. Months come first, and each group is in date order. The columns
 #'   are `source` (`"cnpj"` for months, `"ecf"` for snapshots), `month`,
 #'   `zip_bytes`, `parquet_bytes` and `path`. The data frame has no rows if the
-#'   directory is empty or does not exist.
+#'   directory has no files of the package or does not exist.
 #' @export
 #' @examples
 #' # A directory with a small file in the place of a downloaded ZIP.
@@ -27,10 +28,21 @@ cnpj_cache <- function(dir = NULL) {
   dir <- path.expand(cnpj_check_dir(dir))
   cache <- cnpj_cached_periods(dir, names(empresasbr_source$sources))
   files <- cnpj_cached_files(cache)
-  cache$zip_bytes <- vapply(files, \(x) cnpj_cached_size(x$zip), numeric(1))
+  found <- lengths(lapply(files, unlist)) > 0L
+  cache <- cache[found, , drop = FALSE]
+  rownames(cache) <- NULL
+
+  linked <- cnpj_linked_folders(cache)
+  total_size <- function(paths) {
+    for (folder in linked) {
+      paths <- paths[!startsWith(paths, paste0(folder, "/"))]
+    }
+    return(sum(cnpj_cached_size(paths)))
+  }
+  cache$zip_bytes <- vapply(files[found], \(x) total_size(x$zip), numeric(1))
   cache$parquet_bytes <- vapply(
-    files,
-    \(x) cnpj_cached_size(x$parquet),
+    files[found],
+    \(x) total_size(c(x$parquet, x$leftover)),
     numeric(1)
   )
   cache <- cache[c("source", "month", "zip_bytes", "parquet_bytes", "path")]
@@ -69,15 +81,23 @@ print.cnpj_cache <- function(x, ...) {
 #' month or ECF snapshot, or for all of them. The package never deletes a month
 #' by itself. [cnpj_cache()] shows what is on disk.
 #'
-#' With `what = "zip"`, the function deletes only the ZIP files. Queries still
-#' work, because they read the Parquet files. To build the month again, download
-#' the ZIP files first. The source keeps only the current ECF files, so you
-#' cannot download the ZIP files of an older snapshot again.
+#' With `what = "zip"`, the function deletes only the ZIP files that
+#' [cnpj_build()] converted. Queries still work, because they read the Parquet
+#' files. The function keeps a ZIP file and says so if its Parquet file is
+#' missing or was built from a ZIP of another size.
+#'
+#' To build the month again, download the ZIP files first. The source keeps only
+#' the current ECF files, so you cannot download the ZIP files of an older
+#' snapshot again.
 #'
 #' @section What is deleted:
 #' The function deletes only files with the names that the package gives them.
-#' Your own files stay, and so do the folders that hold them. `dir` itself also
-#' stays.
+#' Your own files stay, and so do the folders that hold them. A message names the
+#' months that keep other files. `dir` itself also stays.
+#'
+#' The Parquet files of a month go first, then its ZIP files, and its `files.csv`
+#' and `manifest.csv` go last. If a file cannot be deleted, the function stops and
+#' says what it already deleted. Call it again to delete the rest.
 #'
 #' A symbolic link to a file loses only the link. If the folder of a selected
 #' month, or a folder of the package inside it, is a symbolic link, the function
@@ -95,7 +115,7 @@ print.cnpj_cache <- function(x, ...) {
 #' @param month A month in `YYYY-MM` format, or `"all"`. There is no default,
 #'   and `"latest"` is not accepted.
 #' @param what `"all"` deletes everything the package stored. `"zip"` deletes
-#'   only the ZIP files.
+#'   only the ZIP files that have a Parquet file.
 #' @param source `"cnpj"` for months, `"ecf"` for ECF snapshots, or both. A month
 #'   and a snapshot can have the same label. `NULL` selects only the month if
 #'   `month` is a label, and both sources if `month` is `"all"`.
@@ -110,8 +130,9 @@ print.cnpj_cache <- function(x, ...) {
 #' writeLines("example", file.path(dir, "2026-11", "Cnaes.zip"))
 #' writeLines("example", file.path(dir, "2026-11", "files.csv"))
 #'
-#' # Delete the ZIP files, then the rest of the month.
+#' # This keeps the ZIP file, because it has no Parquet file.
 #' cnpj_cache_clear("2026-11", what = "zip", dir = dir)
+#'
 #' cnpj_cache_clear("2026-11", dir = dir)
 #'
 #' unlink(dir, recursive = TRUE)
@@ -130,17 +151,31 @@ cnpj_cache_clear <- function(
   cnpj_check_clear(month, what, source)
   # unlink() does not expand `~` when `expand = FALSE`.
   dir <- path.expand(cnpj_check_dir(dir))
-  periods <- cnpj_select_periods(dir, month, source)
-  if (nrow(periods) == 0L) {
-    cnpj_report_cleared(periods, what, 0, dir)
-    return(invisible(0))
+  if (is.null(source)) {
+    source <- if (month == "all") names(empresasbr_source$sources) else "cnpj"
   }
-  cnpj_check_links(periods)
+  selected <- cnpj_select_periods(dir, month, unique(source))
+  cnpj_check_links(selected)
 
-  parquet_dirs <- file.path(periods$path, "parquet")
+  # Each step finishes before the next one, so a month keeps the files that
+  # describe it until the others are gone.
+  steps <- list("built_zip")
+  if (what == "all") {
+    steps <- list(
+      c("parquet", "leftover"),
+      "zip",
+      c("listing", "manifest")
+    )
+  }
+  parts <- c(unlist(steps), if (what == "all") "lock")
+  files <- cnpj_cached_files(selected)
+  found <- vapply(files, \(x) length(unlist(x[parts])) > 0L, logical(1))
+  # Locking creates a file, so it is only for the folders with files to delete.
+  periods <- selected[found, , drop = FALSE]
   locks <- list()
   on.exit(cnpj_unlock_all(locks))
-  for (parquet_dir in parquet_dirs[dir.exists(parquet_dirs)]) {
+  for (path in periods$path[dir.exists(file.path(periods$path, "parquet"))]) {
+    parquet_dir <- file.path(path, "parquet")
     lock <- filelock::lock(file.path(parquet_dir, ".lock"), timeout = 0)
     if (is.null(lock)) {
       cli::cli_abort(c(
@@ -148,31 +183,30 @@ cnpj_cache_clear <- function(
         i = "Nothing was deleted. Try again when the build finishes."
       ))
     }
-    locks[[parquet_dir]] <- lock
+    locks[[path]] <- lock
   }
 
+  # A build may have finished before the lock.
   files <- cnpj_cached_files(periods)
-  if (what == "zip") {
-    files <- lapply(files, `[`, "zip")
-  }
-  paths <- lapply(files, unlist, use.names = FALSE)
-  freed <- sum(vapply(paths, cnpj_cached_size, numeric(1)))
-  cnpj_delete_cached(unlist(paths))
-
-  cleared <- lengths(paths) > 0L
-  if (what == "all") {
-    # Windows cannot delete a locked file.
-    cnpj_unlock_all(locks)
-    unlink(file.path(parquet_dirs, ".lock"), expand = FALSE)
-    for (folders in cnpj_period_folders(periods)) {
-      cnpj_delete_empty(folders)
+  all_paths <- as.character(unlist(lapply(files, `[`, unlist(steps))))
+  freed <- sum(cnpj_cached_size(all_paths))
+  for (path in periods$path) {
+    for (step in steps) {
+      cnpj_delete_cached(unlist(files[[path]][step]), all_paths, dir)
     }
-    cleared <- cleared | !dir.exists(periods$path)
+    if (what == "all") {
+      # Windows cannot delete a locked file.
+      cnpj_unlock_all(locks[names(locks) == path])
+      unlink(file.path(path, "parquet", ".lock"), expand = FALSE)
+      cnpj_delete_empty(cnpj_period_folders(periods)[[path]])
+    }
   }
 
-  cnpj_report_cleared(periods[cleared, , drop = FALSE], what, freed, dir)
-  if (what == "all") {
-    cnpj_report_previous(parquet_dirs)
+  cnpj_report_cleared(periods, what, freed, dir, month, source)
+  if (what == "zip") {
+    cnpj_report_unbuilt(cnpj_cached_files(selected), dir)
+  } else {
+    cnpj_report_kept(periods, selected)
   }
   return(invisible(freed))
 }
@@ -230,10 +264,7 @@ cnpj_cached_periods <- function(dir, sources) {
 }
 
 cnpj_select_periods <- function(dir, month, source, call = parent.frame()) {
-  if (is.null(source)) {
-    source <- if (month == "all") names(empresasbr_source$sources) else "cnpj"
-  }
-  periods <- cnpj_cached_periods(dir, unique(source))
+  periods <- cnpj_cached_periods(dir, source)
   if (month == "all") {
     return(periods)
   }
@@ -277,6 +308,7 @@ cnpj_period_folders <- function(periods) {
 
 # Sys.readlink() finds links with a missing target, but no links on Windows.
 # There, the resolved path of a link differs from its place in the folder.
+# normalizePath() resolves links on Windows since R 4.0.0.
 cnpj_is_link <- function(path) {
   target <- Sys.readlink(path)
   parent <- normalizePath(dirname(path), winslash = "/", mustWork = FALSE)
@@ -287,9 +319,13 @@ cnpj_is_link <- function(path) {
   return((!is.na(target) & nzchar(target)) | moved)
 }
 
-cnpj_check_links <- function(periods, call = parent.frame()) {
+cnpj_linked_folders <- function(periods) {
   folders <- unique(unlist(cnpj_period_folders(periods), use.names = FALSE))
-  linked <- folders[cnpj_is_link(folders)]
+  return(folders[cnpj_is_link(as.character(folders))])
+}
+
+cnpj_check_links <- function(periods, call = parent.frame()) {
+  linked <- cnpj_linked_folders(periods)
   if (length(linked) > 0L) {
     cli::cli_abort(
       c(
@@ -304,25 +340,39 @@ cnpj_check_links <- function(periods, call = parent.frame()) {
 
 # Files ----------------------------------------------------------------------
 
-# The files that the package wrote in each month or snapshot. The manifest is
-# last, because it can name Parquet files that no pattern matches.
+# The files that the package wrote in each month or snapshot, named by its path.
+# `built_zip` repeats the files of `zip` that `what = "zip"` can delete.
 cnpj_cached_files <- function(periods) {
   return(Map(
     function(path, source) {
       patterns <- cnpj_source_config(source)$file_patterns
       parquet_dir <- file.path(path, "parquet")
-      manifest <- file.path(parquet_dir, "manifest.csv")
+      manifest_path <- file.path(parquet_dir, "manifest.csv")
+      # Without a readable manifest, no ZIP counts as built.
+      manifest <- tryCatch(
+        suppressWarnings(cnpj_read_manifest(parquet_dir)),
+        error = function(err) {
+          as.data.frame(lapply(cnpj_manifest_columns, vector))
+        }
+      )
+      zips <- cnpj_list_matches(path, patterns)
+      # The folders of killed builds, which cnpj_build() also deletes.
+      builds <- list.files(
+        file.path(parquet_dir, ".tmp"),
+        "^build-",
+        full.names = TRUE
+      )
       return(list(
-        zip = cnpj_list_matches(path, patterns),
-        listing = cnpj_keep_files(file.path(path, "files.csv")),
-        parquet = cnpj_cached_parquet(parquet_dir, patterns),
-        # What killed builds left. cnpj_build() deletes the same folders.
-        builds = list.files(
-          file.path(parquet_dir, ".tmp"),
-          "^build-",
-          full.names = TRUE
+        zip = zips,
+        built_zip = zips[cnpj_is_built(zips, manifest, parquet_dir)],
+        parquet = cnpj_cached_parquet(parquet_dir, patterns, manifest),
+        leftover = c(
+          builds,
+          cnpj_keep_files(paste0(manifest_path, ".partial"))
         ),
-        manifest = cnpj_keep_files(c(paste0(manifest, ".partial"), manifest))
+        listing = cnpj_keep_files(file.path(path, "files.csv")),
+        manifest = cnpj_keep_files(manifest_path),
+        lock = cnpj_keep_files(file.path(parquet_dir, ".lock"))
       ))
     },
     periods$path,
@@ -330,10 +380,23 @@ cnpj_cached_files <- function(periods) {
   ))
 }
 
-# Leaves out folders and missing files, and keeps links with a missing target.
+# Whether the Parquet file of each ZIP is in the manifest and on disk. A ZIP of
+# another size replaced the one that was built.
+cnpj_is_built <- function(zips, manifest, parquet_dir) {
+  recorded <- manifest[match(basename(zips), manifest$source_file), ]
+  parquet <- file.path(rep(parquet_dir, length(zips)), recorded$parquet_file)
+  built <- recorded$source_bytes == cnpj_file_size(zips) &
+    recorded$parquet_bytes == cnpj_file_size(parquet)
+  return(built %in% TRUE)
+}
+
+# Links count as they are, so a link with a missing target exists.
+cnpj_on_disk <- function(paths) {
+  return(file.exists(paths) | cnpj_is_link(paths))
+}
+
 cnpj_keep_files <- function(paths) {
-  exists <- file.exists(paths) | cnpj_is_link(paths)
-  return(paths[exists & !dir.exists(paths)])
+  return(paths[cnpj_on_disk(paths) & !dir.exists(paths)])
 }
 
 cnpj_list_matches <- function(folder, patterns) {
@@ -344,36 +407,29 @@ cnpj_list_matches <- function(folder, patterns) {
 
 # cnpj_build() names each Parquet file after its ZIP, in lower case. The
 # manifest adds the files of ZIPs that no longer match the patterns.
-cnpj_cached_parquet <- function(parquet_dir, patterns) {
-  # Without a readable manifest, the names are enough.
-  recorded <- tryCatch(
-    suppressWarnings(cnpj_read_manifest(parquet_dir))$parquet_file,
-    error = function(err) character()
-  )
+cnpj_cached_parquet <- function(parquet_dir, patterns, manifest) {
   paths <- lapply(names(patterns), function(table) {
     files <- list.files(file.path(parquet_dir, table), "[.]parquet$")
     zips <- sub("[.]parquet$", ".zip", files)
     own <- grepl(tolower(patterns[[table]]), zips) |
-      file.path(table, files) %in% recorded
+      file.path(table, files) %in% manifest$parquet_file
     return(file.path(parquet_dir, table, files[own]))
   })
   return(cnpj_keep_files(unlist(paths)))
 }
 
-# The size of files and of the folders of killed builds. Links count as zero,
-# because deleting them frees no space.
+# The size of each file or folder of a killed build. Links count as zero, because
+# deleting them frees no space.
 cnpj_cached_size <- function(paths) {
-  paths <- paths[!cnpj_is_link(paths)]
-  folders <- paths[dir.exists(paths)]
-  size <- sum(cnpj_file_size(setdiff(paths, folders)))
-  for (folder in folders) {
+  size <- ifelse(cnpj_is_link(paths), 0, cnpj_file_size(paths))
+  for (i in which(dir.exists(paths) & !cnpj_is_link(paths))) {
     inside <- list.files(
-      folder,
+      paths[[i]],
       all.files = TRUE,
       full.names = TRUE,
       no.. = TRUE
     )
-    size <- size + cnpj_cached_size(inside)
+    size[[i]] <- sum(cnpj_cached_size(inside))
   }
   return(size)
 }
@@ -388,15 +444,24 @@ cnpj_unlock_all <- function(locks) {
 }
 
 # Deletes files and the folders of killed builds. unlink() removes the links
-# inside these folders and does not follow them.
-cnpj_delete_cached <- function(paths, call = parent.frame()) {
+# inside these folders and does not follow them. `all_paths` holds every path of
+# the call, so that the error can say which ones are gone.
+cnpj_delete_cached <- function(paths, all_paths, dir, call = parent.frame()) {
+  paths <- as.character(paths)
   unlink(paths, recursive = TRUE, expand = FALSE)
-  kept <- paths[file.exists(paths) | cnpj_is_link(paths)]
+  kept <- paths[cnpj_on_disk(paths)]
   if (length(kept) > 0L) {
+    kept <- cnpj_relative_path(kept, dir)
+    gone <- cnpj_relative_path(all_paths[!cnpj_on_disk(all_paths)], dir)
     cli::cli_abort(
       c(
-        "Could not delete {length(kept)} of {length(paths)} file{?s}: {.path {kept}}.",
-        i = "Close the connections that use {cli::qty(kept)}{?it/them}, check the permissions of the folder, and try again."
+        "Could not delete {length(kept)} file{?s} in {.path {dir}}: {.file {kept}}.",
+        i = if (length(gone) > 0L) {
+          "Already deleted: {.file {gone}}."
+        } else {
+          "Nothing was deleted."
+        },
+        i = "An open query can hold a Parquet file. Close its connection with {.fn DBI::dbDisconnect}, or check the permissions of the folder, and try again."
       ),
       call = call
     )
@@ -416,25 +481,54 @@ cnpj_delete_empty <- function(folders) {
 
 # Messages -------------------------------------------------------------------
 
-cnpj_report_cleared <- function(periods, what, freed, dir) {
+cnpj_relative_path <- function(paths, dir) {
+  return(substring(paths, nchar(dir) + 2L))
+}
+
+cnpj_period_labels <- function(sources, months) {
+  return(paste(vapply(sources, cnpj_period, character(1)), months))
+}
+
+cnpj_report_cleared <- function(periods, what, freed, dir, month, source) {
+  files <- if (what == "zip") "ZIP files" else "files"
   if (nrow(periods) == 0L) {
-    cli::cli_alert_info("Nothing to delete in {.path {dir}}.")
+    labels <- if (month == "all") {
+      paste("any", vapply(source, cnpj_period, character(1)))
+    } else {
+      cnpj_period_labels(source, month)
+    }
+    cli::cli_alert_info(
+      "Nothing to delete for {.or {labels}} in {.path {dir}}. Run {.fn cnpj_cache} to see what is on disk."
+    )
     return(invisible(periods))
   }
-  files <- if (what == "zip") "ZIP files" else "files"
-  labels <- paste(
-    vapply(periods$source, cnpj_period, character(1)),
-    periods$month
-  )
+  labels <- cnpj_period_labels(periods$source, periods$month)
   cli::cli_alert_success(
     "Deleted the {files} of {labels} from {.path {dir}} ({cnpj_format_bytes(freed)})."
   )
   return(invisible(periods))
 }
 
-cnpj_report_previous <- function(parquet_dirs) {
+cnpj_report_unbuilt <- function(files, dir) {
+  unbuilt <- unlist(lapply(files, \(x) setdiff(x$zip, x$built_zip)))
+  if (length(unbuilt) > 0L) {
+    unbuilt <- cnpj_relative_path(unbuilt, dir)
+    cli::cli_alert_info(
+      "Kept {length(unbuilt)} ZIP file{?s} without {?its/their} Parquet file{?s}: {.file {unbuilt}}. Run {.fn cnpj_build} first, or use {.code what = \"all\"} to delete {?it/them}."
+    )
+  }
+  return(invisible(unbuilt))
+}
+
+# Reports the cleared folders that stay, and the previous versions in all the
+# selected ones.
+cnpj_report_kept <- function(cleared, selected) {
+  left <- cleared$path[dir.exists(cleared$path)]
+  if (length(left) > 0L) {
+    cli::cli_alert_info("Other files stay in {.path {left}}.")
+  }
   previous <- list.files(
-    file.path(parquet_dirs, ".tmp"),
+    file.path(selected$path, "parquet", ".tmp"),
     "^previous-.*[.]parquet$",
     full.names = TRUE
   )
@@ -443,5 +537,5 @@ cnpj_report_previous <- function(parquet_dirs) {
       "Kept {.path {previous}}. A build could not put {cli::qty(previous)}{?this previous version/these previous versions} back in place, and {?it/each one} can be the only copy."
     )
   }
-  return(invisible(previous))
+  return(invisible(left))
 }

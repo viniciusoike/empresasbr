@@ -51,6 +51,8 @@
   `cnpj_build(overwrite = TRUE)`.
 * Fixed the counts that `cnpj_build()` writes to the manifest when the path has
   `*`, `?` or `[` and a symbolic link to the same folder matches it (#86).
+* Fixed an empty `dir`, which used the root of the disk. It now stops with an
+  error (#91).
 * Fixed local queries that read a sibling folder when the path had `*`, `?` or
   `[`.
 * Fixed queries of a relative `dir`, which read another folder or failed after

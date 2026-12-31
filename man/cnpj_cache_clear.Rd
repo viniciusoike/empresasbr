@@ -11,7 +11,7 @@ cnpj_cache_clear(month, what = c("all", "zip"), source = NULL, dir = NULL)
 and \code{"latest"} is not accepted.}
 
 \item{what}{\code{"all"} deletes everything the package stored. \code{"zip"} deletes
-only the ZIP files.}
+only the ZIP files that have a Parquet file.}
 
 \item{source}{\code{"cnpj"} for months, \code{"ecf"} for ECF snapshots, or both. A month
 and a snapshot can have the same label. \code{NULL} selects only the month if
@@ -29,16 +29,24 @@ month or ECF snapshot, or for all of them. The package never deletes a month
 by itself. \code{\link[=cnpj_cache]{cnpj_cache()}} shows what is on disk.
 }
 \details{
-With \code{what = "zip"}, the function deletes only the ZIP files. Queries still
-work, because they read the Parquet files. To build the month again, download
-the ZIP files first. The source keeps only the current ECF files, so you
-cannot download the ZIP files of an older snapshot again.
+With \code{what = "zip"}, the function deletes only the ZIP files that
+\code{\link[=cnpj_build]{cnpj_build()}} converted. Queries still work, because they read the Parquet
+files. The function keeps a ZIP file and says so if its Parquet file is
+missing or was built from a ZIP of another size.
+
+To build the month again, download the ZIP files first. The source keeps only
+the current ECF files, so you cannot download the ZIP files of an older
+snapshot again.
 }
 \section{What is deleted}{
 
 The function deletes only files with the names that the package gives them.
-Your own files stay, and so do the folders that hold them. \code{dir} itself also
-stays.
+Your own files stay, and so do the folders that hold them. A message names the
+months that keep other files. \code{dir} itself also stays.
+
+The Parquet files of a month go first, then its ZIP files, and its \code{files.csv}
+and \code{manifest.csv} go last. If a file cannot be deleted, the function stops and
+says what it already deleted. Call it again to delete the rest.
 
 A symbolic link to a file loses only the link. If the folder of a selected
 month, or a folder of the package inside it, is a symbolic link, the function
@@ -63,8 +71,9 @@ dir.create(file.path(dir, "2026-11"), recursive = TRUE)
 writeLines("example", file.path(dir, "2026-11", "Cnaes.zip"))
 writeLines("example", file.path(dir, "2026-11", "files.csv"))
 
-# Delete the ZIP files, then the rest of the month.
+# This keeps the ZIP file, because it has no Parquet file.
 cnpj_cache_clear("2026-11", what = "zip", dir = dir)
+
 cnpj_cache_clear("2026-11", dir = dir)
 
 unlink(dir, recursive = TRUE)

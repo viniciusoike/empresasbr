@@ -136,7 +136,7 @@ them.
 
 ```r
 cnpj_cache()
-cnpj_cache_clear("2026-11", what = "zip") # keeps the Parquet files
+cnpj_cache_clear("2026-11", what = "zip") # only ZIPs with a Parquet file
 cnpj_cache_clear("2026-10")
 cnpj_cache_clear("2026-10", source = "ecf") # an ECF snapshot
 ```

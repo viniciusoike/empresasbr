@@ -15,7 +15,7 @@ A data frame of class \code{cnpj_cache} with one row per month and per ECF
 snapshot. Months come first, and each group is in date order. The columns
 are \code{source} (\code{"cnpj"} for months, \code{"ecf"} for snapshots), \code{month},
 \code{zip_bytes}, \code{parquet_bytes} and \code{path}. The data frame has no rows if the
-directory is empty or does not exist.
+directory has no files of the package or does not exist.
 }
 \description{
 Lists the months and ECF snapshots stored on disk, with the size of their ZIP
@@ -23,7 +23,8 @@ and Parquet files. \code{\link[=cnpj_cache_clear]{cnpj_cache_clear()}} deletes t
 }
 \details{
 The sizes count only the files that \code{\link[=cnpj_cache_clear]{cnpj_cache_clear()}} can delete, so they
-leave out your own files. A symbolic link to a file counts as zero bytes.
+leave out your own files. Symbolic links and the files in linked folders count
+as zero bytes. \code{parquet_bytes} includes the temporary files of killed builds.
 }
 \examples{
 # A directory with a small file in the place of a downloaded ZIP.

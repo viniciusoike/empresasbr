@@ -356,7 +356,7 @@ cnpj_check_dir <- function(dir, call = parent.frame()) {
   if (is.null(dir)) {
     return(cnpj_cache_dir())
   }
-  if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
+  if (!is.character(dir) || length(dir) != 1L || is.na(dir) || !nzchar(dir)) {
     cli::cli_abort("{.arg dir} must be a single directory path.", call = call)
   }
   return(dir)
