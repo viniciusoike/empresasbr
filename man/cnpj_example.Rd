@@ -18,7 +18,9 @@ same layout as the cache, with the month \code{2026-11} and the ECF snapshot
 \details{
 The sample is for examples and tests, not for analysis. It has a few hundred
 companies, chosen to show different legal natures, states and tax regimes, so
-counts and shares say nothing about companies in Brazil. The six lookup
+counts and shares say nothing about companies in Brazil. São Paulo and Acre
+are overrepresented on purpose, because the examples in the help pages filter
+on them, so counts by state do not describe the country either. The six lookup
 tables are complete.
 }
 \section{Changes to the source data}{
@@ -32,8 +34,8 @@ belong to no one.
 \item Email, phones, fax, postcode and street address are blank in
 \code{estabelecimentos}.
 \item There are no individual entrepreneurs, MEIs or natural persons. Companies
-are also left out if their name shares a word with the name of a partner or
-looks like the name of a person.
+are also left out if their name shares a word with the name of a partner,
+has a partner's initials or looks like the name of a person.
 }
 }
 
@@ -41,7 +43,8 @@ looks like the name of a person.
 
 \code{Motivos.zip} is the only source file in the sample. To try \code{\link[=cnpj_build]{cnpj_build()}},
 copy it and \code{files.csv} to a \code{2026-11} folder in a directory of your own and
-select \code{tables = "motivos"}. The package folder is not a place to write files.
+select \code{tables = "motivos"}. \code{\link[=cnpj_build]{cnpj_build()}} and \code{\link[=cnpj_download]{cnpj_download()}} stop if \code{dir}
+is the example directory, because they write files.
 }
 
 \examples{

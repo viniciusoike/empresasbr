@@ -24,6 +24,7 @@ example_blank_columns <- c(
   "logradouro",
   "numero",
   "complemento",
+  "cep",
   "ddd1",
   "telefone1",
   "ddd2",
@@ -68,9 +69,10 @@ is_blank <- function(x) {
   return(is.na(x) | x == "")
 }
 
-# The first eight digits of a CNPJ, with or without punctuation.
+# The first eight characters of a CNPJ, with or without punctuation. They can be
+# letters since July 2026.
 cnpj_root <- function(cnpj) {
-  return(substr(gsub("[^0-9]", "", cnpj), 1L, 8L))
+  return(substr(gsub("[^0-9A-Z]", "", toupper(cnpj)), 1L, 8L))
 }
 
 # Whether the last two digits of a 14-digit CNPJ are its check digits. No CNPJ
@@ -212,6 +214,51 @@ test_that("the example is small and its paths are short", {
     paths[nchar(paths) > 100],
     "Paths in the source package must have at most 100 characters."
   )
+})
+
+test_that("cnpj_build() and cnpj_download() refuse the example folder", {
+  # Without this, a missing check would let cnpj_download() use the network.
+  local_mocked_bindings(
+    cnpj_list_files = function(...) stop("The download was not refused.")
+  )
+  example <- cnpj_example()
+  withr::local_dir(dirname(example))
+  link <- withr::local_tempfile()
+  linked <- suppressWarnings(file.symlink(example, link))
+  dirs <- c(
+    example,
+    basename(example),
+    file.path(example, "..", basename(example)),
+    file.path(example, example_month),
+    file.path(example, "new", "folder"),
+    if (linked) link
+  )
+  before <- parquet_state(example)
+  for (dir in dirs) {
+    expect_error(
+      cnpj_build(tables = "motivos", dir = dir),
+      class = "empresasbr_example_dir",
+      info = dir
+    )
+    expect_error(
+      cnpj_download(tables = "motivos", dir = dir),
+      class = "empresasbr_example_dir",
+      info = dir
+    )
+  }
+  withr::local_options(empresasbr.cache_dir = example)
+  expect_error(
+    cnpj_build(tables = "motivos"),
+    class = "empresasbr_example_dir"
+  )
+  expect_identical(parquet_state(example), before)
+  expect_snapshot(cnpj_build(tables = "motivos"), error = TRUE)
+})
+
+test_that("a folder next to the example is not refused", {
+  dir <- withr::local_tempdir()
+  expect_no_error(cnpj_check_not_example(dir))
+  expect_no_error(cnpj_check_not_example(paste0(cnpj_example(), "-copy")))
 })
 
 # Rows of the sample -----------------------------------------------------------
@@ -634,4 +681,10 @@ test_that("the check of CNPJ digits accepts real CNPJs only", {
   expect_true(has_valid_check_digits("00000000000191"))
   expect_false(has_valid_check_digits("00000000000192"))
   expect_false(has_valid_check_digits("00000000000181"))
+})
+
+test_that("the root of a CNPJ can have letters", {
+  expect_identical(cnpj_root("12.ABC.345/01DE-35"), "12ABC345")
+  expect_identical(cnpj_root("12abc34501de35"), "12ABC345")
+  expect_identical(cnpj_root("00.000.000/0001-91"), "00000000")
 })

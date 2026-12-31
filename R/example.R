@@ -7,7 +7,9 @@
 #'
 #' The sample is for examples and tests, not for analysis. It has a few hundred
 #' companies, chosen to show different legal natures, states and tax regimes, so
-#' counts and shares say nothing about companies in Brazil. The six lookup
+#' counts and shares say nothing about companies in Brazil. São Paulo and Acre
+#' are overrepresented on purpose, because the examples in the help pages filter
+#' on them, so counts by state do not describe the country either. The six lookup
 #' tables are complete.
 #'
 #' @section Changes to the source data:
@@ -20,13 +22,14 @@
 #' * Email, phones, fax, postcode and street address are blank in
 #'   `estabelecimentos`.
 #' * There are no individual entrepreneurs, MEIs or natural persons. Companies
-#'   are also left out if their name shares a word with the name of a partner or
-#'   looks like the name of a person.
+#'   are also left out if their name shares a word with the name of a partner,
+#'   has a partner's initials or looks like the name of a person.
 #'
 #' @section Building from the example:
 #' `Motivos.zip` is the only source file in the sample. To try [cnpj_build()],
 #' copy it and `files.csv` to a `2026-11` folder in a directory of your own and
-#' select `tables = "motivos"`. The package folder is not a place to write files.
+#' select `tables = "motivos"`. [cnpj_build()] and [cnpj_download()] stop if `dir`
+#' is the example directory, because they write files.
 #'
 #' @return The path of the example directory, as a string.
 #' @export
@@ -37,4 +40,32 @@
 #' DBI::dbDisconnect(con, shutdown = TRUE)
 cnpj_example <- function() {
   return(system.file("example", package = "empresasbr", mustWork = TRUE))
+}
+
+# Stops if a function would write to the example directory, which belongs to the
+# installed package. Paths are resolved first, so links and relative paths to
+# the directory, and folders inside it, are found too.
+cnpj_check_not_example <- function(dir, call = parent.frame()) {
+  example <- system.file("example", package = "empresasbr")
+  if (!nzchar(example)) {
+    return(invisible(dir))
+  }
+  # normalizePath() resolves only paths that exist.
+  existing <- path.expand(dir)
+  while (!file.exists(existing) && dirname(existing) != existing) {
+    existing <- dirname(existing)
+  }
+  existing <- normalizePath(existing, winslash = "/")
+  example <- normalizePath(example, winslash = "/")
+  if (startsWith(paste0(existing, "/"), paste0(example, "/"))) {
+    cli::cli_abort(
+      c(
+        "{.arg dir} cannot be the example data of the package.",
+        i = "Copy the files you need to a temporary directory, such as {.code file.path(tempdir(), \"cnpj\")}, and use that."
+      ),
+      class = "empresasbr_example_dir",
+      call = call
+    )
+  }
+  return(invisible(dir))
 }
