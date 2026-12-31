@@ -1,6 +1,6 @@
 # Agent backlog
 
-The remaining roadmap (phases 6 to 8), split into issues for the workflow in
+The remaining roadmap (phases 6 to 9), split into issues for the workflow in
 [agent-workflow.md](agent-workflow.md). Each entry is a GitHub issue; its
 number follows the title. Entries labeled `needs-vinicius` need an account, a
 credential, real downloads or a decision, and agents skip them until the
@@ -9,9 +9,10 @@ label is removed.
 ## Releases
 
 Release 0.1.0 covers the CNPJ registry and ships on r-universe: entries 13
-to 17, in the `0.1.0` milestone. Release 0.2.0 adds Simples, the ECF tax
-regime and public Parquet hosting, then goes to CRAN: entries 3 to 12, in
-the `0.2.0` milestone. Decided on 2026-12-07.
+to 17, in the `0.1.0` milestone. Release 0.2.0 adds Simples and the ECF tax
+regime, then goes to CRAN: entries 3 to 7 and 18 to 23, in the `0.2.0`
+milestone. Release 0.3.0 adds public Parquet hosting: entries 8 to 12, in the
+`0.3.0` milestone. Decided on 2026-12-07; hosting moved to 0.3.0 on 2026-12-31.
 
 The spec stage refines each entry against `main` on the day of work, so the
 acceptance criteria below are a starting point.
@@ -194,3 +195,130 @@ Label: `agent-ready`. Depends on: 13, 14, 15.
 - Acceptance: `urlchecker::url_check()` is clean, and
   `devtools::check(cran = TRUE)` returns 0 errors and 0 warnings.
 - Out of scope: the tag, the GitHub release and r-universe.
+
+## Phase 9: first CRAN release
+
+Approved on 2026-12-31 for the `0.2.0` milestone.
+
+| Wave | Entries | Starts when |
+|---|---|---|
+| 1 | 18, 20, 22, in parallel | Vinicius approves the entries |
+| 2 | 19 | 18 is merged |
+| 3 | 21 | 19, 20 and 22 are merged |
+| 4 | 23 | 21 is merged |
+
+### 18. Bundle an example month and add `cnpj_example()` (#90)
+
+Label: `agent-ready`. Depends on: none. Vinicius approved the privacy rules and
+the download on 2026-12-31, and reviews the rows before the merge.
+
+`cnpj_example()` returns the path of a small built month and ECF snapshot
+inside the package. Every query function already takes `dir`, so
+`cnpj_tbl("empresas", dir = cnpj_example())` works offline. The helper follows
+`readxl::readxl_example()` and the *R Packages* book (section 7.3.2).
+
+- Acceptance: the example has the twelve tables, a manifest for the month and
+  one for the ECF snapshot, and the source ZIP of `motivos` with its
+  `files.csv`, so that `cnpj_build()` can run on a copy.
+- Acceptance: `cnpj_connect()`, `cnpj_tbl()`, `cnpj_duplicates()`,
+  `cnpj_estabelecimentos_full()` and each `cnpj_add_*()` helper return rows
+  from it, with both matched and `NA` values for Simples and tax regime.
+- Acceptance: `data-raw/example-data.R` filters the real files, writes small
+  ZIPs and builds them with `cnpj_build()`, so the example has the real layout.
+- Acceptance: the sample follows the privacy rules below, and a test checks
+  them on the bundled files.
+- Acceptance: the example is under 1 MB, and no path in the tarball is longer
+  than 100 characters. The files go in `inst/example/`, because the ECF paths
+  reach 103 characters under `inst/extdata/example/`.
+- Acceptance: no function writes to the installed directory.
+- Out of scope: changes to the help pages of other functions (19).
+
+Privacy rules, since a CRAN release stays in the archive for good:
+
+- Leave out individual entrepreneurs, MEIs and natural persons, whose company
+  name is often a person's name.
+- Leave out companies whose name shares a word with the name of a partner.
+- Blank email, phones, fax, street, number and complement.
+- Replace the names and documents in `socios` with invented ones.
+- State in `?cnpj_example` that the rows are a filtered and edited sample, not
+  for analysis.
+
+The script needs `Empresas*.zip` (1.4 GB) and `Socios*.zip` (0.7 GB) of
+`2026-11` on the T7 drive. The other files are already there.
+
+### 19. Run the examples of the help pages (#93)
+
+Label: `agent-ready`. Depends on: 18.
+
+- Acceptance: the examples of the eleven functions that build, query or derive
+  run without a condition, on `cnpj_example()`.
+- Acceptance: `cnpj_months()`, `cnpj_files()` and `cnpj_download()` keep
+  `@examplesIf interactive()`, because the source often fails and an example
+  must not.
+- Acceptance: the `cnpj_build()` example copies the ZIP to a temporary
+  directory and deletes it at the end.
+- Acceptance: the query chunks of the "Get started" vignette run and show their
+  output.
+- Acceptance: each example takes under 5 seconds in `R CMD check --as-cran`,
+  and none leaves files behind.
+- Out of scope: the municipal vignette, which keeps its own aggregate.
+
+### 20. List and clear the cache (#91)
+
+Label: `agent-ready`. Depends on: none.
+
+CRAN allows files in `tools::R_user_dir()` if the package manages them actively
+and keeps them small. Add `cnpj_cache()` and `cnpj_cache_clear()`, modelled on
+`metrosp_cache()` and `metrosp_cache_clear()`, which are on CRAN.
+
+- Acceptance: `cnpj_cache()` returns one row per month and ECF snapshot, with
+  the size of its ZIPs and of its Parquet files, and prints the directory.
+- Acceptance: `cnpj_cache_clear()` deletes one month or snapshot, or only its
+  ZIPs, which queries do not need. Deleting everything takes an explicit
+  `"all"`; a call without arguments stops.
+- Acceptance: it deletes only what the package wrote. Tests show that unrelated
+  files, other folders and the targets of symbolic links stay.
+- Acceptance: it stops if a build holds the lock of the month.
+- Acceptance: `?cnpj_download` gives the size of a month and links to both
+  functions.
+- Out of scope: automatic deletion. `metrosp` deletes data unused for 90 days,
+  but a month here takes more than an hour to download again.
+
+### 21. Prepare the 0.2.0 release (#94)
+
+Label: `agent-ready`. Depends on: 19, 20, 22.
+
+- Acceptance: `DESCRIPTION` has version `0.2.0`, explains CNPJ, names Simples
+  Nacional and the ECF tax regime, and asks for R 4.2.0, which current duckdb
+  releases need.
+- Acceptance: the README no longer promises a public host in 0.2.0, shows
+  `cnpj_example()` and says how to install from CRAN.
+- Acceptance: `NEWS.md` has a `0.2.0` heading, and the fixes that can change
+  results come first.
+- Acceptance: `cran-comments.md` explains the note, the URLs that block
+  automated requests, the cache and the three conditional examples. It and
+  `CRAN-SUBMISSION` are in `.Rbuildignore`.
+- Acceptance: `inst/WORDLIST` leaves the spell check clean.
+- Out of scope: the submission and the tag (23).
+
+### 22. Check on R-devel and the previous R release (#92)
+
+Label: `agent-ready`. Depends on: none.
+
+CI checks only the release version of R, and r-universe checks only the
+released 0.1.0.
+
+- Acceptance: pull requests also check Ubuntu with R-devel and with the
+  previous R release.
+- Acceptance: one job runs `R CMD check --as-cran` with the PDF manual.
+- Out of scope: the macOS schedule.
+
+### 23. Submit 0.2.0 to CRAN (#95)
+
+Label: `needs-vinicius`. Depends on: 21.
+
+- Run the on-demand macOS check, win-builder with R-devel and
+  `build-month.yaml` for the latest month on the release commit.
+- Submit with `devtools::submit_cran()` and confirm by email.
+- After acceptance, tag `v0.2.0`, create the GitHub release and check that
+  r-universe serves it.
