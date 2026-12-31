@@ -63,17 +63,22 @@ cnpj_list_files <- function(month, max_tries = 10L, call = parent.frame()) {
   return(cnpj_listed_files(listing, "cnpj", month))
 }
 
+# The table of each source file, or NA for files that belong to no table.
+cnpj_file_table <- function(files, source) {
+  patterns <- cnpj_source_config(source)$file_patterns
+  table <- rep(NA_character_, length(files))
+  for (name in names(patterns)) {
+    table[grepl(patterns[[name]], files)] <- name
+  }
+  return(table)
+}
+
 cnpj_listed_files <- function(listing, source, month) {
   listing <- listing[!listing$directory, , drop = FALSE]
-  table <- rep(NA_character_, nrow(listing))
   entry <- cnpj_source_config(source)
-  patterns <- entry$file_patterns
-  for (name in names(patterns)) {
-    table[grepl(patterns[[name]], listing$name)] <- name
-  }
   return(data.frame(
     month = rep(month, nrow(listing)),
-    table = table,
+    table = cnpj_file_table(listing$name, source),
     file = listing$name,
     size = listing$size,
     url = cnpj_source_url(source, if (entry$monthly) month, listing$name),

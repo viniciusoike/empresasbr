@@ -118,10 +118,7 @@ cnpj_build <- function(
   month <- cnpj_local_month(month, dir, tables, source)
   month_dir <- file.path(cnpj_source_root(source, dir), month)
   files <- cnpj_local_files(month_dir, tables, source)
-  files$parquet_file <- file.path(
-    files$table,
-    paste0(tolower(sub("[.]zip$", "", files$file)), ".parquet")
-  )
+  files$parquet_file <- cnpj_parquet_file(files$table, files$file)
 
   parquet_dir <- file.path(month_dir, "parquet")
   dir.create(parquet_dir, showWarnings = FALSE)
@@ -172,38 +169,10 @@ cnpj_build <- function(
   )
 
   manifest <- cnpj_read_manifest(parquet_dir)
-  recorded <- manifest[match(files$parquet_file, manifest$parquet_file), ]
-  paths <- file.path(parquet_dir, files$parquet_file)
-  built <- !overwrite &
-    !is.na(recorded$parquet_file) &
-    recorded$month == month &
-    recorded$table == files$table &
-    recorded$source_file == files$file &
-    recorded$source_bytes == files$size &
-    file.exists(paths) &
-    recorded$parquet_bytes == cnpj_file_size(paths) &
-    !is.na(recorded$duplicate_rows) &
-    !is.na(recorded$blank_rows)
-  if (!cnpj_source_config(source)$monthly) {
-    # The source may replace a file with another of the same size. The time of
-    # these ZIPs is that of the download.
-    zips <- file.path(month_dir, files$file)
-    built <- built & file.mtime(paths) > file.mtime(zips)
+  built <- rep(FALSE, nrow(files))
+  if (!overwrite) {
+    built <- cnpj_is_built(files, manifest, month_dir, source)
   }
-  built[is.na(built)] <- FALSE
-  # The size does not show that a ZIP was replaced by another of the same size.
-  # Files from older builds have no CRC-32 to compare.
-  compared <- which(built & !is.na(recorded$source_crc32))
-  crc32 <- vapply(
-    file.path(month_dir, files$file[compared]),
-    cnpj_zip_crc32,
-    character(1)
-  )
-  # A ZIP that cannot be read is converted, which reports the problem.
-  built[compared] <- !is.na(crc32) & crc32 == recorded$source_crc32[compared]
-  built[built] <- !is.na(recorded$md5[built]) &
-    unname(tools::md5sum(paths[built])) == recorded$md5[built]
-  built[is.na(built)] <- FALSE
   if (any(built)) {
     cli::cli_alert_info("Skipping {sum(built)} file{?s} already built.")
   }
@@ -297,6 +266,54 @@ cnpj_build <- function(
   rownames(result) <- NULL
   cnpj_report(result, manifest, parquet_dir, con)
   return(invisible(result))
+}
+
+# The Parquet file of each ZIP, relative to the Parquet directory.
+cnpj_parquet_file <- function(table, file) {
+  return(file.path(
+    table,
+    paste0(tolower(sub("[.]zip$", "", file)), ".parquet")
+  ))
+}
+
+# Whether the Parquet file of each ZIP is intact and was built from the same ZIP.
+# cnpj_build() skips these files, and cnpj_cache_clear() can delete their ZIPs.
+# It reads the whole Parquet files, for their checksums.
+cnpj_is_built <- function(files, manifest, month_dir, source) {
+  month <- basename(month_dir)
+  parquet_dir <- file.path(month_dir, "parquet")
+  recorded <- manifest[match(files$parquet_file, manifest$parquet_file), ]
+  paths <- file.path(parquet_dir, files$parquet_file)
+  built <- !is.na(recorded$parquet_file) &
+    recorded$month == month &
+    recorded$table == files$table &
+    recorded$source_file == files$file &
+    recorded$source_bytes == files$size &
+    file.exists(paths) &
+    recorded$parquet_bytes == cnpj_file_size(paths) &
+    !is.na(recorded$duplicate_rows) &
+    !is.na(recorded$blank_rows)
+  if (!cnpj_source_config(source)$monthly) {
+    # The source may replace a file with another of the same size. The time of
+    # these ZIPs is that of the download.
+    zips <- file.path(month_dir, files$file)
+    built <- built & file.mtime(paths) > file.mtime(zips)
+  }
+  built[is.na(built)] <- FALSE
+  # The size does not show that a ZIP was replaced by another of the same size.
+  # Files from older builds have no CRC-32 to compare.
+  compared <- which(built & !is.na(recorded$source_crc32))
+  crc32 <- vapply(
+    file.path(month_dir, files$file[compared]),
+    cnpj_zip_crc32,
+    character(1)
+  )
+  # A ZIP that cannot be read is converted, which reports the problem.
+  built[compared] <- !is.na(crc32) & crc32 == recorded$source_crc32[compared]
+  built[built] <- !is.na(recorded$md5[built]) &
+    unname(tools::md5sum(paths[built])) == recorded$md5[built]
+  built[is.na(built)] <- FALSE
+  return(built)
 }
 
 # Locks a Parquet directory, or returns NULL if another process has the lock.
