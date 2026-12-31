@@ -1,0 +1,738 @@
+# Fixtures -------------------------------------------------------------------
+
+# Writes a file of `size` bytes and the folders above it.
+write_bytes <- function(path, size = 10) {
+  dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+  writeBin(raw(size), path)
+  return(invisible(path))
+}
+
+period_path <- function(dir, month, source = "cnpj") {
+  if (source == "cnpj") {
+    return(file.path(dir, month))
+  }
+  return(file.path(dir, source, month))
+}
+
+# The names of the files that the package writes in a month or snapshot, with
+# the Parquet files of one table. The contents do not matter to the cache.
+period_files <- function(source = "cnpj") {
+  if (source == "cnpj") {
+    zips <- c("Empresas0.zip", "Cnaes.zip")
+    parquet <- c("empresas/empresas0.parquet", "cnaes/cnaes.parquet")
+  } else {
+    zips <- c("entidades-lucro-real.zip", "entidades-imunes-e-isentas.zip")
+    parquet <- c(
+      "regime_tributario/entidades-lucro-real.parquet",
+      "imunes_isentas/entidades-imunes-e-isentas.parquet"
+    )
+  }
+  return(c(
+    zips,
+    "files.csv",
+    file.path("parquet", c("manifest.csv", parquet))
+  ))
+}
+
+# Adds a month or snapshot to `dir` and returns its folder. Real builds are
+# slower, so only the tests that need one use the build helpers.
+add_period <- function(dir, month, source = "cnpj") {
+  path <- period_path(dir, month, source)
+  for (file in period_files(source)) {
+    write_bytes(file.path(path, file))
+  }
+  write_bytes(file.path(path, "parquet", ".lock"), 0)
+  return(path)
+}
+
+# A directory with the month and the snapshot 2026-12, both downloaded and
+# built.
+local_built_cache <- function(env = parent.frame()) {
+  dir <- local_month_dir("2026-12", env = env)
+  record_build("2026-12", tables = c("empresas", "cnaes"), dir = dir)
+  local_ecf_server()
+  download_ecf(dir)
+  build_ecf(dir)
+  return(dir)
+}
+
+# Every file and folder under `dir`, with the size of the files.
+cache_state <- function(dir) {
+  files <- list.files(
+    dir,
+    all.files = TRUE,
+    recursive = TRUE,
+    include.dirs = TRUE,
+    no.. = TRUE
+  )
+  paths <- file.path(dir, files)
+  size <- ifelse(dir.exists(paths), NA, file.size(paths))
+  return(data.frame(file = files, size = size))
+}
+
+total_size <- function(dir) {
+  return(sum(cache_state(dir)$size, na.rm = TRUE))
+}
+
+# Links `link` to `target`, or skips the test.
+link_to <- function(target, link) {
+  linked <- suppressWarnings(file.symlink(target, link))
+  skip_if_not(
+    linked && nzchar(Sys.readlink(link)),
+    "the platform cannot create the link"
+  )
+  return(invisible(link))
+}
+
+# Moves a file or folder out of the cache and leaves a link in its place.
+# Returns the new path.
+move_and_link <- function(path, env = parent.frame()) {
+  target <- file.path(withr::local_tempdir(.local_envir = env), basename(path))
+  if (!file.rename(path, target)) {
+    stop("Could not move the fixture.")
+  }
+  link_to(target, path)
+  return(target)
+}
+
+# The message of the error in `code`, on one line. A test that expects an error
+# also checks this text, so that an unrelated error does not count.
+error_text <- function(code) {
+  err <- tryCatch(suppressMessages(code), error = identity)
+  expect_s3_class(err, "error")
+  if (!inherits(err, "error")) {
+    return("")
+  }
+  return(gsub("[[:space:]]+", " ", conditionMessage(err)))
+}
+
+clear_quietly <- function(...) {
+  return(suppressMessages(cnpj_cache_clear(...)))
+}
+
+# What print() shows, in the output or in messages, and what it returns.
+record_print <- function(x) {
+  withr::local_options(width = 1000, cli.width = 1000)
+  output <- utils::capture.output(
+    recorded <- record_conditions(withVisible(print(x)))
+  )
+  return(list(
+    text = paste(c(output, recorded$messages), collapse = "\n"),
+    value = recorded$value$value,
+    visible = recorded$value$visible
+  ))
+}
+
+cache_columns <- c("source", "month", "zip_bytes", "parquet_bytes", "path")
+
+# cnpj_cache() ---------------------------------------------------------------
+
+test_that("cnpj_cache() gives the sizes of a built month and snapshot", {
+  dir <- local_built_cache()
+  periods <- c(period_path(dir, "2026-12"), period_path(dir, "2026-12", "ecf"))
+
+  cache <- cnpj_cache(dir)
+
+  expect_s3_class(cache, c("cnpj_cache", "data.frame"), exact = TRUE)
+  expect_named(cache, cache_columns)
+  expect_identical(cache$source, c("cnpj", "ecf"))
+  expect_identical(cache$month, c("2026-12", "2026-12"))
+  expect_equal(
+    cache$zip_bytes,
+    vapply(
+      periods,
+      \(path) sum(file.size(list.files(path, "[.]zip$", full.names = TRUE))),
+      numeric(1),
+      USE.NAMES = FALSE
+    )
+  )
+  expect_equal(
+    cache$parquet_bytes,
+    c(
+      sum(saved_manifest(dir, "2026-12")$parquet_bytes),
+      sum(saved_manifest(dir, "ecf/2026-12")$parquet_bytes)
+    )
+  )
+  expect_identical(normalizePath(cache$path), normalizePath(periods))
+})
+
+test_that("cnpj_cache() lists months and then snapshots, in date order", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-12", "ecf")
+  add_period(dir, "2026-10")
+  add_period(dir, "2025-12")
+  add_period(dir, "2026-01", "ecf")
+  add_period(dir, "2026-09")
+
+  cache <- cnpj_cache(dir)
+
+  expect_identical(cache$source, rep(c("cnpj", "ecf"), c(3, 2)))
+  expect_identical(
+    cache$month,
+    c("2025-12", "2026-09", "2026-10", "2026-01", "2026-12")
+  )
+})
+
+test_that("cnpj_cache() gives zero bytes for what a month does not have", {
+  dir <- withr::local_tempdir()
+  write_bytes(file.path(dir, "2026-09", "Cnaes.zip"), 25)
+  write_bytes(file.path(dir, "2026-10", "parquet", "cnaes", "cnaes.parquet"), 7)
+
+  cache <- cnpj_cache(dir)
+
+  expect_equal(cache$zip_bytes, c(25, 0))
+  expect_equal(cache$parquet_bytes, c(0, 7))
+})
+
+test_that("cnpj_cache() leaves out folders that are not months", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-11")
+  add_period(dir, "2026-11-old")
+  add_period(dir, "backup", "ecf")
+
+  cache <- cnpj_cache(dir)
+
+  expect_identical(cache$source, "cnpj")
+  expect_identical(cache$month, "2026-11")
+})
+
+test_that("cnpj_cache() gives zero rows for an empty or missing directory", {
+  empty <- withr::local_tempdir()
+  missing <- file.path(empty, "missing")
+
+  for (dir in c(empty, missing)) {
+    cache <- cnpj_cache(dir)
+    expect_s3_class(cache, c("cnpj_cache", "data.frame"), exact = TRUE)
+    expect_named(cache, cache_columns)
+    expect_identical(nrow(cache), 0L)
+  }
+  expect_identical(
+    list.files(empty, all.files = TRUE, no.. = TRUE),
+    character()
+  )
+})
+
+test_that("cnpj_cache() prints the directory and readable sizes", {
+  dir <- withr::local_tempdir()
+  write_bytes(file.path(dir, "2026-09", "Empresas0.zip"), 2500000)
+  write_bytes(
+    file.path(dir, "2026-09", "parquet", "empresas", "empresas0.parquet"),
+    1200
+  )
+  cache <- cnpj_cache(dir)
+
+  printed <- record_print(cache)
+
+  expect_match(printed$text, basename(dir), fixed = TRUE)
+  expect_match(printed$text, "2026-09", fixed = TRUE)
+  expect_match(printed$text, cnpj_format_bytes(2500000), fixed = TRUE)
+  expect_match(printed$text, cnpj_format_bytes(1200), fixed = TRUE)
+  expect_false(printed$visible)
+  expect_identical(printed$value, cache)
+})
+
+test_that("an empty cache prints its directory", {
+  dir <- withr::local_tempdir()
+  cache <- cnpj_cache(dir)
+
+  printed <- record_print(cache)
+
+  expect_match(printed$text, basename(dir), fixed = TRUE)
+  expect_false(printed$visible)
+  expect_identical(printed$value, cache)
+})
+
+test_that("both functions use the cache directory by default", {
+  dir <- withr::local_tempdir()
+  withr::local_options(empresasbr.cache_dir = dir)
+  month_dir <- add_period(dir, "2026-09")
+
+  expect_identical(cnpj_cache()$month, "2026-09")
+  clear_quietly("2026-09")
+  expect_false(dir.exists(month_dir))
+})
+
+test_that("both functions check `dir`", {
+  expect_match(error_text(cnpj_cache(dir = 1)), "directory path")
+  expect_match(error_text(cnpj_cache_clear("all", dir = 1)), "directory path")
+})
+
+# Selection ------------------------------------------------------------------
+
+test_that("cnpj_cache_clear() needs a month and explains the options", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-09")
+  before <- cache_state(dir)
+
+  message <- error_text(cnpj_cache_clear(dir = dir))
+
+  expect_match(message, "month", fixed = TRUE)
+  expect_match(message, "YYYY-MM", fixed = TRUE)
+  expect_match(message, "\"all\"", fixed = TRUE)
+  expect_identical(cache_state(dir), before)
+})
+
+test_that("cnpj_cache_clear() accepts only one label or \"all\"", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-09")
+  add_period(dir, "2026-10")
+  before <- cache_state(dir)
+
+  invalid <- list(
+    "latest",
+    "2026-9",
+    "2026",
+    "",
+    "../2026-09",
+    "2026-*",
+    NA_character_,
+    NULL,
+    202609,
+    character(),
+    c("2026-09", "2026-10")
+  )
+  for (month in invalid) {
+    message <- error_text(cnpj_cache_clear(month, dir = dir))
+    expect_match(message, "YYYY-MM", fixed = TRUE, info = deparse(month))
+  }
+  expect_identical(cache_state(dir), before)
+})
+
+test_that("cnpj_cache_clear() checks `what` and `source`", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-09")
+  before <- cache_state(dir)
+
+  expect_match(
+    error_text(cnpj_cache_clear("2026-09", what = "parquet", dir = dir)),
+    "zip"
+  )
+  for (source in list("cnjp", c("cnpj", "other"), NA_character_, 1)) {
+    message <- error_text(
+      cnpj_cache_clear("2026-09", source = source, dir = dir)
+    )
+    expect_match(message, "ecf", info = deparse(source))
+  }
+  expect_identical(cache_state(dir), before)
+})
+
+test_that("a label selects the month and `source` can select the snapshot", {
+  cases <- list(
+    list(source = NULL, deleted = "cnpj"),
+    list(source = "cnpj", deleted = "cnpj"),
+    list(source = "ecf", deleted = "ecf"),
+    list(source = c("cnpj", "ecf"), deleted = c("cnpj", "ecf"))
+  )
+  for (case in cases) {
+    dir <- withr::local_tempdir()
+    paths <- c(
+      cnpj = add_period(dir, "2026-12"),
+      ecf = add_period(dir, "2026-12", "ecf")
+    )
+    others <- c(
+      add_period(dir, "2026-11"),
+      add_period(dir, "2026-11", "ecf")
+    )
+    kept <- c(paths[setdiff(names(paths), case$deleted)], others)
+    before <- lapply(kept, cache_state)
+
+    clear_quietly("2026-12", source = case$source, dir = dir)
+
+    info <- deparse(case$source)
+    expect_false(any(dir.exists(paths[case$deleted])), info = info)
+    expect_identical(lapply(kept, cache_state), before, info = info)
+  }
+})
+
+test_that("\"all\" selects both sources unless `source` names one", {
+  cases <- list(
+    list(source = NULL, deleted = c("cnpj", "ecf")),
+    list(source = "cnpj", deleted = "cnpj"),
+    list(source = "ecf", deleted = "ecf")
+  )
+  for (case in cases) {
+    dir <- withr::local_tempdir()
+    paths <- list(
+      cnpj = c(add_period(dir, "2026-11"), add_period(dir, "2026-12")),
+      ecf = c(
+        add_period(dir, "2026-01", "ecf"),
+        add_period(dir, "2026-12", "ecf")
+      )
+    )
+    kept <- unlist(paths[setdiff(names(paths), case$deleted)])
+    before <- lapply(kept, cache_state)
+
+    clear_quietly("all", source = case$source, dir = dir)
+
+    info <- deparse(case$source)
+    expect_false(any(dir.exists(unlist(paths[case$deleted]))), info = info)
+    expect_identical(lapply(kept, cache_state), before, info = info)
+  }
+})
+
+test_that("a label that exists only as a snapshot stops with advice", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-11")
+  add_period(dir, "2026-12", "ecf")
+  before <- cache_state(dir)
+
+  message <- error_text(cnpj_cache_clear("2026-12", dir = dir))
+
+  expect_match(message, "2026-12", fixed = TRUE)
+  expect_match(message, "source = \"ecf\"", fixed = TRUE)
+  expect_identical(cache_state(dir), before)
+})
+
+# Deletion -------------------------------------------------------------------
+
+test_that("clearing a built month deletes everything the package wrote", {
+  dir <- local_built_cache()
+  month_dir <- period_path(dir, "2026-12")
+  snapshot_dir <- period_path(dir, "2026-12", "ecf")
+  size <- total_size(month_dir)
+  snapshot <- cache_state(snapshot_dir)
+
+  result <- record_conditions(
+    withVisible(cnpj_cache_clear("2026-12", dir = dir))
+  )
+
+  expect_false(dir.exists(month_dir))
+  expect_identical(cache_state(snapshot_dir), snapshot)
+  expect_equal(result$value$value, size)
+  expect_false(result$value$visible)
+  expect_match(paste(result$messages, collapse = " "), "2026-12", fixed = TRUE)
+
+  size <- total_size(snapshot_dir)
+  expect_equal(clear_quietly("2026-12", source = "ecf", dir = dir), size)
+  expect_false(dir.exists(snapshot_dir))
+  # The root belongs to the user.
+  expect_true(dir.exists(dir))
+})
+
+test_that("clearing the ZIPs keeps the listing and the queries", {
+  dir <- local_built_cache()
+  periods <- c(period_path(dir, "2026-12"), period_path(dir, "2026-12", "ecf"))
+  zips <- list.files(periods, "[.]zip$", full.names = TRUE)
+  size <- sum(file.size(zips))
+  before <- cache_state(dir)
+  cnaes <- collect_table("cnaes", month = "2026-12", dir = dir)
+  regimes <- collect_table("regime_tributario", month = "2026-12", dir = dir)
+
+  freed <- clear_quietly("all", what = "zip", dir = dir)
+
+  expect_equal(freed, size)
+  expect_false(any(file.exists(zips)))
+  after <- before[!grepl("[.]zip$", before$file), ]
+  rownames(after) <- NULL
+  expect_identical(cache_state(dir), after)
+  expect_identical(
+    collect_table("cnaes", month = "2026-12", dir = dir),
+    cnaes
+  )
+  expect_identical(
+    collect_table("regime_tributario", month = "2026-12", dir = dir),
+    regimes
+  )
+})
+
+test_that("a month without a build can be cleared", {
+  for (what in c("zip", "all")) {
+    dir <- withr::local_tempdir()
+    month_dir <- file.path(dir, "2026-09")
+    # The second file is an interrupted download.
+    write_bytes(file.path(month_dir, "Empresas0.zip"), 30)
+    write_bytes(file.path(month_dir, "Socios3.zip"), 5)
+    write_bytes(file.path(month_dir, "files.csv"), 12)
+
+    freed <- clear_quietly("2026-09", what = what, dir = dir)
+
+    if (what == "zip") {
+      expect_equal(freed, 35)
+      expect_identical(cache_state(month_dir)$file, "files.csv")
+    } else {
+      expect_equal(freed, 47)
+      expect_false(dir.exists(month_dir))
+    }
+  }
+})
+
+test_that("clearing a month deletes what a killed build left", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  parquet_dir <- file.path(month_dir, "parquet")
+  write_bytes(file.path(parquet_dir, "manifest.csv.partial"))
+  write_bytes(file.path(parquet_dir, ".tmp", "build-1a2b", "file5e6f.csv"))
+  write_bytes(
+    file.path(parquet_dir, ".tmp", "build-1a2b", "duckdb", "storage-0.tmp")
+  )
+  size <- total_size(month_dir)
+
+  freed <- clear_quietly("2026-09", dir = dir)
+
+  expect_equal(freed, size)
+  expect_false(dir.exists(month_dir))
+})
+
+test_that("cnpj_cache_clear() says when there is nothing to delete", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-09")
+  clear_quietly("2026-09", what = "zip", dir = dir)
+  before <- cache_state(dir)
+  missing <- file.path(dir, "missing")
+
+  calls <- list(
+    list("2026-09", what = "zip", dir = dir),
+    list("2026-10", dir = dir),
+    list("all", source = "ecf", dir = dir),
+    list("all", dir = missing)
+  )
+  for (args in calls) {
+    result <- record_conditions(withVisible(do.call(cnpj_cache_clear, args)))
+    info <- deparse1(args)
+    expect_equal(result$value$value, 0, info = info)
+    expect_false(result$value$visible, info = info)
+    expect_match(
+      paste(result$messages, collapse = " "),
+      "nothing",
+      ignore.case = TRUE,
+      info = info
+    )
+  }
+  expect_identical(cache_state(dir), before)
+})
+
+# Lock -----------------------------------------------------------------------
+
+test_that("cnpj_cache_clear() deletes nothing while one build is running", {
+  dir <- withr::local_tempdir()
+  first <- add_period(dir, "2026-09")
+  second <- add_period(dir, "2026-10")
+  snapshot <- add_period(dir, "2026-12", "ecf")
+  before <- cache_state(dir)
+
+  for (locked in c(second, snapshot)) {
+    # A second process holds the lock, because filelock gives a process that
+    # has a lock the same lock again.
+    other <- lock_elsewhere(locked)
+    expect_true(other$locked)
+    for (what in c("all", "zip")) {
+      message <- error_text(cnpj_cache_clear("all", what = what, dir = dir))
+      expect_match(message, "build", info = paste(locked, what))
+      expect_identical(cache_state(dir), before, info = paste(locked, what))
+    }
+    # The locks of the other folders are released.
+    expect_true(is_free(first))
+    other$kill()
+  }
+
+  clear_quietly("all", dir = dir)
+  expect_false(any(dir.exists(c(first, second, snapshot))))
+})
+
+test_that("a build of another month does not stop cnpj_cache_clear()", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  other <- lock_elsewhere(add_period(dir, "2026-10"))
+  expect_true(other$locked)
+
+  clear_quietly("2026-09", dir = dir)
+
+  expect_false(dir.exists(month_dir))
+})
+
+test_that("clearing the ZIPs releases the lock", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+
+  clear_quietly("2026-09", what = "zip", dir = dir)
+
+  expect_false(file.exists(file.path(month_dir, "Empresas0.zip")))
+  expect_true(is_free(month_dir))
+})
+
+# Valid files that look wrong ------------------------------------------------
+
+test_that("the user's files inside a month stay", {
+  user_files <- c(
+    "notes.csv",
+    ".notes",
+    "Outros.zip",
+    "Empresas0.zip.bak",
+    "Empresas0 (1).zip",
+    "backup/Empresas0.zip",
+    # A folder with the name of an archive.
+    "Socios0.zip/notes.txt",
+    "parquet/notes.txt",
+    "parquet/x.parquet",
+    "parquet/manifest-old.csv",
+    "parquet/backup/x.parquet",
+    "parquet/empresas/notes.txt",
+    "parquet/empresas/old/x.parquet",
+    "parquet/empresas/old.parquet/x.parquet",
+    "parquet/.tmp/notes.txt"
+  )
+  for (what in c("all", "zip")) {
+    dir <- withr::local_tempdir()
+    month_dir <- add_period(dir, "2026-09")
+    for (file in user_files) {
+      write_bytes(file.path(month_dir, file))
+    }
+
+    clear_quietly("2026-09", what = what, dir = dir)
+
+    kept <- file.exists(file.path(month_dir, user_files))
+    expect_identical(user_files[!kept], character(), info = what)
+    expect_false(file.exists(file.path(month_dir, "Empresas0.zip")))
+    own <- file.exists(file.path(month_dir, "parquet", "manifest.csv"))
+    expect_identical(own, what == "zip")
+  }
+})
+
+test_that("files named as in the other source stay", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-12")
+  snapshot_dir <- add_period(dir, "2026-12", "ecf")
+  kept <- c(
+    file.path(month_dir, "entidades-lucro-real.zip"),
+    file.path(month_dir, "parquet", "regime_tributario", "x.parquet"),
+    file.path(snapshot_dir, "Empresas0.zip"),
+    file.path(snapshot_dir, "parquet", "empresas", "x.parquet")
+  )
+  for (path in kept) {
+    write_bytes(path)
+  }
+
+  clear_quietly("all", dir = dir)
+
+  expect_identical(kept[!file.exists(kept)], character())
+  expect_false(file.exists(file.path(month_dir, "Empresas0.zip")))
+  expect_false(
+    file.exists(file.path(snapshot_dir, "entidades-lucro-real.zip"))
+  )
+})
+
+test_that("previous versions that a build could not restore stay", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  left <- leave_tmp_files(file.path(month_dir, "parquet"))
+
+  clear_quietly("2026-09", dir = dir)
+
+  expect_false(any(file.exists(left$deleted)))
+  expect_identical(left$kept[!file.exists(left$kept)], character())
+})
+
+test_that("folders that are not months or snapshots stay", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-11")
+  snapshot_dir <- add_period(dir, "2026-12", "ecf")
+  kept <- c(
+    add_period(dir, "2026-11-old"),
+    add_period(dir, "backup"),
+    add_period(dir, "2026-12-old", "ecf"),
+    add_period(dir, "backup", "ecf")
+  )
+  # A file with the name of a month.
+  file <- write_bytes(file.path(dir, "2026-10"))
+  before <- lapply(kept, cache_state)
+
+  clear_quietly("2026-11", dir = dir)
+  expect_false(dir.exists(month_dir))
+  expect_identical(lapply(kept, cache_state), before)
+
+  clear_quietly("all", dir = dir)
+  expect_false(dir.exists(snapshot_dir))
+  expect_identical(lapply(kept, cache_state), before)
+  expect_true(file.exists(file))
+})
+
+test_that("a linked file loses only the link", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  links <- file.path(
+    month_dir,
+    c("Empresas0.zip", "parquet/empresas/empresas0.parquet")
+  )
+  targets <- vapply(links, move_and_link, character(1), env = environment())
+
+  clear_quietly("2026-09", what = "zip", dir = dir)
+  expect_identical(nzchar(Sys.readlink(links)) %in% TRUE, c(FALSE, TRUE))
+  expect_equal(unname(file.size(targets)), c(10, 10))
+
+  clear_quietly("2026-09", dir = dir)
+  expect_false(dir.exists(month_dir))
+  expect_equal(unname(file.size(targets)), c(10, 10))
+})
+
+test_that("a linked folder stops the call before anything is deleted", {
+  for (folder in c("", "parquet", "parquet/empresas")) {
+    dir <- withr::local_tempdir()
+    first <- add_period(dir, "2026-09")
+    second <- add_period(dir, "2026-10")
+    link <- if (nzchar(folder)) file.path(second, folder) else second
+    target <- move_and_link(link)
+    before <- cache_state(first)
+    linked <- cache_state(target)
+
+    for (what in c("all", "zip")) {
+      info <- paste(folder, what)
+      message <- error_text(cnpj_cache_clear("all", what = what, dir = dir))
+      expect_match(message, "link", info = info)
+      expect_identical(cache_state(first), before, info = info)
+      expect_identical(cache_state(target), linked, info = info)
+      expect_true(nzchar(Sys.readlink(link)), info = info)
+      expect_true(file.exists(file.path(second, "Empresas0.zip")), info = info)
+    }
+  }
+})
+
+test_that("the targets of links in the temporary folder stay", {
+  outside <- withr::local_tempdir()
+  target <- write_bytes(file.path(outside, "build-9z9z", "data.csv"))
+
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  killed <- file.path(month_dir, "parquet", ".tmp", "build-1a2b")
+  dir.create(killed, recursive = TRUE)
+  link_to(outside, file.path(killed, "link"))
+  link_to(outside, file.path(month_dir, "parquet", ".tmp", "build-3c4d"))
+  clear_quietly("2026-09", dir = dir)
+  expect_false(dir.exists(killed))
+  expect_true(file.exists(target))
+
+  # The spec does not say whether a linked `.tmp` stops the call.
+  month_dir <- add_period(dir, "2026-10")
+  link_to(outside, file.path(month_dir, "parquet", ".tmp"))
+  err <- tryCatch(clear_quietly("2026-10", dir = dir), error = identity)
+  if (inherits(err, "error")) {
+    expect_match(conditionMessage(err), "link")
+  }
+  expect_true(file.exists(target))
+})
+
+test_that("files in a folder that matches the path as a pattern stay", {
+  names <- c("cache[12]" = "cache1")
+  if (.Platform$OS.type != "windows") {
+    names <- c(names, "cache*" = "cache-other", "cache?" = "cacheX")
+  }
+  for (name in names(names)) {
+    root <- withr::local_tempdir()
+    dir <- file.path(root, name)
+    sibling <- file.path(root, names[[name]])
+    for (path in c(dir, sibling)) {
+      month_dir <- add_period(path, "2026-09")
+      write_bytes(
+        file.path(month_dir, "parquet", ".tmp", "build-1a2b", "data.csv")
+      )
+    }
+    before <- cache_state(sibling)
+
+    clear_quietly("2026-09", what = "zip", dir = dir)
+    expect_false(file.exists(file.path(dir, "2026-09", "Empresas0.zip")))
+    expect_identical(cache_state(sibling), before, info = name)
+
+    clear_quietly("2026-09", dir = dir)
+    expect_false(dir.exists(file.path(dir, "2026-09")), info = name)
+    expect_identical(cache_state(sibling), before, info = name)
+  }
+})
