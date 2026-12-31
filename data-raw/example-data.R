@@ -1,11 +1,13 @@
 # Builds inst/example/, the small month that cnpj_example() returns. Run this
-# script from the package root, after devtools::load_all(). It reads real files,
-# which must already be built with cnpj_build(), selects companies, replaces or
-# blanks personal data, writes one small ZIP per source file and builds those.
+# script from the package root, after devtools::load_all(). It builds the real
+# files with cnpj_build(), selects companies, replaces or blanks personal data,
+# writes one small ZIP per source file and builds those.
 #
 # The files ship to CRAN, whose archive is permanent. When a privacy rule cannot
 # be checked for a company, the company is left out. The checks at the end stop
 # the script before anything is copied to inst/example/.
+
+source(file.path("data-raw", "example-rules.R"))
 
 # Settings ----------------------------------------------------------------
 
@@ -15,29 +17,22 @@ snapshot <- "2026-12"
 data_dir <- "/Volumes/T7 Touch/bases-de-dados/empresasbr"
 work_dir <- file.path(data_dir, "example-work-2026-12-31")
 
-# The folder of each table: the source ZIPs, files.csv and `parquet/`.
+# The folder with the source ZIPs of each table, as cnpj_download() leaves them:
+# `<dir>/<month>` and `<dir>/ecf/<snapshot>`. The script only reads them. A table
+# that is not built there is built on copies in `work_dir`, which needs about
+# 20 GB if none is built. Delete `work_dir` when the sample is ready.
 lookup_dir <- file.path(data_dir, "cache", month)
-input_dirs <- c(
-  empresas = file.path(work_dir, "empresas", month),
+sample_dir <- file.path(data_dir, "example-sample-2026-12-31", month)
+ecf_source_dir <- file.path(data_dir, "ecf-test-2026-12-24", "ecf", snapshot)
+source_dirs <- c(
+  empresas = sample_dir,
   estabelecimentos = lookup_dir,
-  socios = file.path(work_dir, "socios", month),
+  socios = sample_dir,
   simples = file.path(data_dir, "simples-test-2026-12-24", month),
-  regime_tributario = file.path(
-    data_dir,
-    "ecf-test-2026-12-24",
-    "ecf",
-    snapshot
-  ),
-  imunes_isentas = file.path(work_dir, "ecf", "ecf", snapshot)
+  regime_tributario = ecf_source_dir,
+  imunes_isentas = file.path(data_dir, "ecf-profile-2026-12-24")
 )
-lookup_zips <- c(
-  "Cnaes.zip",
-  "Motivos.zip",
-  "Municipios.zip",
-  "Naturezas.zip",
-  "Paises.zip",
-  "Qualificacoes.zip"
-)
+ecf_tables <- c("regime_tributario", "imunes_isentas")
 
 output_dir <- file.path("inst", "example")
 stage_dir <- file.path(work_dir, "stage")
@@ -105,10 +100,6 @@ address_words <- c(
   "ED"
 )
 
-# Words that do not count when two names are compared.
-particles <- c("DE", "DA", "DO", "DAS", "DOS", "D", "DI", "DEL", "E")
-legal_forms <- c("LTDA", "SA", "ME", "EPP", "EIRELI")
-
 # Companies left out after reading the names in the output, because a name
 # looked like the name of a person.
 excluded_companies <- c(
@@ -129,16 +120,49 @@ excluded_companies <- c(
   "32826240",
   "33071116",
   "51489623",
-  "10698885"
+  "10698885",
+  "71762801",
+  "40225132"
 )
 
 # Setup -------------------------------------------------------------------
 
-if (!all(dir.exists(c(input_dirs, lookup_dir)))) {
-  cli::cli_abort("Mount the drive with the source files and build them first.")
+if (!all(dir.exists(c(source_dirs, lookup_dir)))) {
+  cli::cli_abort("Mount the drive with the source files.")
 }
 
 dir.create(work_dir, showWarnings = FALSE)
+
+# The folder with the ZIPs of a table and its `parquet/`.
+prepare_input <- function(table) {
+  source_dir <- source_dirs[[table]]
+  manifest <- file.path(source_dir, "parquet", "manifest.csv")
+  if (file.exists(manifest) && table %in% utils::read.csv(manifest)$table) {
+    return(source_dir)
+  }
+  is_ecf <- table %in% ecf_tables
+  period <- if (is_ecf) snapshot else month
+  root <- file.path(work_dir, "inputs", table)
+  input_dir <- file.path(if (is_ecf) file.path(root, "ecf") else root, period)
+  dir.create(input_dir, recursive = TRUE, showWarnings = FALSE)
+  zips <- list.files(
+    source_dir,
+    cnpj_table_config(table)$file_patterns[[table]]
+  )
+  sizes <- file.size(file.path(source_dir, zips))
+  copied <- file.size(file.path(input_dir, zips)) == sizes
+  to_copy <- zips[!copied %in% TRUE]
+  file.copy(file.path(source_dir, to_copy), input_dir, overwrite = TRUE)
+  utils::write.csv(
+    data.frame(table = table, file = zips, size = sizes),
+    file.path(input_dir, "files.csv"),
+    row.names = FALSE
+  )
+  cnpj_build(period, table, dir = root)
+  return(input_dir)
+}
+input_dirs <- vapply(names(source_dirs), prepare_input, character(1))
+
 con <- DBI::dbConnect(
   suppressMessages(duckdb::duckdb()),
   config = list(temp_directory = file.path(work_dir, "duckdb-tmp"))
@@ -179,6 +203,27 @@ run_sql(
   " '[^A-Z0-9]+'), lambda w: w <> '')"
 )
 
+# The first eight characters of a CNPJ, which can be letters since July 2026.
+run_sql(
+  "CREATE MACRO cnpj_root(x) AS substr(regexp_replace(x, '[./-]', '', 'g'), 1, 8)"
+)
+unknown_format <- read_sql(
+  "SELECT
+    (SELECT count(*) FROM empresas WHERE NOT coalesce(
+      regexp_full_match(cnpj_basico, '[0-9A-Z]{8}'), false)) AS empresas,
+    (SELECT count(*) FROM (
+      SELECT cnpj FROM regime_tributario
+      UNION ALL SELECT cnpj FROM imunes_isentas
+    ) WHERE NOT coalesce(regexp_full_match(cnpj,
+      '[0-9A-Z]{2}[.][0-9A-Z]{3}[.][0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}'
+    ), false)) AS ecf"
+)
+if (sum(unknown_format) > 0) {
+  cli::cli_abort(
+    "{sum(unknown_format)} CNPJ{?s} {?has/have} an unknown format."
+  )
+}
+
 # Candidates --------------------------------------------------------------
 
 run_sql(
@@ -195,12 +240,12 @@ run_sql(
 # Tax returns of both ECF tables, by company.
 run_sql(
   "CREATE TEMP TABLE returns AS
-  SELECT substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8) AS cnpj_basico,
+  SELECT cnpj_root(cnpj) AS cnpj_basico,
     ano, cnpj, cnpj_da_scp AS scp, forma_de_tributacao AS regime,
     NULL AS cod_nat, 'lucro' AS origin
   FROM regime_tributario
   UNION ALL
-  SELECT substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8),
+  SELECT cnpj_root(cnpj),
     f0000_ano, cnpj, cod_scp, forma_trib, cod_nat, 'imunes'
   FROM imunes_isentas"
 )
@@ -317,7 +362,7 @@ run_sql(
     SELECT cnpj_basico, razao_social AS name FROM empresas
     UNION ALL SELECT cnpj_basico, nome_fantasia FROM estabelecimentos
     UNION ALL SELECT
-      substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8), razao_social
+      cnpj_root(cnpj), razao_social
     FROM imunes_isentas
   )
   SEMI JOIN pool USING (cnpj_basico)
@@ -357,6 +402,57 @@ run_sql(
   )"
 )
 
+# A word of two to five letters that has the initials of a partner, with or
+# without particles, or the first letters of the names of all partners in any
+# order. A word of three letters or more can also be a part of the initials.
+# Representatives are compared in the same way. Digits in the word do not
+# count, and partners that are companies have no initials.
+run_sql(
+  "CREATE TEMP TABLE people AS
+  SELECT cnpj_basico, role, name_words(name) AS words FROM (
+    SELECT DISTINCT cnpj_basico, 'partner' AS role, nome_socio AS name
+      FROM socios WHERE identificador_de_socio <> '1'
+    UNION SELECT cnpj_basico, 'representative', nome_representante FROM socios
+  )
+  SEMI JOIN pool USING (cnpj_basico)
+  WHERE name <> '' AND len(name_words(name)) > 0"
+)
+run_sql(
+  "CREATE MACRO initials(words) AS
+  array_to_string(list_transform(words, lambda w: w[1]), '')"
+)
+run_sql(
+  "CREATE TEMP TABLE has_initials AS
+  WITH tokens AS (
+    SELECT cnpj_basico, regexp_replace(word, '[0-9]', '', 'g') AS token
+    FROM pool_words
+  ), full_initials AS (
+    SELECT cnpj_basico, initials(words) AS token FROM people
+    UNION SELECT cnpj_basico, initials(list_filter(words, lambda w: w NOT IN ",
+  sql_list(particles),
+  ")) FROM people
+  ), together AS (
+    SELECT cnpj_basico, string_agg(words[1][1], '' ORDER BY words[1][1]) AS token
+    FROM people GROUP BY cnpj_basico, role
+  )
+  SELECT DISTINCT t.cnpj_basico
+  FROM tokens t JOIN pool p USING (cnpj_basico)
+  WHERE p.kind <> 'public' AND length(t.token) BETWEEN 2 AND 5
+    AND t.token NOT IN ",
+  sql_list(c(particles, legal_forms)),
+  " AND (
+    EXISTS (
+      SELECT 1 FROM full_initials f WHERE f.cnpj_basico = t.cnpj_basico
+        AND (f.token = t.token
+          OR (length(t.token) >= 3 AND contains(f.token, t.token)))
+    )
+    OR (
+      t.cnpj_basico,
+      array_to_string(list_sort(string_split(t.token, '')), '')
+    ) IN (FROM together)
+  )"
+)
+
 # How often each word is in the names of people (partners, representatives and
 # individual entrepreneurs) and in the names of companies.
 run_sql(
@@ -383,23 +479,25 @@ run_sql(
 
 # Names of people inside longer words, as in `FRIGOLIMA`.
 run_sql(
-  "CREATE TEMP TABLE compound_words AS
-  WITH names AS (
-    SELECT p.word FROM person_words p LEFT JOIN company_words c USING (word)
-    WHERE length(p.word) >= 4 AND p.n >= ",
+  "CREATE TEMP TABLE common_names AS
+  SELECT p.word FROM person_words p LEFT JOIN company_words c USING (word)
+  WHERE length(p.word) >= 4 AND p.n >= ",
   min_bearers,
   " AND p.n > ",
   max_person_share,
-  " * coalesce(c.n, 0)
-  ), rare AS (
+  " * coalesce(c.n, 0)"
+)
+run_sql(
+  "CREATE TEMP TABLE compound_words AS
+  WITH rare AS (
     SELECT DISTINCT w.word FROM pool_words w
     LEFT JOIN company_words c USING (word)
     WHERE coalesce(c.n, 0) < ",
   min_common,
   "
   )
-  SELECT DISTINCT rare.word FROM rare JOIN names
-    ON contains(rare.word, names.word)"
+  SELECT DISTINCT rare.word FROM rare JOIN common_names
+    ON contains(rare.word, common_names.word)"
 )
 
 # Public bodies carry the name of their municipality, and many municipalities
@@ -434,18 +532,25 @@ run_sql(
   )"
 )
 
-# Names with five digits or more can hold a CPF, a CNPJ or a phone number.
+# Names with five digits or more can hold a CPF, a CNPJ or a phone number. Some
+# individual entrepreneurs have a name that starts with the root of the CNPJ.
 # Control characters are broken accents.
 run_sql(
   "CREATE TEMP TABLE odd_name AS
   SELECT DISTINCT cnpj_basico FROM pool_names
   WHERE length(regexp_replace(name, '[^0-9]', '', 'g')) >= 5
+    OR regexp_matches(name, '^[0-9A-Z]{2}[.][0-9A-Z]{3}[.][0-9A-Z]{3}')
     OR regexp_matches(name, '[\\x00-\\x1f\\x7f-\\x9f@]')"
 )
 
 removed_by_name <- read_sql(
   "SELECT count(*) AS pool,
     count(*) FILTER (WHERE cnpj_basico IN (FROM shares_word)) AS shared_word,
+    count(*) FILTER (WHERE cnpj_basico IN (FROM has_initials)) AS initials,
+    count(*) FILTER (WHERE cnpj_basico IN (FROM has_initials)
+      AND cnpj_basico NOT IN (FROM shares_word)
+      AND cnpj_basico NOT IN (FROM person_like)
+      AND cnpj_basico NOT IN (FROM odd_name)) AS only_initials,
     count(*) FILTER (WHERE cnpj_basico IN (FROM person_like)) AS person_like,
     count(*) FILTER (WHERE cnpj_basico IN (FROM odd_name)) AS digits
   FROM pool"
@@ -463,6 +568,7 @@ run_sql(
   ) AS turn
   FROM pool
   WHERE cnpj_basico NOT IN (FROM shares_word)
+    AND cnpj_basico NOT IN (FROM has_initials)
     AND cnpj_basico NOT IN (FROM person_like)
     AND cnpj_basico NOT IN (FROM odd_name)
     AND cnpj_basico NOT IN ",
@@ -542,7 +648,7 @@ rows$regime_tributario <- read_sql(
     forma_de_tributacao,
     CAST(quantidade_de_escrituracoes AS VARCHAR) AS quantidade_de_escrituracoes
   FROM regime_tributario
-  WHERE substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)
+  WHERE cnpj_root(cnpj)
     IN (SELECT cnpj_basico FROM selection)
   ORDER BY ano, cnpj, forma_de_tributacao"
 )
@@ -553,7 +659,7 @@ rows$imunes_isentas <- read_sql(
     forma_trib, cod_tipo_entidade, tipo_entidade, sit_especial, cnae, cod_nat,
     CAST(f0000_ano AS VARCHAR) AS f0000_ano
   FROM imunes_isentas
-  WHERE substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)
+  WHERE cnpj_root(cnpj)
     IN (SELECT cnpj_basico FROM selection)
   ORDER BY f0000_ano, cnpj, dt_ini"
 )
@@ -749,7 +855,6 @@ ecf_dir <- file.path(stage_dir, "ecf", snapshot)
 dir.create(month_dir, recursive = TRUE)
 dir.create(ecf_dir, recursive = TRUE)
 
-ecf_tables <- c("regime_tributario", "imunes_isentas")
 for (table in names(rows)) {
   by_file <- split(
     rows[[table]][names(rows[[table]]) != "source_name"],
@@ -772,15 +877,16 @@ for (table in names(rows)) {
     )
   }
 }
+listing <- utils::read.csv(file.path(sample_dir, "files.csv"))
+lookup_zips <- listing$file[listing$table %in% cnpj_lookup_tables]
 file.copy(file.path(lookup_dir, lookup_zips), month_dir)
 
 # The listing that cnpj_download() writes, with the sizes of the small ZIPs.
-listing <- utils::read.csv(file.path(input_dirs[["empresas"]], "files.csv"))
 listing$size <- file.size(file.path(month_dir, listing$file))
 utils::write.csv(listing, file.path(month_dir, "files.csv"), row.names = FALSE)
 
 ecf_listing <- utils::read.csv(
-  file.path(input_dirs[["regime_tributario"]], "files.csv")
+  file.path(ecf_source_dir, "files.csv")
 )
 is_imunes <- ecf_listing$file == "entidades-imunes-e-isentas.zip"
 ecf_listing$table[is_imunes] <- "imunes_isentas"
@@ -811,25 +917,21 @@ stop_if_any <- function(offenders, rule) {
 
 built_con <- cnpj_connect(month, dir = stage_dir, ecf = snapshot)
 built <- lapply(
-  stats::setNames(nm = c(names(rows), "qualificacoes", "paises")),
+  stats::setNames(nm = c(names(rows), "qualificacoes", "paises", "municipios")),
   function(table) dplyr::collect(dplyr::tbl(built_con, table))
 )
 DBI::dbDisconnect(built_con, shutdown = TRUE)
 roots <- built$empresas$cnpj_basico
 
-# Written again in R, so an error in the SQL rule does not hide itself.
-split_words <- function(x) {
-  x <- toupper(iconv(x, "UTF-8", "ASCII//TRANSLIT"))
-  x <- gsub("\\bS\\s*[./ ]\\s*A\\b", "SA", x)
-  # macOS writes accents as punctuation, as in `JOS'E`.
-  x <- gsub("['`^~\"]", "", x)
-  words <- unlist(strsplit(x, "[^A-Z0-9]+"))
-  return(setdiff(words, c("", particles, legal_forms)))
-}
+# The rules of example-rules.R, on the real names of the partners.
 real_partners <- read_sql(
-  "SELECT cnpj_basico, nome_socio, nome_representante FROM socios
-  WHERE cnpj_basico IN ",
+  "SELECT cnpj_basico, identificador_de_socio, nome_socio, nome_representante
+  FROM socios WHERE cnpj_basico IN ",
   sql_list(roots)
+)
+partners_of <- split(
+  real_partners,
+  factor(real_partners$cnpj_basico, levels = roots)
 )
 company_names <- rbind(
   data.frame(
@@ -841,21 +943,70 @@ company_names <- rbind(
     name = built$estabelecimentos$nome_fantasia
   ),
   data.frame(
-    root = substr(gsub("[^0-9]", "", built$imunes_isentas$cnpj), 1, 8),
+    root = cnpj_root(built$imunes_isentas$cnpj),
     name = built$imunes_isentas$razao_social
   )
 )
-shares_word <- vapply(
-  roots,
-  function(root) {
-    partner <- real_partners[real_partners$cnpj_basico == root, ]
-    names <- c(partner$nome_socio, partner$nome_representante)
-    own <- split_words(company_names$name[company_names$root == root])
-    return(length(intersect(own, split_words(names))) > 0L)
-  },
-  logical(1)
+names_of <- split(
+  company_names$name,
+  factor(company_names$root, levels = roots)
 )
-stop_if_any(roots[shares_word], "A company shares a word with a partner.")
+is_public <- startsWith(built$empresas$natureza_juridica, "1")
+check_rule <- function(broken, rule) {
+  return(stop_if_any(roots[vapply(seq_along(roots), broken, logical(1))], rule))
+}
+
+check_rule(
+  function(i) {
+    partner <- partners_of[[i]]
+    people <- c(partner$nome_socio, partner$nome_representante)
+    return(shares_word(names_of[[i]], people))
+  },
+  "A company shares a word with a partner."
+)
+check_rule(
+  function(i) {
+    partner <- partners_of[[i]]
+    people <- partner$nome_socio[partner$identificador_de_socio != "1"]
+    return(
+      !is_public[[i]] &&
+        (has_initials(names_of[[i]], people) ||
+          has_initials(names_of[[i]], partner$nome_representante))
+    )
+  },
+  "A company has the initials of a partner."
+)
+check_rule(
+  function(i) has_odd_text(names_of[[i]]),
+  "A name can hold a document or has broken characters."
+)
+
+word_counts <- read_sql(
+  "SELECT w.word, coalesce(p.n, 0) AS person, coalesce(c.n, 0) AS company
+  FROM (SELECT DISTINCT word FROM pool_words) w
+  LEFT JOIN person_words p USING (word) LEFT JOIN company_words c USING (word)"
+)
+common_names <- read_sql("SELECT word FROM common_names")$word
+head_offices <- built$estabelecimentos[
+  built$estabelecimentos$matriz_filial == "1",
+]
+places <- built$municipios$descricao[match(
+  head_offices$municipio[match(roots, head_offices$cnpj_basico)],
+  built$municipios$codigo
+)]
+check_rule(
+  function(i) {
+    return(like_person(
+      names_of[[i]],
+      places = if (is_public[[i]]) places[[i]] else character(),
+      counts = word_counts,
+      common_names = common_names,
+      max_person_share = max_person_share,
+      min_common = min_common
+    ))
+  },
+  "A company has a word that looks like the name of a person."
+)
 
 unchecked <- built$empresas$cnpj_basico[
   !startsWith(built$empresas$natureza_juridica, "1") &
@@ -888,7 +1039,7 @@ unknown <- built$socios$cnpj_basico[
 ]
 stop_if_any(unknown, "A row of `socios` has a code that no lookup table has.")
 
-# The other columns must keep the values of the source.
+# These columns must be blank, and the others must keep the values of the source.
 edited <- c(
   "tipo_logradouro",
   "logradouro",
@@ -903,6 +1054,14 @@ edited <- c(
   "fax",
   "correio_eletronico"
 )
+filled <- vapply(
+  edited,
+  function(column) any(!built$estabelecimentos[[column]] %in% c("", NA)),
+  logical(1)
+)
+if (any(filled)) {
+  cli::cli_abort("These columns must be blank: {.field {edited[filled]}}.")
+}
 for (table in setdiff(names(rows), "socios")) {
   dat <- as.data.frame(built[[table]])
   keep <- setdiff(names(dat), edited)
