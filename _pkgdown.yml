@@ -27,6 +27,7 @@ reference:
       - cnpj_connect
       - cnpj_tbl
       - cnpj_estabelecimentos_full
+      - cnpj_example
   - title: Derived columns
     contents:
       - cnpj_add_cnpj
