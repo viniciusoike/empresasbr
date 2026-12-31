@@ -11,7 +11,7 @@ cnpj_cache_clear(month, what = c("all", "zip"), source = NULL, dir = NULL)
 and \code{"latest"} is not accepted.}
 
 \item{what}{\code{"all"} deletes everything the package stored. \code{"zip"} deletes
-only the ZIP files that have a Parquet file.}
+only the ZIP files that \code{\link[=cnpj_build]{cnpj_build()}} no longer needs.}
 
 \item{source}{\code{"cnpj"} for months, \code{"ecf"} for ECF snapshots, or both. A month
 and a snapshot can have the same label. \code{NULL} selects only the month if
@@ -30,9 +30,17 @@ by itself. \code{\link[=cnpj_cache]{cnpj_cache()}} shows what is on disk.
 }
 \details{
 With \code{what = "zip"}, the function deletes only the ZIP files that
-\code{\link[=cnpj_build]{cnpj_build()}} converted. Queries still work, because they read the Parquet
-files. The function keeps a ZIP file and says so if its Parquet file is
-missing or was built from a ZIP of another size.
+\code{\link[=cnpj_build]{cnpj_build()}} no longer needs. Queries still work, because they read the
+Parquet files. A table keeps all its ZIP files, and a message says so, in the
+following cases.
+\itemize{
+\item One of its ZIP files is not converted yet, or was replaced after the build.
+\item One of its Parquet files is missing or damaged.
+\item Its build stopped before the last file.
+}
+
+To find these cases, the function reads the Parquet files, which can take a
+while for a full month.
 
 To build the month again, download the ZIP files first. The source keeps only
 the current ECF files, so you cannot download the ZIP files of an older
@@ -71,7 +79,7 @@ dir.create(file.path(dir, "2026-11"), recursive = TRUE)
 writeLines("example", file.path(dir, "2026-11", "Cnaes.zip"))
 writeLines("example", file.path(dir, "2026-11", "files.csv"))
 
-# This keeps the ZIP file, because it has no Parquet file.
+# This keeps the ZIP file, because it is not converted to Parquet yet.
 cnpj_cache_clear("2026-11", what = "zip", dir = dir)
 
 cnpj_cache_clear("2026-11", dir = dir)

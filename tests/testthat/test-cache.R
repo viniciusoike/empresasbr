@@ -35,14 +35,20 @@ period_files <- function(source = "cnpj") {
 }
 
 # Writes a manifest that records files of 10 bytes, the default of
-# write_bytes().
+# write_bytes(), so that cnpj_build() would skip them. It has no CRC-32, because
+# these ZIPs hold nothing.
 write_manifest <- function(path, zips, parquet) {
   utils::write.csv(
     data.frame(
+      month = basename(path),
+      table = dirname(parquet),
       source_file = zips,
       source_bytes = 10,
       parquet_file = parquet,
-      parquet_bytes = 10
+      parquet_bytes = 10,
+      duplicate_rows = 0,
+      blank_rows = 0,
+      md5 = unname(tools::md5sum(file.path(path, "parquet", parquet)))
     ),
     file.path(path, "parquet", "manifest.csv"),
     row.names = FALSE
@@ -58,6 +64,8 @@ add_period <- function(dir, month, source = "cnpj") {
   for (file in files) {
     write_bytes(file.path(path, file))
   }
+  # A build writes the Parquet files after the download.
+  Sys.setFileTime(file.path(path, files[1:2]), Sys.time() - 60)
   write_manifest(path, files[1:2], sub("^parquet/", "", files[5:6]))
   write_bytes(file.path(path, "parquet", ".lock"), 0)
   return(path)
@@ -565,6 +573,82 @@ test_that("what = \"zip\" keeps the ZIPs that are not built, and says so", {
   expect_identical(cache_state(dir)$file, character())
 })
 
+test_that("what = \"zip\" keeps the ZIPs of a table whose build stopped", {
+  dir <- local_month_dir(extra = c(empresas = "Empresas1.zip"))
+  month_dir <- file.path(dir, "2026-09")
+  repair <- break_archive(file.path(month_dir, "Empresas1.zip"))
+  fail_build("2026-09", tables = c("empresas", "cnaes"), dir = dir)
+
+  result <- record_conditions(
+    cnpj_cache_clear("2026-09", what = "zip", dir = dir)
+  )
+
+  expect_false(file.exists(file.path(month_dir, "Cnaes.zip")))
+  message <- grep("Kept", result$messages, value = TRUE)
+  expect_match(message, "still needs.*Empresas0.zip.*Empresas1.zip")
+
+  # The build can finish, and then the ZIPs can go.
+  repair()
+  built <- record_build("2026-09", tables = "empresas", dir = dir)
+  expect_true(all(built$manifest$table_complete))
+  clear_quietly("2026-09", what = "zip", dir = dir)
+  expect_identical(list.files(month_dir, "^Empresas"), character())
+  expect_gt(nrow(collect_table("empresas", month = "2026-09", dir = dir)), 0)
+})
+
+test_that("what = \"zip\" keeps a ZIP replaced by one of the same size", {
+  dir <- local_month_dir()
+  zip <- replace_month_archive(dir, "Cnaes.zip", "0000001;Activity A\n")
+  size <- file.size(zip)
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  replace_month_archive(dir, "Cnaes.zip", "0000001;Activity B\n")
+  expect_identical(file.size(zip), size)
+
+  expect_equal(clear_quietly("2026-09", what = "zip", dir = dir), 0)
+
+  expect_true(file.exists(zip))
+  built <- record_build("2026-09", tables = "cnaes", dir = dir)
+  expect_match(paste(built$messages, collapse = " "), "Converting")
+  expect_equal(clear_quietly("2026-09", what = "zip", dir = dir), size)
+})
+
+test_that("what = \"zip\" keeps all ZIPs of a table with a newer one", {
+  dir <- local_built_cache()
+  snapshot_dir <- period_path(dir, "2026-12", "ecf")
+  zips <- list.files(snapshot_dir, "lucro.*[.]zip$", full.names = TRUE)
+  expect_length(zips, 3)
+  # A download of another version of the same size. The build needs the other
+  # ZIPs of the table to convert it.
+  Sys.setFileTime(zips[[1]], Sys.time() + 60)
+
+  freed <- clear_quietly("2026-12", what = "zip", source = "ecf", dir = dir)
+
+  expect_equal(freed, 0)
+  expect_identical(file.exists(zips), c(TRUE, TRUE, TRUE))
+})
+
+test_that("what = \"zip\" keeps the ZIP of a damaged Parquet file", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  parquet <- file.path(month_dir, "parquet", "cnaes", "cnaes.parquet")
+  writeBin(as.raw(1:10), parquet)
+
+  clear_quietly("2026-09", what = "zip", dir = dir)
+
+  expect_identical(list.files(month_dir, "[.]zip$"), "Cnaes.zip")
+})
+
+test_that("tables of manifests without `table_complete` count as complete", {
+  dir <- local_month_dir()
+  record_build("2026-09", tables = "cnaes", dir = dir)
+  month_dir <- file.path(dir, "2026-09")
+  drop_manifest_column(file.path(month_dir, "parquet"), "table_complete")
+
+  clear_quietly("2026-09", what = "zip", dir = dir)
+
+  expect_false(file.exists(file.path(month_dir, "Cnaes.zip")))
+})
+
 test_that("a failed deletion keeps the ZIPs, the listing and the manifest", {
   dir <- withr::local_tempdir()
   first <- add_period(dir, "2026-09")
@@ -997,6 +1081,15 @@ test_that("links are found where Sys.readlink() does not work", {
 
   expect_identical(cache_state(target), before)
   expect_true(file.exists(file.path(month_dir, "Empresas0.zip")))
+})
+
+test_that("cnpj_cache() does not open the ZIPs", {
+  dir <- local_built_cache()
+  local_mocked_bindings(
+    cnpj_zip_crc32 = function(path) stop("The ZIP was opened.")
+  )
+
+  expect_identical(nrow(cnpj_cache(dir)), 2L)
 })
 
 test_that("cnpj_cache() counts what killed builds left", {
