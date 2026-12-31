@@ -656,7 +656,11 @@ test_that("a linked file loses only the link", {
   targets <- vapply(links, move_and_link, character(1), env = environment())
 
   clear_quietly("2026-09", what = "zip", dir = dir)
-  expect_identical(nzchar(Sys.readlink(links)) %in% TRUE, c(FALSE, TRUE))
+  # The deleted link gives NA.
+  expect_identical(
+    nzchar(Sys.readlink(links), keepNA = TRUE) %in% TRUE,
+    c(FALSE, TRUE)
+  )
   expect_equal(unname(file.size(targets)), c(10, 10))
 
   clear_quietly("2026-09", dir = dir)
@@ -735,4 +739,108 @@ test_that("files in a folder that matches the path as a pattern stay", {
     expect_false(dir.exists(file.path(dir, "2026-09")), info = name)
     expect_identical(cache_state(sibling), before, info = name)
   }
+})
+
+test_that("a linked snapshot folder stops the call that selects snapshots", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  add_period(dir, "2026-12", "ecf")
+  target <- move_and_link(file.path(dir, "ecf"))
+  before <- cache_state(month_dir)
+  linked <- cache_state(target)
+
+  calls <- list(
+    list("all", dir = dir),
+    list("all", what = "zip", dir = dir),
+    list("2026-12", source = "ecf", dir = dir)
+  )
+  for (args in calls) {
+    info <- deparse1(args)
+    expect_match(error_text(do.call(cnpj_cache_clear, args)), "link")
+    expect_identical(cache_state(month_dir), before, info = info)
+    expect_identical(cache_state(target), linked, info = info)
+  }
+
+  # The months do not depend on the link.
+  clear_quietly("all", source = "cnpj", dir = dir)
+  expect_false(dir.exists(month_dir))
+  expect_identical(cache_state(target), linked)
+})
+
+test_that("only Parquet files named after a source ZIP are deleted", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  parquet_dir <- file.path(month_dir, "parquet")
+  recorded <- file.path(parquet_dir, "empresas", "empresas-extra.parquet")
+  outside <- file.path(month_dir, "x.parquet")
+  user_files <- file.path(
+    parquet_dir,
+    c(
+      "empresas/x.parquet",
+      "empresas/empresas0-copy.parquet",
+      "empresas/cnaes.parquet",
+      "cnaes/cnaes1.parquet"
+    )
+  )
+  for (path in c(recorded, outside, user_files)) {
+    write_bytes(path)
+  }
+  # The second row leads out of the folder of its table.
+  utils::write.csv(
+    data.frame(
+      table = "empresas",
+      parquet_file = c(
+        "empresas/empresas-extra.parquet",
+        "empresas/../../x.parquet"
+      )
+    ),
+    file.path(parquet_dir, "manifest.csv"),
+    row.names = FALSE
+  )
+
+  clear_quietly("2026-09", dir = dir)
+
+  kept <- c(outside, user_files)
+  expect_identical(kept[!file.exists(kept)], character())
+  expect_false(file.exists(recorded))
+  expect_false(
+    file.exists(file.path(parquet_dir, "empresas", "empresas0.parquet"))
+  )
+})
+
+test_that("the sizes count only what cnpj_cache_clear() deletes", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  before <- cnpj_cache(dir)
+  write_bytes(file.path(month_dir, "Outros.zip"), 100)
+  write_bytes(file.path(month_dir, "parquet", "empresas", "x.parquet"), 100)
+
+  expect_equal(before$zip_bytes, 20)
+  expect_equal(before$parquet_bytes, 20)
+  expect_identical(cnpj_cache(dir), before)
+  expect_equal(clear_quietly("2026-09", what = "zip", dir = dir), 20)
+  expect_equal(cnpj_cache(dir)$zip_bytes, 0)
+})
+
+test_that("cnpj_cache_clear() says when it keeps a previous version", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  leave_tmp_files(file.path(month_dir, "parquet"))
+
+  result <- record_conditions(cnpj_cache_clear("2026-09", dir = dir))
+
+  messages <- paste(result$messages, collapse = " ")
+  expect_match(messages, "Kept .*previous-1a2b[.]parquet")
+})
+
+test_that("a path with a tilde is cleared", {
+  skip_on_os("windows")
+  home <- withr::local_tempdir()
+  withr::local_envvar(HOME = home)
+  skip_if_not(path.expand("~") == home, "R does not read HOME again")
+  month_dir <- add_period(file.path(home, "cache"), "2026-09")
+
+  expect_gt(clear_quietly("2026-09", dir = "~/cache"), 0)
+
+  expect_false(dir.exists(month_dir))
 })
