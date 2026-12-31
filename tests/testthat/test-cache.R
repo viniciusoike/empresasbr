@@ -15,7 +15,7 @@ period_path <- function(dir, month, source = "cnpj") {
 }
 
 # The names of the files that the package writes in a month or snapshot, with
-# the Parquet files of one table. The contents do not matter to the cache.
+# the Parquet files of the first two ZIPs. Only the manifest needs contents.
 period_files <- function(source = "cnpj") {
   if (source == "cnpj") {
     zips <- c("Empresas0.zip", "Cnaes.zip")
@@ -34,13 +34,31 @@ period_files <- function(source = "cnpj") {
   ))
 }
 
+# Writes a manifest that records files of 10 bytes, the default of
+# write_bytes().
+write_manifest <- function(path, zips, parquet) {
+  utils::write.csv(
+    data.frame(
+      source_file = zips,
+      source_bytes = 10,
+      parquet_file = parquet,
+      parquet_bytes = 10
+    ),
+    file.path(path, "parquet", "manifest.csv"),
+    row.names = FALSE
+  )
+  return(invisible(path))
+}
+
 # Adds a month or snapshot to `dir` and returns its folder. Real builds are
 # slower, so only the tests that need one use the build helpers.
 add_period <- function(dir, month, source = "cnpj") {
   path <- period_path(dir, month, source)
-  for (file in period_files(source)) {
+  files <- period_files(source)
+  for (file in files) {
     write_bytes(file.path(path, file))
   }
+  write_manifest(path, files[1:2], sub("^parquet/", "", files[5:6]))
   write_bytes(file.path(path, "parquet", ".lock"), 0)
   return(path)
 }
@@ -74,14 +92,23 @@ total_size <- function(dir) {
   return(sum(cache_state(dir)$size, na.rm = TRUE))
 }
 
-# Links `link` to `target`, or skips the test.
-link_to <- function(target, link) {
-  linked <- suppressWarnings(file.symlink(target, link))
-  skip_if_not(
-    linked && nzchar(Sys.readlink(link)),
-    "the platform cannot create the link"
-  )
+# Links `link` to `target`, or skips the test. On Windows, folders get a
+# junction, which needs no permission. Deleting it first keeps the cleanup of the
+# test away from its target.
+link_to <- function(target, link, env = parent.frame()) {
+  if (.Platform$OS.type == "windows" && dir.exists(target)) {
+    linked <- Sys.junction(target, link)
+    withr::defer(unlink(link, recursive = TRUE), envir = env)
+  } else {
+    linked <- suppressWarnings(file.symlink(target, link)) &&
+      nzchar(Sys.readlink(link))
+  }
+  skip_if_not(linked, "the platform cannot create the link")
   return(invisible(link))
+}
+
+leads_to <- function(link, target) {
+  return(identical(normalizePath(link), normalizePath(target)))
 }
 
 # Moves a file or folder out of the cache and leaves a link in its place.
@@ -91,7 +118,7 @@ move_and_link <- function(path, env = parent.frame()) {
   if (!file.rename(path, target)) {
     stop("Could not move the fixture.")
   }
-  link_to(target, path)
+  link_to(target, path, env = env)
   return(target)
 }
 
@@ -255,6 +282,9 @@ test_that("both functions use the cache directory by default", {
 test_that("both functions check `dir`", {
   expect_match(error_text(cnpj_cache(dir = 1)), "directory path")
   expect_match(error_text(cnpj_cache_clear("all", dir = 1)), "directory path")
+  # An empty path would lead to the root of the disk.
+  expect_match(error_text(cnpj_cache(dir = "")), "directory path")
+  expect_match(error_text(cnpj_cache_clear("all", dir = "")), "directory path")
 })
 
 # Selection ------------------------------------------------------------------
@@ -411,9 +441,12 @@ test_that("clearing a built month deletes everything the package wrote", {
 
 test_that("clearing the ZIPs keeps the listing and the queries", {
   dir <- local_built_cache()
-  periods <- c(period_path(dir, "2026-12"), period_path(dir, "2026-12", "ecf"))
-  zips <- list.files(periods, "[.]zip$", full.names = TRUE)
-  size <- sum(file.size(zips))
+  # The month also has ZIPs of tables that are not built.
+  zips <- c(
+    file.path("2026-12", saved_manifest(dir, "2026-12")$source_file),
+    file.path("ecf/2026-12", saved_manifest(dir, "ecf/2026-12")$source_file)
+  )
+  size <- sum(file.size(file.path(dir, zips)))
   before <- cache_state(dir)
   cnaes <- collect_table("cnaes", month = "2026-12", dir = dir)
   regimes <- collect_table("regime_tributario", month = "2026-12", dir = dir)
@@ -421,8 +454,7 @@ test_that("clearing the ZIPs keeps the listing and the queries", {
   freed <- clear_quietly("all", what = "zip", dir = dir)
 
   expect_equal(freed, size)
-  expect_false(any(file.exists(zips)))
-  after <- before[!grepl("[.]zip$", before$file), ]
+  after <- before[!before$file %in% zips, ]
   rownames(after) <- NULL
   expect_identical(cache_state(dir), after)
   expect_identical(
@@ -435,7 +467,7 @@ test_that("clearing the ZIPs keeps the listing and the queries", {
   )
 })
 
-test_that("a month without a build can be cleared", {
+test_that("a month without a build is cleared only with what = \"all\"", {
   for (what in c("zip", "all")) {
     dir <- withr::local_tempdir()
     month_dir <- file.path(dir, "2026-09")
@@ -444,11 +476,14 @@ test_that("a month without a build can be cleared", {
     write_bytes(file.path(month_dir, "Socios3.zip"), 5)
     write_bytes(file.path(month_dir, "files.csv"), 12)
 
+    before <- cache_state(dir)
+
     freed <- clear_quietly("2026-09", what = what, dir = dir)
 
     if (what == "zip") {
-      expect_equal(freed, 35)
-      expect_identical(cache_state(month_dir)$file, "files.csv")
+      # These ZIPs can be the only copy.
+      expect_equal(freed, 0)
+      expect_identical(cache_state(dir), before)
     } else {
       expect_equal(freed, 47)
       expect_false(dir.exists(month_dir))
@@ -491,14 +526,101 @@ test_that("cnpj_cache_clear() says when there is nothing to delete", {
     info <- deparse1(args)
     expect_equal(result$value$value, 0, info = info)
     expect_false(result$value$visible, info = info)
-    expect_match(
-      paste(result$messages, collapse = " "),
-      "nothing",
-      ignore.case = TRUE,
-      info = info
-    )
+    message <- paste(result$messages, collapse = " ")
+    expect_match(message, "nothing", ignore.case = TRUE, info = info)
+    expect_match(message, "cnpj_cache()", fixed = TRUE, info = info)
+    period <- if (args[[1]] == "all") "snapshot" else paste("month", args[[1]])
+    expect_match(message, period, fixed = TRUE, info = info)
   }
   expect_identical(cache_state(dir), before)
+})
+
+test_that("what = \"zip\" keeps the ZIPs that are not built, and says so", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  snapshot_dir <- add_period(dir, "2026-12", "ecf")
+  # Not in the manifest.
+  write_bytes(file.path(month_dir, "Socios0.zip"))
+  # In the manifest, without the Parquet file.
+  unlink(file.path(month_dir, "parquet", "cnaes", "cnaes.parquet"))
+  # Replaced after the build.
+  write_bytes(file.path(snapshot_dir, "entidades-lucro-real.zip"), 25)
+
+  result <- record_conditions(cnpj_cache_clear("all", what = "zip", dir = dir))
+
+  expect_equal(result$value, 20)
+  expect_identical(
+    list.files(dir, "[.]zip$", recursive = TRUE),
+    c(
+      "2026-09/Cnaes.zip",
+      "2026-09/Socios0.zip",
+      "ecf/2026-12/entidades-lucro-real.zip"
+    )
+  )
+  message <- grep("Kept", result$messages, value = TRUE)
+  expect_match(message, "Cnaes.zip.*Socios0.zip.*entidades-lucro-real.zip")
+  expect_match(message, "cnpj_build()", fixed = TRUE)
+
+  clear_quietly("all", dir = dir)
+  expect_identical(cache_state(dir)$file, character())
+})
+
+test_that("a failed deletion keeps the ZIPs, the listing and the manifest", {
+  dir <- withr::local_tempdir()
+  first <- add_period(dir, "2026-09")
+  second <- add_period(dir, "2026-10")
+  held <- file.path(second, "parquet", "empresas", "empresas0.parquet")
+  # On Windows, an open query holds the file.
+  delete <- base::unlink
+  message <- local({
+    local_mocked_bindings(
+      unlink = function(x, ...) delete(setdiff(x, held), ...),
+      .package = "base"
+    )
+    error_text(cnpj_cache_clear("all", dir = dir))
+  })
+
+  expect_match(message, "Could not delete.*2026-10.*empresas0.parquet")
+  expect_match(message, "dbDisconnect")
+  expect_match(message, "Already deleted.*2026-09/Cnaes.zip")
+  expect_false(dir.exists(first))
+  kept <- file.path(
+    second,
+    c("Empresas0.zip", "files.csv", "parquet/manifest.csv")
+  )
+  expect_identical(kept[!file.exists(kept)], character())
+
+  clear_quietly("all", dir = dir)
+  expect_false(dir.exists(second))
+})
+
+test_that("a call with nothing to delete writes nothing", {
+  dir <- withr::local_tempdir()
+  write_bytes(file.path(dir, "2026-09", "parquet", "notes.txt"))
+  write_bytes(file.path(dir, "2026-10", "Cnaes.zip"))
+  dir.create(file.path(dir, "2026-10", "parquet"))
+  before <- cache_state(dir)
+
+  expect_equal(clear_quietly("2026-09", dir = dir), 0)
+  expect_equal(clear_quietly("all", what = "zip", dir = dir), 0)
+
+  expect_identical(cache_state(dir), before)
+})
+
+test_that("cnpj_cache_clear() says when other files stay in the folder", {
+  dir <- withr::local_tempdir()
+  add_period(dir, "2026-09")
+  write_bytes(file.path(add_period(dir, "2026-10"), "notes.csv"))
+
+  result <- record_conditions(cnpj_cache_clear("all", dir = dir))
+
+  message <- grep("Other files", result$messages, value = TRUE)
+  expect_match(message, "2026-10")
+  expect_no_match(message, "2026-09")
+  # There is nothing to say when the ZIPs are the only files to delete.
+  add_period(dir, "2026-09")
+  result <- record_conditions(cnpj_cache_clear("all", what = "zip", dir = dir))
+  expect_no_match(paste(result$messages, collapse = " "), "Other files")
 })
 
 # Lock -----------------------------------------------------------------------
@@ -684,7 +806,7 @@ test_that("a linked folder stops the call before anything is deleted", {
       expect_match(message, "link", info = info)
       expect_identical(cache_state(first), before, info = info)
       expect_identical(cache_state(target), linked, info = info)
-      expect_true(nzchar(Sys.readlink(link)), info = info)
+      expect_true(leads_to(link, target), info = info)
       expect_true(file.exists(file.path(second, "Empresas0.zip")), info = info)
     }
   }
@@ -843,4 +965,64 @@ test_that("a path with a tilde is cleared", {
   expect_gt(clear_quietly("2026-09", dir = "~/cache"), 0)
 
   expect_false(dir.exists(month_dir))
+})
+
+test_that("links are found where Sys.readlink() does not work", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  target <- move_and_link(file.path(month_dir, "parquet"))
+  before <- cache_state(target)
+  # As on Windows.
+  local_mocked_bindings(
+    Sys.readlink = function(paths) rep("", length(paths)),
+    .package = "base"
+  )
+
+  expect_match(error_text(cnpj_cache_clear("all", dir = dir)), "link")
+
+  expect_identical(cache_state(target), before)
+  expect_true(file.exists(file.path(month_dir, "Empresas0.zip")))
+})
+
+test_that("cnpj_cache() counts what killed builds left", {
+  dir <- withr::local_tempdir()
+  month_dir <- add_period(dir, "2026-09")
+  write_bytes(
+    file.path(month_dir, "parquet", ".tmp", "build-1a2b", "duckdb", "x.tmp"),
+    300
+  )
+
+  expect_equal(cnpj_cache(dir)$parquet_bytes, 320)
+})
+
+test_that("cnpj_cache() counts zero for linked folders", {
+  sizes <- list(
+    "ecf" = c(0, 0),
+    "ecf/2026-12" = c(0, 0),
+    "ecf/2026-12/parquet" = c(20, 0),
+    "ecf/2026-12/parquet/imunes_isentas" = c(20, 10)
+  )
+  for (folder in names(sizes)) {
+    dir <- withr::local_tempdir()
+    add_period(dir, "2026-12", "ecf")
+    move_and_link(file.path(dir, folder))
+
+    cache <- cnpj_cache(dir)
+
+    expect_identical(cache$month, "2026-12", info = folder)
+    expect_equal(
+      c(cache$zip_bytes, cache$parquet_bytes),
+      sizes[[folder]],
+      info = folder
+    )
+  }
+})
+
+test_that("cnpj_cache() leaves out months without files of the package", {
+  dir <- withr::local_tempdir()
+  write_bytes(file.path(dir, "2026-09", "notes.csv"))
+  dir.create(file.path(dir, "2026-10"))
+  write_bytes(file.path(dir, "2026-11", "files.csv"))
+
+  expect_identical(cnpj_cache(dir)$month, "2026-11")
 })
