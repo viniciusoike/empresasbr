@@ -15,8 +15,8 @@ empresasbr downloads the CNPJ company registry published monthly by the
 Receita Federal, converts it to Parquet with DuckDB, and queries it as lazy
 dplyr tables. The queries on this page run on a small sample that ships with the
 package. The sample is not for analysis, because its few hundred companies do not
-represent the companies in Brazil. The page shows the code that downloads or
-builds data without running it.
+represent the companies in Brazil. The page shows the code that downloads data,
+builds a month or reads from a server, but does not run it.
 
 ## Install
 
@@ -58,8 +58,8 @@ dplyr::tbl(con, "estabelecimentos") |>
 DBI::dbDisconnect(con)
 ```
 
-All queries on this page use `dir = cnpj_example()`. To query a month that you
-built, leave out `dir`.
+The queries of local data on this page use `dir = cnpj_example()`. To query a
+month that you built, leave out `dir`.
 
 ## Download and build a month
 
