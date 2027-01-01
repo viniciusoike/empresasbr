@@ -35,12 +35,18 @@ The function stops if `x` already has a `municipio_ibge` column.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
+  dplyr::filter(uf == "AC") |>
   cnpj_add_ibge() |>
-  dplyr::count(municipio_ibge) |>
+  dplyr::count(municipio, municipio_ibge, sort = TRUE) |>
+  utils::head(3) |>
   dplyr::collect()
+#> # A tibble: 3 × 3
+#>   municipio municipio_ibge     n
+#>   <chr>     <chr>          <dbl>
+#> 1 0139      1200401           81
+#> 2 0107      1200203           18
+#> 3 0105      1200104            8
 DBI::dbDisconnect(dbplyr::remote_con(query))
-}
 ```

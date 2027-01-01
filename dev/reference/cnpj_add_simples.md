@@ -39,12 +39,16 @@ one of the two columns, it adds the other. If `x` has both, it stops.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-con <- cnpj_connect()
+con <- cnpj_connect(dir = cnpj_example())
 dplyr::tbl(con, "empresas") |>
   cnpj_add_simples() |>
-  dplyr::count(opcao_simples, opcao_mei) |>
+  dplyr::count(opcao_simples, opcao_mei, sort = TRUE) |>
   dplyr::collect()
+#> # A tibble: 3 × 3
+#>   opcao_simples opcao_mei     n
+#>   <chr>         <chr>     <dbl>
+#> 1 NA            NA          290
+#> 2 S             N            87
+#> 3 N             N            83
 DBI::dbDisconnect(con)
-}
 ```

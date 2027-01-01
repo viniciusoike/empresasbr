@@ -104,11 +104,11 @@ writeLines("example", file.path(dir, "2026-11", "files.csv"))
 
 # This keeps the ZIP file, because it is not converted to Parquet yet.
 cnpj_cache_clear("2026-11", what = "zip", dir = dir)
-#> ℹ Nothing to delete for month 2026-11 in /tmp/RtmpVYgkRL/cache192264ba88d3. Run `cnpj_cache()` to see what is on disk.
+#> ℹ Nothing to delete for month 2026-11 in /tmp/RtmpculWn4/cache191267dc3023. Run `cnpj_cache()` to see what is on disk.
 #> ℹ Kept 1 ZIP file that `cnpj_build()` still needs: 2026-11/Cnaes.zip. Build its table first, or use `what = "all"` to delete it.
 
 cnpj_cache_clear("2026-11", dir = dir)
-#> ✔ Deleted the files of month 2026-11 from /tmp/RtmpVYgkRL/cache192264ba88d3 (16 B).
+#> ✔ Deleted the files of month 2026-11 from /tmp/RtmpculWn4/cache191267dc3023 (16 B).
 
 unlink(dir, recursive = TRUE)
 ```

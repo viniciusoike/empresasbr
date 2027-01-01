@@ -59,28 +59,16 @@ files.
 ``` r
 con <- cnpj_connect(dir = cnpj_example())
 dplyr::tbl(con, "empresas") |>
-  dplyr::count(natureza_juridica, sort = TRUE)
-#> # A query:    ?? x 2
-#> # Database:   DuckDB 2.0.1 [unknown@Linux 7.0.0-1024-azure:R 4.6.2/:memory:]
-#> # Ordered by: desc(n)
-#>    natureza_juridica     n
-#>    <chr>             <dbl>
-#>  1 2062                240
-#>  2 3999                 65
-#>  3 2054                 55
-#>  4 1244                 20
-#>  5 1333                 19
-#>  6 2011                 16
-#>  7 2038                 14
-#>  8 1031                 11
-#>  9 1023                  8
-#> 10 1155                  3
-#> 11 1325                  2
-#> 12 1120                  2
-#> 13 1279                  1
-#> 14 1104                  1
-#> 15 1112                  1
-#> 16 1309                  1
-#> 17 1210                  1
+  dplyr::count(natureza_juridica, sort = TRUE) |>
+  utils::head(5) |>
+  dplyr::collect()
+#> # A tibble: 5 × 2
+#>   natureza_juridica     n
+#>   <chr>             <dbl>
+#> 1 2062                240
+#> 2 3999                 65
+#> 3 2054                 55
+#> 4 1244                 20
+#> 5 1333                 19
 DBI::dbDisconnect(con, shutdown = TRUE)
 ```

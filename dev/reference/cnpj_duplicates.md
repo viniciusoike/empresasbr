@@ -68,9 +68,24 @@ The keys are `cnpj_basico` for `empresas` and `simples`; `cnpj_basico`,
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-query <- cnpj_duplicates("empresas")
-dplyr::collect(query)
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+query <- cnpj_duplicates("regime_tributario", dir = cnpj_example())
+query |>
+  dplyr::filter(ano == 2020) |>
+  dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
+  dplyr::arrange(cnpj, forma_de_tributacao) |>
+  dplyr::collect()
+#> # A tibble: 9 × 4
+#>     ano cnpj               cnpj_da_scp forma_de_tributacao      
+#>   <int> <chr>              <chr>       <chr>                    
+#> 1  2020 09.556.974/0001-20 0           LUCRO PRESUMIDO          
+#> 2  2020 09.556.974/0001-20 0           LUCRO REAL               
+#> 3  2020 12.303.140/0001-18 0           LUCRO PRESUMIDO/ARBITRADO
+#> 4  2020 12.303.140/0001-18 0           LUCRO PRESUMIDO/ARBITRADO
+#> 5  2020 19.631.544/0001-80 0           LUCRO PRESUMIDO          
+#> 6  2020 19.631.544/0001-80 0           LUCRO PRESUMIDO/REAL     
+#> 7  2020 19.631.544/0001-80 0           LUCRO PRESUMIDO/REAL     
+#> 8  2020 23.266.632/0001-05 0           LUCRO PRESUMIDO          
+#> 9  2020 23.266.632/0001-05 0           LUCRO REAL               
 DBI::dbDisconnect(dbplyr::remote_con(query))
-}
 ```

@@ -94,9 +94,24 @@ same layout, with the snapshot in `<base_url>/ecf/<YYYY-MM>/parquet/`.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-con <- cnpj_connect()
-dplyr::tbl(con, "empresas")
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+con <- cnpj_connect(dir = cnpj_example())
+DBI::dbListTables(con)
+#>  [1] "cnaes"             "empresas"          "estabelecimentos" 
+#>  [4] "imunes_isentas"    "motivos"           "municipios"       
+#>  [7] "naturezas"         "paises"            "qualificacoes"    
+#> [10] "regime_tributario" "simples"           "socios"           
+dplyr::tbl(con, "estabelecimentos") |>
+  dplyr::count(uf, sort = TRUE) |>
+  utils::head(5) |>
+  dplyr::collect()
+#> # A tibble: 5 × 2
+#>   uf        n
+#>   <chr> <dbl>
+#> 1 SP      265
+#> 2 AC      152
+#> 3 MG       94
+#> 4 RJ       72
+#> 5 RS       60
 DBI::dbDisconnect(con)
-}
 ```

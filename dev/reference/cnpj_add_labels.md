@@ -55,12 +55,21 @@ column with that code from `x` first.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
   cnpj_add_labels() |>
-  dplyr::count(situacao_cadastral_descricao) |>
+  dplyr::count(
+    situacao_cadastral,
+    situacao_cadastral_descricao,
+    sort = TRUE
+  ) |>
   dplyr::collect()
+#> # A tibble: 4 × 3
+#>   situacao_cadastral situacao_cadastral_descricao     n
+#>   <chr>              <chr>                        <dbl>
+#> 1 02                 ATIVA                          624
+#> 2 08                 BAIXADA                        231
+#> 3 04                 INAPTA                          48
+#> 4 03                 SUSPENSA                        14
 DBI::dbDisconnect(dbplyr::remote_con(query))
-}
 ```

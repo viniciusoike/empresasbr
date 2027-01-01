@@ -72,12 +72,25 @@ returns. The warning does not cover mixed regimes.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-con <- cnpj_connect()
+con <- cnpj_connect(dir = cnpj_example())
 dplyr::tbl(con, "empresas") |>
   cnpj_add_regime(2024) |>
-  dplyr::count(regime_tributario) |>
+  dplyr::count(regime_tributario, sort = TRUE) |>
   dplyr::collect()
+#> # A tibble: 12 × 2
+#>    regime_tributario                   n
+#>    <chr>                           <dbl>
+#>  1 NA                                239
+#>  2 LUCRO PRESUMIDO                    63
+#>  3 LUCRO REAL                         55
+#>  4 ISENTO DO IRPJ                     43
+#>  5 IMUNE DE IRPJ                      36
+#>  6 LUCRO ARBITRADO                     7
+#>  7 LUCRO PRESUMIDO/ARBITRADO           4
+#>  8 LUCRO PRESUMIDO/REAL                4
+#>  9 IMUNE DE IRPJ; LUCRO PRESUMIDO      3
+#> 10 LUCRO REAL/ARBITRADO                3
+#> 11 ISENTO DO IRPJ; LUCRO PRESUMIDO     2
+#> 12 IMUNE DE IRPJ; LUCRO REAL           1
 DBI::dbDisconnect(con)
-}
 ```

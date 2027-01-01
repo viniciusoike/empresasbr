@@ -57,13 +57,23 @@ the results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
 ## Examples
 
 ``` r
-if (FALSE) { # interactive()
-query <- cnpj_estabelecimentos_full()
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+query <- cnpj_estabelecimentos_full(dir = cnpj_example())
 query |>
-  dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
-  dplyr::select(cnpj, razao_social, cnae_fiscal_descricao, municipio_ibge) |>
-  utils::head(10) |>
+  dplyr::filter(
+    municipio_descricao == "SENA MADUREIRA",
+    situacao_cadastral == "02"
+  ) |>
+  dplyr::select(cnpj, razao_social, municipio_descricao) |>
+  dplyr::arrange(cnpj) |>
   dplyr::collect()
+#> # A tibble: 5 × 3
+#>   cnpj           razao_social                       municipio_descricao
+#>   <chr>          <chr>                              <chr>              
+#> 1 04109781000299 INDUSTRIAS REUNIDAS ACRE SA        SENA MADUREIRA     
+#> 2 04513362000137 MUNICIPIO DE SENA MADUREIRA        SENA MADUREIRA     
+#> 3 04513362000218 MUNICIPIO DE SENA MADUREIRA        SENA MADUREIRA     
+#> 4 14150461000236 APOIO RURAL AGROPECUARIA LTDA      SENA MADUREIRA     
+#> 5 14705637000198 COMITE EXECUTIVO CONSORCIO MURUMBA SENA MADUREIRA     
 DBI::dbDisconnect(dbplyr::remote_con(query))
-}
 ```
