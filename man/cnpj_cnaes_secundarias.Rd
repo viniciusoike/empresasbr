@@ -20,13 +20,12 @@ establishment and secondary CNAE. Establishments without secondary CNAEs do
 not appear in the result.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
   dplyr::filter(uf == "AC") |>
   cnpj_cnaes_secundarias() |>
   dplyr::count(cnae_secundaria, sort = TRUE) |>
+  utils::head(5) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }

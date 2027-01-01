@@ -29,12 +29,10 @@ The function never changes an option that \code{x} already has. If \code{x} has 
 the two columns, it adds the other. If \code{x} has both, it stops.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-con <- cnpj_connect()
+con <- cnpj_connect(dir = cnpj_example())
 dplyr::tbl(con, "empresas") |>
   cnpj_add_simples() |>
-  dplyr::count(opcao_simples, opcao_mei) |>
+  dplyr::count(opcao_simples, opcao_mei, sort = TRUE) |>
   dplyr::collect()
 DBI::dbDisconnect(con)
-\dontshow{\}) # examplesIf}
 }

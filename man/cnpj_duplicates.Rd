@@ -50,9 +50,12 @@ The keys are \code{cnpj_basico} for \code{empresas} and \code{simples}; \code{cn
 \code{socios} has no key.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_duplicates("empresas")
-dplyr::collect(query)
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+query <- cnpj_duplicates("regime_tributario", dir = cnpj_example())
+query |>
+  dplyr::filter(ano == 2020) |>
+  dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
+  dplyr::arrange(cnpj, forma_de_tributacao) |>
+  dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }

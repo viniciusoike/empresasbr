@@ -59,12 +59,10 @@ returns. The warning does not cover mixed regimes.
 }
 
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-con <- cnpj_connect()
+con <- cnpj_connect(dir = cnpj_example())
 dplyr::tbl(con, "empresas") |>
   cnpj_add_regime(2024) |>
-  dplyr::count(regime_tributario) |>
+  dplyr::count(regime_tributario, sort = TRUE) |>
   dplyr::collect()
 DBI::dbDisconnect(con)
-\dontshow{\}) # examplesIf}
 }

@@ -26,9 +26,14 @@
 #' @return A lazy `tbl_sql` with the table's columns. Disconnect it after
 #'   collecting the results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_duplicates("empresas")
-#' dplyr::collect(query)
+#' @examples
+#' # `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+#' query <- cnpj_duplicates("regime_tributario", dir = cnpj_example())
+#' query |>
+#'   dplyr::filter(ano == 2020) |>
+#'   dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
+#'   dplyr::arrange(cnpj, forma_de_tributacao) |>
+#'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_duplicates <- function(
   table,

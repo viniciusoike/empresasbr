@@ -48,12 +48,14 @@ that code from \code{x} first.
 }
 
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
   cnpj_add_labels() |>
-  dplyr::count(situacao_cadastral_descricao) |>
+  dplyr::count(
+    situacao_cadastral,
+    situacao_cadastral_descricao,
+    sort = TRUE
+  ) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }

@@ -11,11 +11,12 @@
 #'
 #' @return A lazy table with the added column.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_tbl("estabelecimentos")
+#' @examples
+#' query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 #' query |>
 #'   cnpj_add_cnpj() |>
-#'   utils::head(10) |>
+#'   dplyr::select(cnpj_basico, cnpj_ordem, cnpj_dv, cnpj) |>
+#'   utils::head(5) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_cnpj <- function(x) {
@@ -53,11 +54,13 @@ cnpj_add_cnpj <- function(x) {
 #'
 #' @return A lazy table with the added column.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_tbl("estabelecimentos")
+#' @examples
+#' query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 #' query |>
+#'   dplyr::filter(uf == "AC") |>
 #'   cnpj_add_ibge() |>
-#'   dplyr::count(municipio_ibge) |>
+#'   dplyr::count(municipio, municipio_ibge, sort = TRUE) |>
+#'   utils::head(3) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_ibge <- function(x) {
@@ -121,11 +124,15 @@ cnpj_municipios_ibge <- function() {
 #'
 #' @return A lazy table with the added columns.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_tbl("estabelecimentos")
+#' @examples
+#' query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 #' query |>
 #'   cnpj_add_labels() |>
-#'   dplyr::count(situacao_cadastral_descricao) |>
+#'   dplyr::count(
+#'     situacao_cadastral,
+#'     situacao_cadastral_descricao,
+#'     sort = TRUE
+#'   ) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_add_labels <- function(x) {
@@ -287,11 +294,11 @@ cnpj_label_sources <- c(
 #'
 #' @return A lazy table with the added columns.
 #' @export
-#' @examplesIf interactive()
-#' con <- cnpj_connect()
+#' @examples
+#' con <- cnpj_connect(dir = cnpj_example())
 #' dplyr::tbl(con, "empresas") |>
 #'   cnpj_add_simples() |>
-#'   dplyr::count(opcao_simples, opcao_mei) |>
+#'   dplyr::count(opcao_simples, opcao_mei, sort = TRUE) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(con)
 cnpj_add_simples <- function(x) {
@@ -358,11 +365,11 @@ cnpj_add_simples <- function(x) {
 #'
 #' @return A lazy table with the added column.
 #' @export
-#' @examplesIf interactive()
-#' con <- cnpj_connect()
+#' @examples
+#' con <- cnpj_connect(dir = cnpj_example())
 #' dplyr::tbl(con, "empresas") |>
 #'   cnpj_add_regime(2024) |>
-#'   dplyr::count(regime_tributario) |>
+#'   dplyr::count(regime_tributario, sort = TRUE) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(con)
 cnpj_add_regime <- function(x, ano) {
@@ -466,12 +473,13 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
 #' @return A lazy table with the columns `cnpj_basico`, `cnpj_ordem`,
 #'   `cnpj_dv` and `cnae_secundaria`.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_tbl("estabelecimentos")
+#' @examples
+#' query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 #' query |>
 #'   dplyr::filter(uf == "AC") |>
 #'   cnpj_cnaes_secundarias() |>
 #'   dplyr::count(cnae_secundaria, sort = TRUE) |>
+#'   utils::head(5) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_cnaes_secundarias <- function(x) {
@@ -512,12 +520,16 @@ cnpj_cnaes_secundarias <- function(x) {
 #'
 #' @return A lazy `tbl_sql`.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_estabelecimentos_full()
+#' @examples
+#' # `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+#' query <- cnpj_estabelecimentos_full(dir = cnpj_example())
 #' query |>
-#'   dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
-#'   dplyr::select(cnpj, razao_social, cnae_fiscal_descricao, municipio_ibge) |>
-#'   utils::head(10) |>
+#'   dplyr::filter(
+#'     municipio_descricao == "SENA MADUREIRA",
+#'     situacao_cadastral == "02"
+#'   ) |>
+#'   dplyr::select(cnpj, razao_social, municipio_descricao) |>
+#'   dplyr::arrange(cnpj) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_estabelecimentos_full <- function(

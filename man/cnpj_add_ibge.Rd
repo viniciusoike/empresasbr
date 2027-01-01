@@ -26,12 +26,12 @@ created after that list was last updated.
 The function stops if \code{x} already has a \code{municipio_ibge} column.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
+  dplyr::filter(uf == "AC") |>
   cnpj_add_ibge() |>
-  dplyr::count(municipio_ibge) |>
+  dplyr::count(municipio, municipio_ibge, sort = TRUE) |>
+  utils::head(3) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }

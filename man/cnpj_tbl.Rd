@@ -42,12 +42,12 @@ fall back to an older month. If a lookup table is incomplete, the connection
 leaves it out.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_tbl("estabelecimentos")
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
-  dplyr::filter(uf == "SP") |>
-  utils::head(10) |>
+  dplyr::filter(uf == "SP", nome_fantasia != "") |>
+  dplyr::select(cnpj_basico, nome_fantasia, cnae_fiscal) |>
+  utils::head(5) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }
