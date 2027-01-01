@@ -145,6 +145,9 @@
   stopping at a damaged or replaced ZIP when the path of the cache
   starts with `~`
   ([\#101](https://github.com/viniciusoike/empresasbr/issues/101)).
+- Fixed queries and builds asking to create the folder `~/.duckdb` in
+  interactive sessions. The minimum duckdb version is now 1.5.5
+  ([\#111](https://github.com/viniciusoike/empresasbr/issues/111)).
 
 ## empresasbr 0.1.0
 

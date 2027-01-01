@@ -73,6 +73,7 @@
 <li>Added the <code>cnae_secundaria_descricao</code> label to <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>, for the result of <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> (<a href="https://github.com/viniciusoike/empresasbr/issues/105" class="external-link">#105</a>).</li>
 <li>Fixed <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> dropping the letters that CNPJs can have since July 2026, which gave a company no regime or the regime of another one (<a href="https://github.com/viniciusoike/empresasbr/issues/100" class="external-link">#100</a>).</li>
 <li>Fixed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> stopping at a damaged or replaced ZIP when the path of the cache starts with <code>~</code> (<a href="https://github.com/viniciusoike/empresasbr/issues/101" class="external-link">#101</a>).</li>
+<li>Fixed queries and builds asking to create the folder <code>~/.duckdb</code> in interactive sessions. The minimum duckdb version is now 1.5.5 (<a href="https://github.com/viniciusoike/empresasbr/issues/111" class="external-link">#111</a>).</li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="empresasbr-010">empresasbr 0.1.0<a class="anchor" aria-label="anchor" href="#empresasbr-010"></a></h2>

@@ -61,14 +61,12 @@ HTTP(S) with an add-on called `httpfs`. The first remote read downloads
 it from `extensions.duckdb.org`, a few megabytes, and later reads use
 the installed copy. An update of duckdb needs a new download.
 
-The duckdb package chooses where to store the extension. Since version
-1.5.5, it uses the directory `~/.duckdb` if it exists. On Windows, this
-is `.duckdb` in your user profile folder, such as
-`C:/Users/<name>/.duckdb`. Otherwise it uses a temporary directory, and
-each R session downloads the extension again. To keep it, create the
+The extension goes to the directory `~/.duckdb` if it exists. On
+Windows, this is `.duckdb` in your user profile folder, such as
+`C:/Users/<name>/.duckdb`. Otherwise it goes to a temporary directory,
+and each R session downloads the extension again. To keep it, create the
 directory. The help topic `duckdb_storage` of the duckdb package lists
-the other ways to set the location. Versions before 1.5.5 use other
-directories.
+the other ways to set the location.
 
 ## Incomplete tables
 
