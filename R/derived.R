@@ -615,6 +615,7 @@ cnpj_open_company_tables <- function(
         ),
         call = call
       )
+      return(NULL)
     }))
   }
 
@@ -624,15 +625,29 @@ cnpj_open_company_tables <- function(
   if (is.null(snapshot)) {
     return(invisible(con))
   }
-  open_ecf <- function() {
-    return(open(
-      cnpj_query_files(snapshot, dir, base_url, source = "ecf", arg = "ecf")
+  read_ecf <- function() {
+    return(cnpj_query_files(
+      snapshot,
+      dir,
+      base_url,
+      source = "ecf",
+      arg = "ecf"
     ))
   }
-  if (is.null(ecf)) {
-    open_or_warn(open_ecf(), c("regime_tributario", "imunes_isentas"))
-  } else {
-    open_ecf()
+  if (!is.null(ecf)) {
+    open(read_ecf())
+    return(invisible(con))
+  }
+  # One table at a time, so that a damaged table does not leave out the other.
+  ecf_files <- open_or_warn(
+    read_ecf(),
+    c("regime_tributario", "imunes_isentas")
+  )
+  for (table in unique(ecf_files$table)) {
+    open_or_warn(
+      open(ecf_files[ecf_files$table == table, , drop = FALSE]),
+      table
+    )
   }
   return(invisible(con))
 }

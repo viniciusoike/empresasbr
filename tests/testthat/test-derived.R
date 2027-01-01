@@ -1529,6 +1529,13 @@ test_that("Simples and the tax regime are added to the full table", {
     dplyr::select("opcao_simples", "opcao_mei", "regime_tributario") |>
     dplyr::collect()
   expect_false(anyNA(expected))
+  # The same table, made from the separate helpers.
+  joined <- dplyr::tbl(con, "estabelecimentos") |>
+    dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico") |>
+    cnpj_add_cnpj() |>
+    cnpj_add_ibge() |>
+    cnpj_add_labels() |>
+    dplyr::collect()
 
   local_published_build(dir)
   queries <- list(
@@ -1542,6 +1549,7 @@ test_that("Simples and the tax regime are added to the full table", {
   )
   for (case in names(queries)) {
     full <- dplyr::collect(queries[[case]])
+    expect_identical(full, joined, info = case)
     result <- queries[[case]] |>
       cnpj_add_simples() |>
       add_regime(2023) |>
@@ -1611,6 +1619,17 @@ test_that("damaged Simples or ECF files do not stop the full table", {
     expect_match(message, "cnpj_build", fixed = TRUE, info = case)
     # The SQL of the package means nothing to a user.
     expect_no_match(message, "CREATE VIEW", fixed = TRUE, info = case)
+    # The warning names the tables that are not on the connection, and no other.
+    tables <- c("simples", "regime_tributario", "imunes_isentas")
+    opened <- tables %in% DBI::dbListTables(dbplyr::remote_con(query))
+    named <- vapply(
+      paste0("\"", tables, "\""),
+      grepl,
+      logical(1),
+      x = strsplit(message, "\n")[[1]][[1]],
+      fixed = TRUE
+    )
+    expect_identical(unname(named), !opened, info = case)
     expect_identical(nrow(dplyr::collect(query)), 1L, info = case)
     if (case != "simples file") {
       expect_error(open_full(dir = dir, ecf = "2026-12"), info = case)
