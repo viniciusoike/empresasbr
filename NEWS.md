@@ -2,13 +2,19 @@
 
 This is the first version on CRAN.
 
+## Upgrading from 0.1.0
+
+* Files built with 0.1.0 still work. Run `cnpj_build()` again on their months and
+  tables while you have the ZIPs. It keeps the finished files, builds the
+  missing ones and records whether each table is complete.
+* Use `cnpj_build(overwrite = TRUE)` if a folder in the path of the files has a
+  name like `uf=SP`, or if you built a ZIP that the source later replaced by one
+  of the same size. Otherwise the build keeps the old Parquet files.
+
 ## Fixes that can change results
 
 * Fixed `cnpj_build()` reading folder names like `uf=SP` in the path as column
   values, which could replace source values, drop rows or stop the build (#85).
-  Later builds keep files that already have this damage. If a folder in your
-  path has a name like `uf=SP`, rebuild them with
-  `cnpj_build(overwrite = TRUE)`.
 * Fixed the extra column in queries when a folder in the path had a name like
   `ano=2026`.
 * Fixed queries that read a sibling folder when the path had `*`, `?` or `[`.

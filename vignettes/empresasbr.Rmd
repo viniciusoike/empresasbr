@@ -205,8 +205,8 @@ on tables from `cnpj_tbl()` and `cnpj_connect()` when the lookups are built.
 
 ## Simples Nacional and tax regime
 
-`cnpj_add_simples()` adds `opcao_simples` and `opcao_mei`, which are `S` or
-`N`. `cnpj_add_regime()` adds `regime_tributario`, the tax regime of the company
+`cnpj_add_simples()` adds `opcao_simples` and `opcao_mei`, which are `S`, `N` or,
+for companies that are not in `simples`, `NA`. `cnpj_add_regime()` adds `regime_tributario`, the tax regime of the company
 in one year. Both work on lazy tables with `cnpj_basico` from `cnpj_connect()` and
 `cnpj_estabelecimentos_full()`.
 

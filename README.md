@@ -156,9 +156,9 @@ them.
 
 ```r
 cnpj_cache()
-cnpj_cache_clear("2026-11", what = "zip") # only ZIPs already built
-cnpj_cache_clear("2026-10")
-cnpj_cache_clear("2026-10", source = "ecf") # an ECF snapshot
+cnpj_cache_clear("2026-11", what = "zip") # deletes the ZIPs already built
+cnpj_cache_clear("2026-10") # deletes the whole month
+cnpj_cache_clear("2026-10", source = "ecf") # deletes an ECF snapshot
 ```
 
 `cnpj_cache_clear()` deletes only the files that the package wrote, so your
@@ -171,8 +171,9 @@ about 0.3 GB of ZIP and 0.2 GB of Parquet.
 To query several tables on one connection, call
 `con <- cnpj_connect(month = "2026-11")`, use `dplyr::tbl(con, "empresas")`,
 and disconnect `con` when finished. The connection also has the ECF tables of
-a built snapshot. Use the `ecf` argument to choose the snapshot. The first
-eight digits of their `cnpj` column match `cnpj_basico`.
+a built snapshot. Use the `ecf` argument to choose the snapshot. Their `cnpj`
+column has punctuation, such as `00.000.000/0000-00`. Without it, the first eight
+characters match `cnpj_basico`.
 
 ## Derived helpers
 
@@ -189,6 +190,9 @@ the `simples`, `regime_tributario` and `imunes_isentas` tables, so build these
 first and use `cnpj_connect()` or `cnpj_estabelecimentos_full()`.
 
 ```r
+cnpj_download(month = "2026-11", tables = "simples")
+cnpj_build(month = "2026-11", tables = "simples")
+
 con <- cnpj_connect(month = "2026-11")
 result <- dplyr::tbl(con, "empresas") |>
   cnpj_add_simples() |>
@@ -198,6 +202,7 @@ result <- dplyr::tbl(con, "empresas") |>
 DBI::dbDisconnect(con)
 ```
 
+`opcao_simples` is `S`, `N` or, for companies that are not in `simples`, `NA`.
 Companies in Simples Nacional do not file the ECF, so their
 `regime_tributario` is usually `NA`. The source does not have every regime in
 every year. `cnpj_add_regime()` warns about the missing ones.
