@@ -252,7 +252,8 @@ missing from the year.
 
 `cnpj_estabelecimentos_full()` joins establishments with companies by
 `cnpj_basico` and applies `cnpj_add_cnpj()`, `cnpj_add_ibge()` and
-`cnpj_add_labels()`.
+`cnpj_add_labels()`. You can also pass the result to `cnpj_add_simples()` and
+`cnpj_add_regime()`.
 
 ```{r}
 full <- cnpj_estabelecimentos_full(month = "2026-11", dir = cnpj_example())

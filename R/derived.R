@@ -288,9 +288,9 @@ cnpj_label_sources <- c(
 #' The function never changes an option that `x` already has. If `x` has one of
 #' the two columns, it adds the other. If `x` has both, it stops.
 #'
-#' @param x A lazy table from [cnpj_connect()] with a `cnpj_basico` column. Its
-#'   connection must have the `simples` table. [cnpj_tbl()] opens one table
-#'   only, so its connection does not have it.
+#' @param x A lazy table from [cnpj_connect()] or [cnpj_estabelecimentos_full()]
+#'   with a `cnpj_basico` column. Its connection must have the `simples` table.
+#'   [cnpj_tbl()] opens one table only, so its connection does not have it.
 #'
 #' @return A lazy table with the added columns.
 #' @export
@@ -358,9 +358,9 @@ cnpj_add_simples <- function(x) {
 #' regime of other years is missing from `ano`, and stops if `ano` has no
 #' returns. The warning does not cover mixed regimes.
 #'
-#' @param x A lazy table from [cnpj_connect()] with a `cnpj_basico` column. Its
-#'   connection must have the `regime_tributario` and `imunes_isentas` tables.
-#'   [cnpj_tbl()] opens one table only, so its connection does not have both.
+#' @param x A lazy table from [cnpj_connect()] or [cnpj_estabelecimentos_full()]
+#'   with a `cnpj_basico` column. Its connection must have the
+#'   `regime_tributario` and `imunes_isentas` tables. [cnpj_tbl()] opens one table only, so its connection does not have both.
 #' @param ano The year of the returns, as one whole number.
 #'
 #' @return A lazy table with the added column.
@@ -449,10 +449,10 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
     cli::cli_abort(
       c(
         "Table{?s} {.val {missing}} {?is/are} not on the connection of {.arg x}.",
-        i = "Build {cli::qty(missing)}{?it/them} with {.fn cnpj_build}, then create {.arg x} from {.fn cnpj_connect}.",
+        i = "Build {cli::qty(missing)}{?it/them} with {.fn cnpj_build}, then create {.arg x} from {.fn cnpj_connect} or {.fn cnpj_estabelecimentos_full}.",
         i = "{.fn cnpj_tbl} opens one table only.",
         i = if (ecf) {
-          "With {.arg base_url}, {.fn cnpj_connect} opens the ECF tables only if {.arg ecf} names their snapshot."
+          "With {.arg base_url}, {.fn cnpj_connect} and {.fn cnpj_estabelecimentos_full} open the ECF tables only if {.arg ecf} names their snapshot."
         }
       ),
       call = call
@@ -513,6 +513,11 @@ cnpj_cnaes_secundarias <- function(x) {
 #' also stops if a lookup table has a code in more than one row, because the
 #' labels would repeat establishments. The error names the table and the code.
 #'
+#' [cnpj_add_simples()] and [cnpj_add_regime()] also work on the result, if the
+#' tables that they need are built. Without these tables, or with an incomplete
+#' build of them, the function still returns the establishments. If their files
+#' are damaged, it also gives a warning.
+#'
 #' The table holds its own connection open. Disconnect it after collecting the
 #' results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
 #'
@@ -535,7 +540,8 @@ cnpj_cnaes_secundarias <- function(x) {
 cnpj_estabelecimentos_full <- function(
   month = "latest",
   dir = NULL,
-  base_url = NULL
+  base_url = NULL,
+  ecf = NULL
 ) {
   files <- cnpj_query_files(month, dir, base_url)
   # The labels need the lookup tables, so an incomplete one stops the query.
@@ -557,6 +563,7 @@ cnpj_estabelecimentos_full <- function(
       i = if (is.null(base_url)) cnpj_finish_hint(wanted, missing, dir)
     ))
   }
+  cnpj_open_company_tables(con, files, dir, base_url, ecf)
   result <- dplyr::tbl(con, "estabelecimentos") |>
     dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico") |>
     cnpj_add_cnpj() |>
@@ -564,6 +571,54 @@ cnpj_estabelecimentos_full <- function(
     cnpj_join_labels()
   ready <- TRUE
   return(result)
+}
+
+# Adds the tables of cnpj_add_simples() and cnpj_add_regime() to the connection
+# of cnpj_estabelecimentos_full(), which does not need them. So it leaves out
+# the ones that are missing, incomplete or damaged, and stops only for a
+# snapshot that the user names in `ecf`.
+cnpj_open_company_tables <- function(
+  con,
+  files,
+  dir,
+  base_url,
+  ecf,
+  call = parent.frame()
+) {
+  open <- function(files) {
+    return(cnpj_create_views(
+      con,
+      files[!files$incomplete, , drop = FALSE],
+      call = call
+    ))
+  }
+  open_or_warn <- function(code, tables) {
+    return(tryCatch(code, error = function(err) {
+      cli::cli_warn(
+        "Left out {.val {tables}}, because the files could not be read.",
+        parent = err,
+        call = call
+      )
+    }))
+  }
+
+  open_or_warn(open(files[files$table == "simples", , drop = FALSE]), "simples")
+
+  snapshot <- cnpj_ecf_snapshot(ecf, dir, base_url)
+  if (is.null(snapshot)) {
+    return(invisible(con))
+  }
+  open_ecf <- function() {
+    return(open(
+      cnpj_query_files(snapshot, dir, base_url, source = "ecf", arg = "ecf")
+    ))
+  }
+  if (is.null(ecf)) {
+    open_or_warn(open_ecf(), c("regime_tributario", "imunes_isentas"))
+  } else {
+    open_ecf()
+  }
+  return(invisible(con))
 }
 
 cnpj_check_lazy <- function(x, columns = character(), call = parent.frame()) {

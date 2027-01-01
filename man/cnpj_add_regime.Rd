@@ -7,9 +7,9 @@
 cnpj_add_regime(x, ano)
 }
 \arguments{
-\item{x}{A lazy table from \code{\link[=cnpj_connect]{cnpj_connect()}} with a \code{cnpj_basico} column. Its
-connection must have the \code{regime_tributario} and \code{imunes_isentas} tables.
-\code{\link[=cnpj_tbl]{cnpj_tbl()}} opens one table only, so its connection does not have both.}
+\item{x}{A lazy table from \code{\link[=cnpj_connect]{cnpj_connect()}} or \code{\link[=cnpj_estabelecimentos_full]{cnpj_estabelecimentos_full()}}
+with a \code{cnpj_basico} column. Its connection must have the
+\code{regime_tributario} and \code{imunes_isentas} tables. \code{\link[=cnpj_tbl]{cnpj_tbl()}} opens one table only, so its connection does not have both.}
 
 \item{ano}{The year of the returns, as one whole number.}
 }

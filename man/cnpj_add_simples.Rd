@@ -7,9 +7,9 @@
 cnpj_add_simples(x)
 }
 \arguments{
-\item{x}{A lazy table from \code{\link[=cnpj_connect]{cnpj_connect()}} with a \code{cnpj_basico} column. Its
-connection must have the \code{simples} table. \code{\link[=cnpj_tbl]{cnpj_tbl()}} opens one table
-only, so its connection does not have it.}
+\item{x}{A lazy table from \code{\link[=cnpj_connect]{cnpj_connect()}} or \code{\link[=cnpj_estabelecimentos_full]{cnpj_estabelecimentos_full()}}
+with a \code{cnpj_basico} column. Its connection must have the \code{simples} table.
+\code{\link[=cnpj_tbl]{cnpj_tbl()}} opens one table only, so its connection does not have it.}
 }
 \value{
 A lazy table with the added columns.
