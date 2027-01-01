@@ -4,7 +4,8 @@ This is the first version on CRAN.
 
 ## Upgrading from 0.1.0
 
-* Files built with 0.1.0 still work. Run `cnpj_build()` again on their months and
+* Files built with 0.1.0 still work, but queries cannot tell if a build of 0.1.0
+  stopped before the last file. Run `cnpj_build()` again on the same months and
   tables while you have the ZIPs. It keeps the finished files, builds the
   missing ones and records whether each table is complete.
 * Use `cnpj_build(overwrite = TRUE)` if a folder in the path of the files has a
@@ -23,8 +24,9 @@ This is the first version on CRAN.
 * Fixed queries of a relative `dir`, which read another folder or failed after
   the working directory changed.
 * Fixed queries of tables whose build stopped before the last file, which
-  returned only part of the rows. `cnpj_tbl()` now stops, and `cnpj_connect()`
-  leaves out the table with a warning.
+  returned only part of the rows. For builds made with this version,
+  `cnpj_tbl()` now stops, and `cnpj_connect()` leaves out the table with a
+  warning.
 * Fixed simultaneous builds of one month, which could lose manifest rows.
   `cnpj_build()` now stops if another build is using the month (#62).
 * Fixed `cnpj_build()` skipping a ZIP replaced by one of the same size (#69).
