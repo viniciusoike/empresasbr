@@ -21,6 +21,12 @@
   year to lazy tables.
 - Added the `table_complete` column to the build manifest, so queries no
   longer read tables whose build stopped before the last file.
+- Added
+  [`cnpj_cache()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache.md)
+  to list the months and ECF snapshots on disk with their sizes, and
+  [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+  to delete them
+  ([\#91](https://github.com/viniciusoike/empresasbr/issues/91)).
 - Fixed
   [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
   to delete and download again files that are not ZIP files, damaged ZIP
@@ -93,6 +99,9 @@
   writes to the manifest when the path has `*`, `?` or `[` and a
   symbolic link to the same folder matches it
   ([\#86](https://github.com/viniciusoike/empresasbr/issues/86)).
+- Fixed an empty `dir`, which used the root of the disk. It now stops
+  with an error
+  ([\#91](https://github.com/viniciusoike/empresasbr/issues/91)).
 - Fixed local queries that read a sibling folder when the path had `*`,
   `?` or `[`.
 - Fixed queries of a relative `dir`, which read another folder or failed

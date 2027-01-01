@@ -142,6 +142,24 @@ month directory, with a `manifest.csv`. Queries need only the Parquet
 files and the manifest, so you can remove the ZIPs after a completed
 build. Rebuilding still requires the ZIPs.
 
+The package never deletes a month by itself.
+[`cnpj_cache()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache.md)
+lists the months and ECF snapshots on disk with their sizes, and
+[`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+deletes them.
+
+``` r
+
+cnpj_cache()
+cnpj_cache_clear("2026-11", what = "zip") # only ZIPs already built
+cnpj_cache_clear("2026-10")
+cnpj_cache_clear("2026-10", source = "ecf") # an ECF snapshot
+```
+
+[`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+deletes only the files that the package wrote, so your own files in
+these folders stay.
+
 The nine registry tables of a month take about 7.5 GB of ZIPs and 5.5 GB
 of Parquet, and disk use peaks at about 17 GB during the build.
 `simples` adds about 0.3 GB of ZIP and 0.2 GB of Parquet.
@@ -250,6 +268,13 @@ the same portal.
   : Query a CNPJ table lazily
 - [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
   : Query establishments with company data and labels
+
+## Cache
+
+- [`cnpj_cache()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache.md)
+  : See what the cache holds
+- [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+  : Delete months from the cache
 
 ## Derived columns
 

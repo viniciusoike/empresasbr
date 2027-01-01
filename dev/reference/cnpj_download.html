@@ -77,7 +77,8 @@ gigabytes.</p></dd>
 subdirectory named after the month, or in <code>ecf/&lt;YYYY-MM&gt;</code> for an ECF
 snapshot. <code>NULL</code> uses the
 <code>empresasbr.cache_dir</code> option or, when the option is unset, the user
-cache directory given by <code><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">tools::R_user_dir()</a></code>.</p></dd>
+cache directory given by <code><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">tools::R_user_dir()</a></code>. <code><a href="cnpj_cache.html">cnpj_cache()</a></code> shows what
+this directory holds.</p></dd>
 
 
 <dt id="arg-max-tries">max_tries<a class="anchor" aria-label="anchor" href="#arg-max-tries"></a></dt>
@@ -112,6 +113,16 @@ time of the source. If the source does not answer, it keeps the file and
 gives a warning. For the ECF files, a new modified time in the listing is
 enough.</p></li>
 </ul><p>A ZIP file larger than the listed size stops the download with an error.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="disk-space">Disk space<a class="anchor" aria-label="anchor" href="#disk-space"></a></h2>
+
+
+<p>The nine registry tables of a month take about 7.5 GB of ZIP files and 5.5 GB
+of Parquet files, and disk use peaks at about 17 GB during the build.
+<code>simples</code> adds about 0.3 GB of ZIP and 0.2 GB of Parquet files.</p>
+<p>The package keeps every month until you delete it. <code><a href="cnpj_cache.html">cnpj_cache()</a></code> shows the
+months on disk and their sizes, and <code><a href="cnpj_cache_clear.html">cnpj_cache_clear()</a></code> deletes them.</p>
     </div>
     <div class="section level2">
     <h2 id="ecf-snapshots">ECF snapshots<a class="anchor" aria-label="anchor" href="#ecf-snapshots"></a></h2>

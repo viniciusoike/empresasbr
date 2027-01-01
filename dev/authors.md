@@ -10,14 +10,14 @@
 Source:
 [`DESCRIPTION`](https://github.com/viniciusoike/empresasbr/blob/main/DESCRIPTION)
 
-Oike V (2026). *empresasbr: Download and Query Brazilian CNPJ Open
+Oike V (2027). *empresasbr: Download and Query Brazilian CNPJ Open
 Data*. R package version 0.1.0.9000,
 <https://viniciusoike.github.io/empresasbr/>.
 
     @Manual{,
       title = {empresasbr: Download and Query Brazilian CNPJ Open Data},
       author = {Vinicius Oike},
-      year = {2026},
+      year = {2027},
       note = {R package version 0.1.0.9000},
       url = {https://viniciusoike.github.io/empresasbr/},
     }

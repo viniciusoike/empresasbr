@@ -33,6 +33,8 @@ cnpj_download(month = "latest", tables = NULL, dir = NULL, max_tries = 10L)
   uses the `empresasbr.cache_dir` option or, when the option is unset,
   the user cache directory given by
   [`tools::R_user_dir()`](https://rdrr.io/r/tools/userdir.html).
+  [`cnpj_cache()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache.md)
+  shows what this directory holds.
 
 - max_tries:
 
@@ -73,6 +75,18 @@ from the start.
   the listing is enough.
 
 A ZIP file larger than the listed size stops the download with an error.
+
+## Disk space
+
+The nine registry tables of a month take about 7.5 GB of ZIP files and
+5.5 GB of Parquet files, and disk use peaks at about 17 GB during the
+build. `simples` adds about 0.3 GB of ZIP and 0.2 GB of Parquet files.
+
+The package keeps every month until you delete it.
+[`cnpj_cache()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache.md)
+shows the months on disk and their sizes, and
+[`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+deletes them.
 
 ## ECF snapshots
 
