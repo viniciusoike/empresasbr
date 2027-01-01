@@ -22,7 +22,8 @@ come from the RFB layout and ship with the package. Codes without a label
 get \code{NA}.
 }
 \details{
-The labelled columns are \code{cnae_fiscal}, \code{natureza_juridica},
+The labelled columns are \code{cnae_fiscal}, \code{cnae_secundaria} from
+\code{\link[=cnpj_cnaes_secundarias]{cnpj_cnaes_secundarias()}}, \code{natureza_juridica},
 \code{motivo_situacao_cadastral}, \code{pais}, \code{municipio},
 \code{qualificacao_responsavel}, \code{qualificacao_socio},
 \code{qualificacao_representante_legal}, \code{situacao_cadastral}, \code{matriz_filial}

@@ -98,7 +98,8 @@ cnpj_municipios_ibge <- function() {
 #' come from the RFB layout and ship with the package. Codes without a label
 #' get `NA`.
 #'
-#' The labelled columns are `cnae_fiscal`, `natureza_juridica`,
+#' The labelled columns are `cnae_fiscal`, `cnae_secundaria` from
+#' [cnpj_cnaes_secundarias()], `natureza_juridica`,
 #' `motivo_situacao_cadastral`, `pais`, `municipio`,
 #' `qualificacao_responsavel`, `qualificacao_socio`,
 #' `qualificacao_representante_legal`, `situacao_cadastral`, `matriz_filial`
@@ -266,6 +267,7 @@ cnpj_label_sources <- c(
   motivo_situacao_cadastral = "motivos",
   pais = "paises",
   cnae_fiscal = "cnaes",
+  cnae_secundaria = "cnaes",
   municipio = "municipios",
   natureza_juridica = "naturezas",
   qualificacao_responsavel = "qualificacoes",
@@ -465,7 +467,8 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
 #'
 #' Splits the comma-separated `cnae_fiscal_secundaria` column into one row per
 #' establishment and secondary CNAE. Establishments without secondary CNAEs do
-#' not appear in the result.
+#' not appear in the result. [cnpj_add_labels()] adds the label of each code as
+#' `cnae_secundaria_descricao`.
 #'
 #' @param x A lazy table of `estabelecimentos` from [cnpj_tbl()] or
 #'   [cnpj_connect()]. Filter it first to split only the rows you need.
@@ -478,7 +481,9 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
 #' query |>
 #'   dplyr::filter(uf == "AC") |>
 #'   cnpj_cnaes_secundarias() |>
-#'   dplyr::count(cnae_secundaria, sort = TRUE) |>
+#'   dplyr::count(cnae_secundaria) |>
+#'   cnpj_add_labels() |>
+#'   dplyr::arrange(dplyr::desc(n), cnae_secundaria) |>
 #'   utils::head(5) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
