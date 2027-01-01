@@ -579,11 +579,11 @@ The regime is the one declared in the ECF, the annual income tax return.
 The table covers lucro real, lucro presumido and lucro arbitrado, with
 one source file each.</p>
 <p><code>cnpj</code> is the full CNPJ with punctuation, as in
-<code>00.000.000/0000-00</code>. Its first eight digits match
-<code>cnpj_basico</code> in the other tables. <code>cnpj_da_scp</code>
-is the CNPJ of the SCP, a silent partnership run by the company. The
-source publishes it without leading zeros. It is <code>0</code> when the
-return is for the company itself.
+<code>00.000.000/0000-00</code>. Without the punctuation, its first
+eight characters match <code>cnpj_basico</code> in the other tables.
+<code>cnpj_da_scp</code> is the CNPJ of the SCP, a silent partnership
+run by the company. The source publishes it without leading zeros. It is
+<code>0</code> when the return is for the company itself.
 <code>quantidade_de_escrituracoes</code> counts the returns filed in the
 year with that regime.</p>
 <p>A company can have several rows in the same year.</p>

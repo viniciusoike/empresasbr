@@ -168,11 +168,12 @@ table covers lucro real, lucro presumido and lucro arbitrado, with one
 source file each.
 
 `cnpj` is the full CNPJ with punctuation, as in `00.000.000/0000-00`.
-Its first eight digits match `cnpj_basico` in the other tables.
-`cnpj_da_scp` is the CNPJ of the SCP, a silent partnership run by the
-company. The source publishes it without leading zeros. It is `0` when
-the return is for the company itself. `quantidade_de_escrituracoes`
-counts the returns filed in the year with that regime.
+Without the punctuation, its first eight characters match `cnpj_basico`
+in the other tables. `cnpj_da_scp` is the CNPJ of the SCP, a silent
+partnership run by the company. The source publishes it without leading
+zeros. It is `0` when the return is for the company itself.
+`quantidade_de_escrituracoes` counts the returns filed in the year with
+that regime.
 
 A company can have several rows in the same year.
 

@@ -118,6 +118,16 @@
   [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
   refuse to change it
   ([\#90](https://github.com/viniciusoike/empresasbr/issues/90)).
+- Fixed
+  [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+  dropping the letters that CNPJs can have since July 2026, which gave a
+  company no regime or the regime of another one
+  ([\#100](https://github.com/viniciusoike/empresasbr/issues/100)).
+- Fixed
+  [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
+  stopping at a damaged or replaced ZIP when the path of the cache
+  starts with `~`
+  ([\#101](https://github.com/viniciusoike/empresasbr/issues/101)).
 
 ## empresasbr 0.1.0
 
