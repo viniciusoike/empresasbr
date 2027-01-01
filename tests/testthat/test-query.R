@@ -1284,3 +1284,95 @@ test_that("remote URLs reach DuckDB unchanged", {
     expect_match(views, paste0("'", url, "'"), fixed = TRUE)
   }
 })
+
+# DuckDB's folder ---------------------------------------------------------------
+
+# An interactive session in an empty home folder, where duckdb asks to create
+# `~/.duckdb`. Returns a function that gives the number of questions so far.
+local_empty_home <- function(env = parent.frame()) {
+  home <- withr::local_tempdir(.local_envir = env)
+  asked <- 0L
+  withr::local_envvar(
+    HOME = home,
+    USERPROFILE = home,
+    DUCKDB_R_HOME = NA,
+    .local_envir = env
+  )
+  withr::local_options(
+    rlang_interactive = TRUE,
+    duckdb.home = NULL,
+    askYesNo = function(...) {
+      asked <<- asked + 1L
+      return(TRUE)
+    },
+    .local_envir = env
+  )
+  return(list(path = home, asked = function() asked))
+}
+
+extension_folder <- function(con) {
+  return(
+    DBI::dbGetQuery(
+      con,
+      "SELECT current_setting('extension_directory') AS path"
+    )$path
+  )
+}
+
+test_that("queries and builds do not ask to create a folder for DuckDB", {
+  dir <- local_month_dir()
+  home <- local_empty_home()
+  suppressMessages(cnpj_build("2026-09", tables = all_tables, dir = dir))
+  queries <- list(
+    cnpj_tbl = function() dbplyr::remote_con(cnpj_tbl("empresas", dir = dir)),
+    cnpj_connect = function() cnpj_connect(dir = dir),
+    cnpj_estabelecimentos_full = function() {
+      return(dbplyr::remote_con(cnpj_estabelecimentos_full(dir = dir)))
+    },
+    cnpj_duplicates = function() {
+      return(dbplyr::remote_con(cnpj_duplicates("empresas", dir = dir)))
+    }
+  )
+  for (name in names(queries)) {
+    DBI::dbDisconnect(queries[[name]](), shutdown = TRUE)
+    expect_identical(home$asked(), 0L, info = name)
+  }
+  expect_false(dir.exists(file.path(home$path, ".duckdb")))
+})
+
+test_that("queries use the folder that the user chose for DuckDB", {
+  dir <- local_cnaes_month()
+  home <- local_empty_home()
+  folder <- function() {
+    con <- cnpj_connect(dir = dir)
+    withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+    return(basename(dirname(extension_folder(con))))
+  }
+  dir.create(file.path(home$path, ".duckdb"))
+  expect_identical(folder(), ".duckdb")
+  withr::local_envvar(DUCKDB_R_HOME = file.path(home$path, "from-variable"))
+  expect_identical(folder(), "from-variable")
+  withr::local_options(duckdb.home = file.path(home$path, "from-option"))
+  expect_identical(folder(), "from-option")
+  expect_identical(home$asked(), 0L)
+})
+
+test_that("the httpfs message says if the download is temporary", {
+  dir <- local_cnaes_month()
+  home <- local_empty_home()
+  download_message <- function() {
+    local_published_build(dir, httpfs = "missing")
+    message <- capture_messages(
+      con <- cnpj_connect("2026-09", base_url = published_url)
+    )
+    DBI::dbDisconnect(con, shutdown = TRUE)
+    expect_length(message, 1)
+    return(gsub("\\s+", " ", message))
+  }
+  message <- download_message()
+  expect_match(message, "temporary")
+  expect_match(message, "cnpj_connect", fixed = TRUE)
+  dir.create(file.path(home$path, ".duckdb"))
+  expect_no_match(download_message(), "temporary")
+  expect_identical(home$asked(), 0L)
+})

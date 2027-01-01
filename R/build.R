@@ -175,10 +175,8 @@ cnpj_build <- function(
     add = TRUE,
     after = FALSE
   )
-  # The build uses no extensions or secrets, so DuckDB's notice about where
-  # it stores them does not apply.
   con <- DBI::dbConnect(
-    suppressMessages(duckdb::duckdb()),
+    cnpj_duckdb(),
     config = list(temp_directory = file.path(tmp_dir, "duckdb"))
   )
 

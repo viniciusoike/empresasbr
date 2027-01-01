@@ -74,6 +74,8 @@
   2026, which gave a company no regime or the regime of another one (#100).
 * Fixed `cnpj_download()` stopping at a damaged or replaced ZIP when the path of
   the cache starts with `~` (#101).
+* Fixed queries and builds asking to create the folder `~/.duckdb` in
+  interactive sessions. The minimum duckdb version is now 1.5.5 (#111).
 
 # empresasbr 0.1.0
 

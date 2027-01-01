@@ -17,13 +17,12 @@
 #' from `extensions.duckdb.org`, a few megabytes, and later reads use the
 #' installed copy. An update of duckdb needs a new download.
 #'
-#' The duckdb package chooses where to store the extension. Since version 1.5.5,
-#' it uses the directory `~/.duckdb` if it exists. On Windows, this is `.duckdb`
-#' in your user profile folder, such as `C:/Users/<name>/.duckdb`. Otherwise it
-#' uses a temporary directory, and each R session downloads the extension again.
-#' To keep it, create the directory. The help topic `duckdb_storage` of the
-#' duckdb package lists the other ways to set the location. Versions before
-#' 1.5.5 use other directories.
+#' The extension goes to the directory `~/.duckdb` if it exists. On Windows, this
+#' is `.duckdb` in your user profile folder, such as `C:/Users/<name>/.duckdb`.
+#' Otherwise it goes to a temporary directory, and each R session downloads the
+#' extension again. To keep it, create the directory. The help topic
+#' `duckdb_storage` of the duckdb package lists the other ways to set the
+#' location.
 #'
 #' @section Incomplete tables:
 #' A table is incomplete if its build stopped before the last file. The
@@ -135,8 +134,21 @@ cnpj_finish_hint <- function(files, tables, dir) {
   )))
 }
 
+# Creates a DuckDB driver. In an interactive session, duckdb() asks to create
+# `~/.duckdb` for extensions and secrets, unless the folder exists or the user
+# chose another one. Builds and local queries use neither, so this function
+# takes the temporary folder instead of asking.
+cnpj_duckdb <- function() {
+  shared_home <- if (cnpj_duckdb_is_temporary()) FALSE
+  return(suppressMessages(duckdb::duckdb(shared_home = shared_home)))
+}
+
+cnpj_duckdb_is_temporary <- function() {
+  return(all(duckdb::duckdb_storage_status()$source == "session"))
+}
+
 cnpj_connect_files <- function(files, call = parent.frame()) {
-  con <- DBI::dbConnect(suppressMessages(duckdb::duckdb()))
+  con <- DBI::dbConnect(cnpj_duckdb())
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
   cnpj_create_views(con, files, call = call)
@@ -225,9 +237,12 @@ cnpj_load_httpfs <- function(con, call = parent.frame()) {
   if (loaded) {
     return(invisible(con))
   }
-  cli::cli_alert_info(
-    "Installing DuckDB's httpfs extension, which remote reads need."
-  )
+  cli::cli_inform(c(
+    i = "Installing DuckDB's httpfs extension, which remote reads need.",
+    i = if (cnpj_duckdb_is_temporary()) {
+      "It goes to a temporary folder. See {.help empresasbr::cnpj_connect} to keep it between sessions."
+    }
+  ))
   tryCatch(
     {
       DBI::dbExecute(con, "INSTALL httpfs")

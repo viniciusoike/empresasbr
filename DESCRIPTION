@@ -24,7 +24,7 @@ Imports:
     DBI,
     dbplyr (>= 2.6.0),
     dplyr,
-    duckdb (>= 1.4.0),
+    duckdb (>= 1.5.5),
     curl (>= 5.0.0),
     filelock,
     httr2 (>= 1.0.0),
