@@ -110,8 +110,19 @@ source.
 }
 
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-cnpj_download(tables = "cnaes")
-cnpj_build(tables = "cnaes")
-\dontshow{\}) # examplesIf}
+# Copy the source file of the sample to a temporary directory.
+dir <- tempfile("cnpj")
+month_dir <- file.path(dir, "2026-11")
+dir.create(month_dir, recursive = TRUE)
+sample_files <- file.path(
+  cnpj_example(),
+  "2026-11",
+  c("Motivos.zip", "files.csv")
+)
+invisible(file.copy(sample_files, month_dir))
+
+manifest <- cnpj_build(month = "2026-11", tables = "motivos", dir = dir)
+manifest[, c("month", "table", "parquet_file", "rows")]
+
+unlink(dir, recursive = TRUE)
 }

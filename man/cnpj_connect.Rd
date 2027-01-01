@@ -76,9 +76,12 @@ both. A published build has the same layout, with the snapshot in
 }
 
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-con <- cnpj_connect()
-dplyr::tbl(con, "empresas")
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+con <- cnpj_connect(dir = cnpj_example())
+DBI::dbListTables(con)
+dplyr::tbl(con, "estabelecimentos") |>
+  dplyr::count(uf, sort = TRUE) |>
+  utils::head(5) |>
+  dplyr::collect()
 DBI::dbDisconnect(con)
-\dontshow{\}) # examplesIf}
 }

@@ -22,12 +22,11 @@ leading zeros. It is \code{NA} if any of the three parts is \code{NA}.
 The function stops if \code{x} already has a \code{cnpj} column.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_tbl("estabelecimentos")
+query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
   cnpj_add_cnpj() |>
-  utils::head(10) |>
+  dplyr::select(cnpj_basico, cnpj_ordem, cnpj_dv, cnpj) |>
+  utils::head(5) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }

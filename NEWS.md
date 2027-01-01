@@ -59,6 +59,8 @@
   the working directory changed.
 * Fixed the extra column in queries when a folder in the path had a name like
   `ano=2026`.
+* Changed the examples of the build, query and derived column functions and the
+  "Get started" vignette to run on the sample of `cnpj_example()` (#93).
 * Added `cnpj_example()`, the path of a small sample of real companies with
   invented partners, to try the query functions without a download.
   `cnpj_build()`, `cnpj_download()` and `cnpj_cache_clear()` refuse to change

@@ -56,9 +56,14 @@
 #' @return A DuckDB DBI connection with views for the complete tables in the
 #'   manifest of the month and in the manifest of the ECF snapshot.
 #' @export
-#' @examplesIf interactive()
-#' con <- cnpj_connect()
-#' dplyr::tbl(con, "empresas")
+#' @examples
+#' # `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+#' con <- cnpj_connect(dir = cnpj_example())
+#' DBI::dbListTables(con)
+#' dplyr::tbl(con, "estabelecimentos") |>
+#'   dplyr::count(uf, sort = TRUE) |>
+#'   utils::head(5) |>
+#'   dplyr::collect()
 #' DBI::dbDisconnect(con)
 cnpj_connect <- function(
   month = "latest",
@@ -255,11 +260,13 @@ cnpj_load_httpfs <- function(con, call = parent.frame()) {
 #'
 #' @return A lazy `tbl_sql`.
 #' @export
-#' @examplesIf interactive()
-#' query <- cnpj_tbl("estabelecimentos")
+#' @examples
+#' # `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+#' query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 #' query |>
-#'   dplyr::filter(uf == "SP") |>
-#'   utils::head(10) |>
+#'   dplyr::filter(uf == "SP", nome_fantasia != "") |>
+#'   dplyr::select(cnpj_basico, nome_fantasia, cnae_fiscal) |>
+#'   utils::head(5) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_tbl <- function(table, month = "latest", dir = NULL, base_url = NULL) {

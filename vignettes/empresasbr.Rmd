@@ -8,19 +8,21 @@ vignette: >
 ---
 
 ```{r setup, include = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
 ```
 
 empresasbr downloads the CNPJ company registry published monthly by the
 Receita Federal, converts it to Parquet with DuckDB, and queries it as lazy
-dplyr tables. The examples on this page need the network or a built month,
-so the page shows the code without running it.
+dplyr tables. The queries on this page run on a small sample that ships with the
+package. The sample is not for analysis, because its few hundred companies do not
+represent the companies in Brazil. The page shows the code that downloads or
+builds data without running it.
 
 ## Install
 
 Install the released version from r-universe.
 
-```{r}
+```{r, eval = FALSE}
 install.packages(
   "empresasbr",
   repos = c("https://viniciusoike.r-universe.dev", "https://cloud.r-project.org")
@@ -29,7 +31,7 @@ install.packages(
 
 Or install the development version from GitHub with pak.
 
-```{r}
+```{r, eval = FALSE}
 pak::pak("viniciusoike/empresasbr")
 ```
 
@@ -39,12 +41,32 @@ Then load the package.
 library(empresasbr)
 ```
 
+## Try it on the sample
+
+You can query the sample at once, without a download. `cnpj_example()` returns its
+path, and the query functions read it when you pass the path as `dir`.
+
+```{r}
+con <- cnpj_connect(dir = cnpj_example())
+
+dplyr::tbl(con, "estabelecimentos") |>
+  cnpj_add_labels() |>
+  dplyr::count(situacao_cadastral_descricao) |>
+  dplyr::arrange(dplyr::desc(n)) |>
+  dplyr::collect()
+
+DBI::dbDisconnect(con)
+```
+
+All queries on this page use `dir = cnpj_example()`. To query a month that you
+built, leave out `dir`.
+
 ## Download and build a month
 
 `cnpj_months()` lists the published months, and `cnpj_files()` lists the
 ZIP files of one month with their sizes.
 
-```{r}
+```{r, eval = FALSE}
 cnpj_months()
 cnpj_files("2026-11")
 ```
@@ -53,7 +75,7 @@ cnpj_files("2026-11")
 several gigabytes. Pick the tables you need. The labels used later on this
 page also need the six lookup tables.
 
-```{r}
+```{r, eval = FALSE}
 tables <- c(
   "empresas",
   "estabelecimentos",
@@ -75,10 +97,11 @@ It reports rows per table and warns about empty files and duplicated keys.
 ## The cache
 
 Downloads and builds go to a user cache directory, one subdirectory per
-month. Set the `empresasbr.cache_dir` option to use another directory, for
-example an external drive.
+month. You do not need to change it. If you want the files in another directory,
+for example on an external drive, set the `empresasbr.cache_dir` option before
+you download. Queries without `dir` then read that directory too.
 
-```{r}
+```{r, eval = FALSE}
 options(empresasbr.cache_dir = "/Volumes/data/empresasbr")
 ```
 
@@ -94,12 +117,17 @@ Rebuilding needs the ZIPs again.
 holds its own DuckDB connection, so disconnect it when you finish.
 
 ```{r}
-establishments <- cnpj_tbl("estabelecimentos", month = "2026-11")
+establishments <- cnpj_tbl(
+  "estabelecimentos",
+  month = "2026-11",
+  dir = cnpj_example()
+)
 
 active_sp <- establishments |>
   dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
   dplyr::count(cnae_fiscal, sort = TRUE) |>
   dplyr::collect()
+active_sp
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
 ```
@@ -115,7 +143,7 @@ Use `dplyr::tbl()` on it for each table, and disconnect the connection when
 you finish.
 
 ```{r}
-con <- cnpj_connect(month = "2026-11")
+con <- cnpj_connect(month = "2026-11", dir = cnpj_example())
 
 companies <- dplyr::tbl(con, "empresas")
 establishments <- dplyr::tbl(con, "estabelecimentos")
@@ -123,11 +151,15 @@ establishments <- dplyr::tbl(con, "estabelecimentos")
 head_offices <- establishments |>
   dplyr::filter(matriz_filial == "1", situacao_cadastral == "02") |>
   dplyr::inner_join(companies, by = "cnpj_basico") |>
-  dplyr::count(porte_empresa) |>
+  dplyr::count(porte_empresa, sort = TRUE) |>
   dplyr::collect()
+head_offices
 
 DBI::dbDisconnect(con)
 ```
+
+In `porte_empresa`, `01` is a micro company, `03` is a small company and `05` is
+any other company.
 
 ## Derived columns
 
@@ -143,21 +175,28 @@ Parquet files.
   secondary CNAE.
 
 ```{r}
-establishments <- cnpj_tbl("estabelecimentos", month = "2026-11")
+establishments <- cnpj_tbl(
+  "estabelecimentos",
+  month = "2026-11",
+  dir = cnpj_example()
+)
 
 labelled <- establishments |>
   dplyr::filter(uf == "AC", situacao_cadastral == "02") |>
   cnpj_add_cnpj() |>
   cnpj_add_ibge() |>
   cnpj_add_labels() |>
-  dplyr::select(cnpj, cnae_fiscal_descricao, municipio_descricao, municipio_ibge) |>
+  dplyr::select(cnpj, cnae_fiscal, municipio_descricao, municipio_ibge) |>
+  dplyr::arrange(cnpj) |>
   dplyr::collect()
+labelled
 
 secondary <- establishments |>
   dplyr::filter(uf == "AC") |>
   cnpj_cnaes_secundarias() |>
   dplyr::count(cnae_secundaria, sort = TRUE) |>
   dplyr::collect()
+secondary
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
 ```
@@ -175,7 +214,7 @@ They need three more tables. `simples` is part of each month.
 `regime_tributario` and `imunes_isentas` come from the ECF, the annual income
 tax return, and are not monthly.
 
-```{r}
+```{r, eval = FALSE}
 cnpj_download(month = "2026-11", tables = "simples")
 cnpj_build(month = "2026-11", tables = "simples")
 
@@ -188,13 +227,14 @@ cnpj_build(tables = ecf_tables)
 connection.
 
 ```{r}
-con <- cnpj_connect(month = "2026-11")
+con <- cnpj_connect(month = "2026-11", dir = cnpj_example())
 
 regimes <- dplyr::tbl(con, "empresas") |>
   cnpj_add_simples() |>
   cnpj_add_regime(2024) |>
-  dplyr::count(opcao_simples, regime_tributario) |>
+  dplyr::count(opcao_simples, regime_tributario, sort = TRUE) |>
   dplyr::collect()
+regimes
 
 DBI::dbDisconnect(con)
 ```
@@ -215,12 +255,17 @@ missing from the year.
 `cnpj_add_labels()`.
 
 ```{r}
-full <- cnpj_estabelecimentos_full(month = "2026-11")
+full <- cnpj_estabelecimentos_full(month = "2026-11", dir = cnpj_example())
 
 result <- full |>
-  dplyr::filter(uf == "AC", situacao_cadastral == "02") |>
-  dplyr::select(cnpj, razao_social, cnae_fiscal_descricao, municipio_ibge) |>
+  dplyr::filter(
+    municipio_descricao == "CRUZEIRO DO SUL",
+    situacao_cadastral == "02"
+  ) |>
+  dplyr::select(cnpj, razao_social, municipio_ibge) |>
+  dplyr::arrange(cnpj) |>
   dplyr::collect()
+result
 
 DBI::dbDisconnect(dbplyr::remote_con(full))
 ```
@@ -231,11 +276,22 @@ Establishments without a company row keep `NA` in the company columns.
 
 The build drops exact copies and blank rows that share a key. It keeps rows
 with the same key and different values, and warns about them.
-`cnpj_duplicates()` returns those rows.
+`cnpj_duplicates()` returns those rows. In the sample, only `regime_tributario`
+has them. For this table, `month` is the ECF snapshot.
 
 ```{r}
-duplicates <- cnpj_duplicates("empresas", month = "2026-11")
-dplyr::collect(duplicates)
+duplicates <- cnpj_duplicates(
+  "regime_tributario",
+  month = "2026-12",
+  dir = cnpj_example()
+)
+
+duplicates |>
+  dplyr::filter(ano == 2020) |>
+  dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
+  dplyr::arrange(cnpj, forma_de_tributacao) |>
+  dplyr::collect()
+
 DBI::dbDisconnect(dbplyr::remote_con(duplicates))
 ```
 
@@ -249,7 +305,7 @@ URL as `base_url` and an explicit month. The server must hold
 `<month>/parquet/manifest.csv` and the files it lists, and it must support
 byte-range requests.
 
-```{r}
+```{r, eval = FALSE}
 establishments <- cnpj_tbl(
   "estabelecimentos",
   month = "2026-11",

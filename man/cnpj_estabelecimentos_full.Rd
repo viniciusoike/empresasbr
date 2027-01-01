@@ -39,13 +39,15 @@ The table holds its own connection open. Disconnect it after collecting the
 results with \code{DBI::dbDisconnect(dbplyr::remote_con(query))}.
 }
 \examples{
-\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
-query <- cnpj_estabelecimentos_full()
+# `cnpj_example()` is a small sample. Leave out `dir` to read your own build.
+query <- cnpj_estabelecimentos_full(dir = cnpj_example())
 query |>
-  dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
-  dplyr::select(cnpj, razao_social, cnae_fiscal_descricao, municipio_ibge) |>
-  utils::head(10) |>
+  dplyr::filter(
+    municipio_descricao == "SENA MADUREIRA",
+    situacao_cadastral == "02"
+  ) |>
+  dplyr::select(cnpj, razao_social, municipio_descricao) |>
+  dplyr::arrange(cnpj) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
-\dontshow{\}) # examplesIf}
 }
