@@ -21,32 +21,41 @@ test_that("a shared word counts whole or inside a longer word", {
   expect_false(shares_word("METALICA LTDA", "FULANA DE TAL"))
 })
 
-test_that("the initials of a partner count with and without particles", {
-  has_initials <- local_rules()$has_initials
-  expect_true(has_initials("FBT COMERCIO LTDA", "FULANA BELTRANA DE TAL"))
-  expect_true(has_initials("FBDT COMERCIO LTDA", "FULANA BELTRANA DE TAL"))
-  expect_true(has_initials("FBT3 COMERCIO LTDA", "FULANA BELTRANA DE TAL"))
-  expect_false(has_initials("FTB COMERCIO LTDA", "FULANA BELTRANA DE TAL"))
-  expect_false(has_initials("COMERCIO LTDA", "FULANA BELTRANA DE TAL"))
+test_that("a short word that is not in the list is found", {
+  has_short_word <- local_rules()$has_short_word
+  names <- c("JB", "J.B.", "J B", "JB2", "2JB", "J-B", "J&B", "J'B", "JBX")
+  for (name in names) {
+    expect_true(has_short_word(paste(name, "COMERCIO LTDA")), info = name)
+  }
+  # The trade name counts too.
+  expect_true(has_short_word(c("PADARIA CENTRAL LTDA", "PADARIA JB")))
+  expect_false(has_short_word(c("LAR E SOL IMP. E EXP. LTDA - ME", NA)))
+  expect_false(has_short_word("PADARIA DO ACRE S/A"))
+  expect_false(has_short_word("POSTO 24 HORAS LTDA"))
+  # A longer word without vowels can only be read as letters.
+  expect_true(has_short_word("FBTS COMERCIO LTDA"))
+  # A legal form that is not the last word can be initials.
+  expect_true(has_short_word("SA COMERCIO LTDA"))
+  expect_true(has_short_word("PADARIA ME LTDA"))
 })
 
-test_that("three letters or more in a row of the initials count", {
+test_that("a word of four or five letters of the initials of a partner counts", {
   has_initials <- local_rules()$has_initials
-  partner <- "FULANA BELTRANA SICRANA DE TAL"
-  expect_true(has_initials("FBS COMERCIO LTDA", partner))
-  expect_true(has_initials("BST COMERCIO LTDA", partner))
-  expect_false(has_initials("FST COMERCIO LTDA", partner))
-  expect_false(has_initials("BS COMERCIO LTDA", partner))
+  partner <- "FULANA BELTRANA SICRANA DE TAL SOUZA"
+  expect_true(has_initials("FBSTS COMERCIO LTDA", partner))
+  expect_true(has_initials("FBSDT COMERCIO LTDA", partner))
+  expect_true(has_initials("BSTS COMERCIO LTDA", partner))
+  expect_true(has_initials("FBST3 COMERCIO LTDA", partner))
+  expect_false(has_initials("FTSB COMERCIO LTDA", partner))
+  expect_false(has_initials("COMERCIO LTDA", partner))
 })
 
 test_that("the first initials of the partners count in any order", {
   has_initials <- local_rules()$has_initials
-  partners <- c("FULANA DE TAL", "BELTRANA SOUZA", "SICRANA SOUZA")
-  expect_true(has_initials("SBF COMERCIO LTDA", partners))
-  expect_true(has_initials("FBS COMERCIO LTDA", partners))
-  expect_false(has_initials("FBX COMERCIO LTDA", partners))
-  # Legal forms are not initials.
-  expect_false(has_initials("COMERCIO SA", c("SICRANA SOUZA", "ANA DE TAL")))
+  partners <- c("FULANA TAL", "BELTRANA TAL", "SICRANA TAL", "ANA TAL")
+  expect_true(has_initials("SBFA COMERCIO LTDA", partners))
+  expect_true(has_initials("FABS COMERCIO LTDA", partners))
+  expect_false(has_initials("FBXA COMERCIO LTDA", partners))
 })
 
 test_that("a CNPJ root keeps letters and an unknown format stops", {

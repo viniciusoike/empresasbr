@@ -7,6 +7,28 @@
 particles <- c("DE", "DA", "DO", "DAS", "DOS", "D", "DI", "DEL", "E")
 legal_forms <- c("LTDA", "SA", "ME", "EPP", "EIRELI")
 
+# The only words of one to three letters that a private company can have in its
+# names, because any other may be the initials of an owner, present or past.
+# Single letters other than `E` and state codes other than these are not here,
+# and neither are brands or acronyms.
+known_short_words <- c(
+  # Particles and prepositions
+  c("E", "DE", "DA", "DO", "DAS", "DOS", "EM", "COM", "POR", "SEM"),
+  # Kinds of company
+  c("CIA", "SPE"),
+  # States with more companies in the sample
+  c("AC", "SP"),
+  # Trade abbreviations
+  c("IMP", "EXP", "IND", "REP", "ADM"),
+  # Words in Portuguese
+  c("LAR", "SOL", "BOM", "BOA", "RIO", "SUL", "MAR", "GAS", "BAR"),
+  # Words in English
+  c("TOP", "MIX", "WEB", "HUB", "SKY", "CAR", "ART", "LED", "LAB"),
+  c("VIP", "GYM", "THE", "RED", "PRO", "ECO", "BIO")
+)
+# These are allowed as the last word only. `SA COMERCIO` may be initials.
+short_endings <- c("SA", "ME", "EPP")
+
 # The words of names, in capitals and without accents. `S/A`, `S.A.` and `S A`
 # are written as one word.
 split_words <- function(names) {
@@ -22,6 +44,30 @@ split_words <- function(names) {
 # The words that count in a comparison.
 name_words <- function(names) {
   return(setdiff(split_words(names), c(particles, legal_forms)))
+}
+
+# The words of names without digits, so `JB2` has the word `JB`.
+letter_words <- function(names) {
+  return(split_words(gsub("[0-9]", " ", names)))
+}
+
+# Whether the names of a company have a short word that is not in the list.
+# `J.B.`, `J B` and `J-B` count as two single letters. Longer words without
+# vowels, such as `JBST`, count as short words.
+has_short_word <- function(company) {
+  found <- vapply(
+    company,
+    function(name) {
+      words <- letter_words(name)
+      if (any(utils::tail(words, 1) %in% short_endings)) {
+        words <- utils::head(words, -1)
+      }
+      suspect <- nchar(words) <= 3 | !grepl("[AEIOUY]", words)
+      return(any(!words[suspect] %in% known_short_words))
+    },
+    logical(1)
+  )
+  return(any(found))
 }
 
 # Whether the names of a company share a word with the names of its partners. A
@@ -58,28 +104,22 @@ sort_letters <- function(words) {
   ))
 }
 
-# Whether the names of a company have a word with the initials of a person who
-# is a partner, or with the first letters of the names of all of them, in any
-# order. The word has 2 to 5 letters, and digits in it do not count. A word of
-# three letters or more can also be a part of the initials.
+# Whether the names of a company have a word of four or five letters that is in
+# the initials of a person who is a partner, or that has the first letters of
+# the names of all of them, in any order. has_short_word() covers shorter words.
 has_initials <- function(company, people) {
-  tokens <- gsub("[0-9]", "", name_words(company))
-  tokens <- setdiff(tokens, c(particles, legal_forms))
-  tokens <- tokens[nchar(tokens) >= 2 & nchar(tokens) <= 5]
+  tokens <- letter_words(company)
+  tokens <- setdiff(tokens[nchar(tokens) %in% 4:5], legal_forms)
   people <- unique(people[!is.na(people) & nzchar(people)])
   full <- unlist(lapply(people, name_initials))
   first <- vapply(people, function(x) substr(split_words(x)[1], 1, 1), "")
   together <- sort_letters(paste(first, collapse = ""))
-  part <- vapply(
-    tokens[nchar(tokens) >= 3],
+  inside <- vapply(
+    tokens,
     function(token) any(grepl(token, full, fixed = TRUE)),
     logical(1)
   )
-  return(
-    any(tokens %in% full) ||
-      any(part) ||
-      any(sort_letters(tokens) %in% together)
-  )
+  return(any(inside) || any(sort_letters(tokens) %in% together))
 }
 
 # The first eight characters of a CNPJ. They can be letters since July 2026.

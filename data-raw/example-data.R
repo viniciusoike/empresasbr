@@ -101,7 +101,7 @@ address_words <- c(
 )
 
 # Companies left out after reading the names in the output, because a name
-# looked like the name of a person.
+# looked like the name or the initials of a person.
 excluded_companies <- c(
   "04552891",
   "61126041",
@@ -122,7 +122,24 @@ excluded_companies <- c(
   "51489623",
   "10698885",
   "71762801",
-  "40225132"
+  "40225132",
+  "12506175",
+  "61162137",
+  "52665515",
+  "11422502",
+  "15981277",
+  "51104281",
+  "42152763",
+  "43886751",
+  "58864797",
+  "15292079",
+  "05824068",
+  "13405951",
+  "48352017",
+  "15473141",
+  "34126200",
+  "42282497",
+  "51597035"
 )
 
 # Setup -------------------------------------------------------------------
@@ -402,11 +419,41 @@ run_sql(
   )"
 )
 
-# A word of two to five letters that has the initials of a partner, with or
-# without particles, or the first letters of the names of all partners in any
-# order. A word of three letters or more can also be a part of the initials.
-# Representatives are compared in the same way. Digits in the word do not
-# count, and partners that are companies have no initials.
+# The words of the names without digits, so `JB2` has the word `JB`.
+run_sql(
+  "CREATE TEMP TABLE letter_words AS
+  SELECT DISTINCT cnpj_basico, kind,
+    unnest(name_words(regexp_replace(name, '[0-9]', ' ', 'g'))) AS word
+  FROM pool_names JOIN pool USING (cnpj_basico)"
+)
+
+# A short word can be the initials of an owner, so private companies can only
+# have the short words in the list. `SA`, `ME` and `EPP` must come last.
+# Longer words without vowels count as short words.
+run_sql(
+  "CREATE TEMP TABLE short_word AS
+  SELECT DISTINCT cnpj_basico FROM (
+    SELECT cnpj_basico, unnest(
+      CASE WHEN words[-1] IN ",
+  sql_list(short_endings),
+  " THEN words[:-2] ELSE words END
+    ) AS word
+    FROM (
+      SELECT cnpj_basico,
+        name_words(regexp_replace(name, '[0-9]', ' ', 'g')) AS words
+      FROM pool_names JOIN pool USING (cnpj_basico)
+      WHERE kind NOT IN ('public', 'state_owned')
+    )
+  )
+  WHERE (length(word) <= 3 OR NOT regexp_matches(word, '[AEIOUY]'))
+    AND word NOT IN ",
+  sql_list(known_short_words)
+)
+
+# A word of four or five letters that is in the initials of a partner, with or
+# without particles, or that has the first letters of the names of all partners
+# in any order. Representatives are compared in the same way. Partners that are
+# companies have no initials.
 run_sql(
   "CREATE TEMP TABLE people AS
   SELECT cnpj_basico, role, name_words(name) AS words FROM (
@@ -423,32 +470,27 @@ run_sql(
 )
 run_sql(
   "CREATE TEMP TABLE has_initials AS
-  WITH tokens AS (
-    SELECT cnpj_basico, regexp_replace(word, '[0-9]', '', 'g') AS token
-    FROM pool_words
-  ), full_initials AS (
-    SELECT cnpj_basico, initials(words) AS token FROM people
+  WITH full_initials AS (
+    SELECT cnpj_basico, initials(words) AS letters FROM people
     UNION SELECT cnpj_basico, initials(list_filter(words, lambda w: w NOT IN ",
   sql_list(particles),
   ")) FROM people
   ), together AS (
-    SELECT cnpj_basico, string_agg(words[1][1], '' ORDER BY words[1][1]) AS token
+    SELECT cnpj_basico, string_agg(words[1][1], '' ORDER BY words[1][1]) AS word
     FROM people GROUP BY cnpj_basico, role
   )
-  SELECT DISTINCT t.cnpj_basico
-  FROM tokens t JOIN pool p USING (cnpj_basico)
-  WHERE p.kind <> 'public' AND length(t.token) BETWEEN 2 AND 5
-    AND t.token NOT IN ",
-  sql_list(c(particles, legal_forms)),
+  SELECT DISTINCT w.cnpj_basico
+  FROM letter_words w
+  WHERE w.kind <> 'public' AND length(w.word) IN (4, 5) AND w.word NOT IN ",
+  sql_list(legal_forms),
   " AND (
     EXISTS (
-      SELECT 1 FROM full_initials f WHERE f.cnpj_basico = t.cnpj_basico
-        AND (f.token = t.token
-          OR (length(t.token) >= 3 AND contains(f.token, t.token)))
+      SELECT 1 FROM full_initials f
+      WHERE f.cnpj_basico = w.cnpj_basico AND contains(f.letters, w.word)
     )
     OR (
-      t.cnpj_basico,
-      array_to_string(list_sort(string_split(t.token, '')), '')
+      w.cnpj_basico,
+      array_to_string(list_sort(string_split(w.word, '')), '')
     ) IN (FROM together)
   )"
 )
@@ -547,10 +589,12 @@ removed_by_name <- read_sql(
   "SELECT count(*) AS pool,
     count(*) FILTER (WHERE cnpj_basico IN (FROM shares_word)) AS shared_word,
     count(*) FILTER (WHERE cnpj_basico IN (FROM has_initials)) AS initials,
-    count(*) FILTER (WHERE cnpj_basico IN (FROM has_initials)
+    count(*) FILTER (WHERE cnpj_basico IN (FROM short_word)) AS short_word,
+    count(*) FILTER (WHERE cnpj_basico IN (FROM short_word)
+      AND cnpj_basico NOT IN (FROM has_initials)
       AND cnpj_basico NOT IN (FROM shares_word)
       AND cnpj_basico NOT IN (FROM person_like)
-      AND cnpj_basico NOT IN (FROM odd_name)) AS only_initials,
+      AND cnpj_basico NOT IN (FROM odd_name)) AS only_short_word,
     count(*) FILTER (WHERE cnpj_basico IN (FROM person_like)) AS person_like,
     count(*) FILTER (WHERE cnpj_basico IN (FROM odd_name)) AS digits
   FROM pool"
@@ -569,6 +613,7 @@ run_sql(
   FROM pool
   WHERE cnpj_basico NOT IN (FROM shares_word)
     AND cnpj_basico NOT IN (FROM has_initials)
+    AND cnpj_basico NOT IN (FROM short_word)
     AND cnpj_basico NOT IN (FROM person_like)
     AND cnpj_basico NOT IN (FROM odd_name)
     AND cnpj_basico NOT IN ",
@@ -952,6 +997,8 @@ names_of <- split(
   factor(company_names$root, levels = roots)
 )
 is_public <- startsWith(built$empresas$natureza_juridica, "1")
+is_private <- !is_public &
+  !built$empresas$natureza_juridica %in% c("2011", "2038")
 check_rule <- function(broken, rule) {
   return(stop_if_any(roots[vapply(seq_along(roots), broken, logical(1))], rule))
 }
@@ -975,6 +1022,10 @@ check_rule(
     )
   },
   "A company has the initials of a partner."
+)
+check_rule(
+  function(i) is_private[[i]] && has_short_word(names_of[[i]]),
+  "A private company has a short word that is not in the list."
 )
 check_rule(
   function(i) has_odd_text(names_of[[i]]),
