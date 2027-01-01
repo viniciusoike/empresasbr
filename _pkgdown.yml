@@ -28,6 +28,10 @@ reference:
       - cnpj_tbl
       - cnpj_estabelecimentos_full
       - cnpj_example
+  - title: Cache
+    contents:
+      - cnpj_cache
+      - cnpj_cache_clear
   - title: Derived columns
     contents:
       - cnpj_add_cnpj

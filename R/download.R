@@ -63,17 +63,22 @@ cnpj_list_files <- function(month, max_tries = 10L, call = parent.frame()) {
   return(cnpj_listed_files(listing, "cnpj", month))
 }
 
+# The table of each source file, or NA for files that belong to no table.
+cnpj_file_table <- function(files, source) {
+  patterns <- cnpj_source_config(source)$file_patterns
+  table <- rep(NA_character_, length(files))
+  for (name in names(patterns)) {
+    table[grepl(patterns[[name]], files)] <- name
+  }
+  return(table)
+}
+
 cnpj_listed_files <- function(listing, source, month) {
   listing <- listing[!listing$directory, , drop = FALSE]
-  table <- rep(NA_character_, nrow(listing))
   entry <- cnpj_source_config(source)
-  patterns <- entry$file_patterns
-  for (name in names(patterns)) {
-    table[grepl(patterns[[name]], listing$name)] <- name
-  }
   return(data.frame(
     month = rep(month, nrow(listing)),
-    table = table,
+    table = cnpj_file_table(listing$name, source),
     file = listing$name,
     size = listing$size,
     url = cnpj_source_url(source, if (entry$monthly) month, listing$name),
@@ -186,6 +191,14 @@ cnpj_delete_files <- function(path, reason, call = parent.frame()) {
 #'
 #' A ZIP file larger than the listed size stops the download with an error.
 #'
+#' @section Disk space:
+#' The nine registry tables of a month take about 7.5 GB of ZIP files and 5.5 GB
+#' of Parquet files, and disk use peaks at about 17 GB during the build.
+#' `simples` adds about 0.3 GB of ZIP and 0.2 GB of Parquet files.
+#'
+#' The package keeps every month until you delete it. [cnpj_cache()] shows the
+#' months on disk and their sizes, and [cnpj_cache_clear()] deletes them.
+#'
 #' @section ECF snapshots:
 #' `regime_tributario` and `imunes_isentas` come from the ECF files, which are
 #' not monthly. The source replaces them under the same names and keeps only
@@ -217,7 +230,8 @@ cnpj_delete_files <- function(path, reason, call = parent.frame()) {
 #'   subdirectory named after the month, or in `ecf/<YYYY-MM>` for an ECF
 #'   snapshot. `NULL` uses the
 #'   `empresasbr.cache_dir` option or, when the option is unset, the user
-#'   cache directory given by [tools::R_user_dir()].
+#'   cache directory given by [tools::R_user_dir()]. [cnpj_cache()] shows what
+#'   this directory holds.
 #' @param max_tries Maximum number of attempts. The limit applies to each
 #'   request for the source listing and to the downloads. Waits between
 #'   attempts start at 2 seconds and grow up to 1 minute for the listing and 5
@@ -348,7 +362,7 @@ cnpj_check_dir <- function(dir, call = parent.frame()) {
   if (is.null(dir)) {
     return(cnpj_cache_dir())
   }
-  if (!is.character(dir) || length(dir) != 1L || is.na(dir)) {
+  if (!is.character(dir) || length(dir) != 1L || is.na(dir) || !nzchar(dir)) {
     cli::cli_abort("{.arg dir} must be a single directory path.", call = call)
   }
   return(dir)

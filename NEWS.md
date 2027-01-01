@@ -14,6 +14,8 @@
   and MEI options and the tax regime of a year to lazy tables.
 * Added the `table_complete` column to the build manifest, so queries no longer
   read tables whose build stopped before the last file.
+* Added `cnpj_cache()` to list the months and ECF snapshots on disk with their
+  sizes, and `cnpj_cache_clear()` to delete them (#91).
 * Fixed `cnpj_download()` to delete and download again files that are not ZIP
   files, damaged ZIP files and older versions of the same size.
 * Fixed `cnpj_download()` to apply `max_tries` to the requests for the source
@@ -49,6 +51,8 @@
   `cnpj_build(overwrite = TRUE)`.
 * Fixed the counts that `cnpj_build()` writes to the manifest when the path has
   `*`, `?` or `[` and a symbolic link to the same folder matches it (#86).
+* Fixed an empty `dir`, which used the root of the disk. It now stops with an
+  error (#91).
 * Fixed local queries that read a sibling folder when the path had `*`, `?` or
   `[`.
 * Fixed queries of a relative `dir`, which read another folder or failed after

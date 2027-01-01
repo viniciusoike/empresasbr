@@ -88,7 +88,8 @@ whether to dispatch `build-month.yaml` before merging.
 
 ## macOS CI pilot
 
-Pull requests and pushes to `main` run Linux and Windows checks and Air.
+Pull requests and pushes to `main` run Air and check the package on Linux, with
+R-devel, the release and the previous release, and on Windows.
 The same workflow runs the macOS ARM64 check on Wednesdays and on demand.
 Use the on-demand check for changes that affect macOS and before tagging a
 release or submitting to CRAN. Select the branch with the candidate commit
