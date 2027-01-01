@@ -648,6 +648,29 @@ test_that("cnpj_add_regime() matches companies whatever the CNPJ format", {
   )
 })
 
+test_that("cnpj_add_regime() matches CNPJs that have letters", {
+  con <- local_regime_con(
+    lucro = lucro_rows(2024, "12ABC345", "LUCRO REAL"),
+    imunes = imunes_rows(2024, "A0000001", "IMUNE DE IRPJ")
+  )
+  # The digits of the first return alone start with 12345000, and the ones of
+  # the second with 00000010.
+  companies <- c("00000010", "12345000", "12ABC345", "A0000001")
+  DBI::dbWriteTable(con, "companies", data.frame(cnpj_basico = companies))
+  expect_identical(
+    company_values(
+      cnpj_add_regime(dplyr::tbl(con, "companies"), 2024),
+      "regime_tributario"
+    ),
+    c(
+      "00000010" = NA,
+      "12345000" = NA,
+      "12ABC345" = "LUCRO REAL",
+      "A0000001" = "IMUNE DE IRPJ"
+    )
+  )
+})
+
 test_that("cnpj_add_simples() joins different values of a repeated company", {
   con <- local_regime_con()
   DBI::dbWriteTable(

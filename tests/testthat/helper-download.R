@@ -158,3 +158,12 @@ local_no_sleep <- function(env = parent.frame()) {
   )
   return(invisible(NULL))
 }
+
+# Makes `~` a temporary folder and returns its path.
+local_home <- function(env = parent.frame()) {
+  skip_on_os("windows")
+  home <- withr::local_tempdir(.local_envir = env)
+  withr::local_envvar(HOME = home, .local_envir = env)
+  skip_if_not(path.expand("~") == home, "R does not read HOME again")
+  return(home)
+}

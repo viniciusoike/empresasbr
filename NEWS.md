@@ -63,6 +63,10 @@
   invented partners, to try the query functions without a download.
   `cnpj_build()`, `cnpj_download()` and `cnpj_cache_clear()` refuse to change
   it (#90).
+* Fixed `cnpj_add_regime()` dropping the letters that CNPJs can have since July
+  2026, which gave a company no regime or the regime of another one (#100).
+* Fixed `cnpj_download()` stopping at a damaged or replaced ZIP when the path of
+  the cache starts with `~` (#101).
 
 # empresasbr 0.1.0
 

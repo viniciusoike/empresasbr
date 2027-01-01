@@ -77,7 +77,8 @@ mock_curl <- function(target, env = parent.frame()) {
           con <- file(path, "ab")
           writeBin(listed_zip(basename(path))[old + seq_len(size - old)], con)
           close(con)
-          Sys.setFileTime(path, month_modified)
+          # Sys.setFileTime() does not expand `~`.
+          Sys.setFileTime(path.expand(path), month_modified)
         }
       }
       return(data.frame(
@@ -305,6 +306,41 @@ test_that("the empresasbr.cache_dir option sets the default directory", {
 test_that("an invalid empresasbr.cache_dir option is rejected", {
   withr::local_options(empresasbr.cache_dir = c("a", "b"))
   expect_snapshot(error = TRUE, cnpj_cache_dir())
+})
+
+test_that("a damaged ZIP in a path with a tilde is replaced", {
+  home <- local_home()
+  mock_source()
+  mock_curl(full_size)
+  damaged <- listed_zip("Cnaes.zip")
+  damaged[-(1:4)] <- as.raw(0)
+  # As patterns, the names with brackets match the ones without.
+  folders <- c("dir[1]", "dir1", "option[1]", "option1")
+  paths <- file.path(home, folders, "2026-09", "Cnaes.zip")
+  names(paths) <- folders
+  for (path in paths) {
+    dir.create(dirname(path), recursive = TRUE)
+    writeBin(damaged, path)
+  }
+  replaced <- function() {
+    return(vapply(
+      paths,
+      function(path) identical(file_bytes(path), listed_zip("Cnaes.zip")),
+      logical(1)
+    ))
+  }
+
+  withr::local_options(empresasbr.cache_dir = "~/option[1]")
+  messages <- capture_messages(cnpj_download(
+    tables = "cnaes",
+    dir = "~/dir[1]"
+  ))
+  expect_match(messages, "damaged ZIP", all = FALSE)
+  expect_identical(names(which(replaced())), "dir[1]")
+
+  messages <- capture_messages(cnpj_download(tables = "cnaes"))
+  expect_match(messages, "damaged ZIP", all = FALSE)
+  expect_identical(names(which(replaced())), c("dir[1]", "option[1]"))
 })
 
 test_that("incomplete files resume on the next attempt", {
