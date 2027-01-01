@@ -189,15 +189,15 @@ disconnect it when you finish.</p>
 <span><span class="co">#&gt;    cnae_fiscal     n</span></span>
 <span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 8411600        15</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 5611201         8</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 7020400         8</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 7020400         8</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 5611201         8</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 9430800         8</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 6462000         7</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 9499500         6</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 7210000         4</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 9312300         4</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 6201501         3</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 4646001         3</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 9312300         4</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 7210000         4</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 7911200         3</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 0111302         3</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 83 more rows</span></span></span>
 <span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">establishments</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -298,14 +298,14 @@ establishment and secondary CNAE.</li>
 <span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>           <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 4742300            23</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 4782201            22</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 4744099            20</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4744001            20</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 4744001            20</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4744099            20</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 4930202            16</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 4781400            15</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 4723700            14</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 8211300            13</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 4712100            13</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 4751201            13</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 6209100            13</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 364 more rows</span></span></span>
 <span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">establishments</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
@@ -319,8 +319,9 @@ month, so it works on tables from <code><a href="../reference/cnpj_tbl.html">cnp
 <p><code><a href="../reference/cnpj_add_simples.html">cnpj_add_simples()</a></code> adds <code>opcao_simples</code> and
 <code>opcao_mei</code>, which are <code>S</code> or <code>N</code>.
 <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> adds <code>regime_tributario</code>, the
-tax regime of the company in one year. Both work on any lazy table with
-<code>cnpj_basico</code>.</p>
+tax regime of the company in one year. Both work on lazy tables with
+<code>cnpj_basico</code> from <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and
+<code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code>.</p>
 <p>They need three more tables. <code>simples</code> is part of each
 month. <code>regime_tributario</code> and <code>imunes_isentas</code>
 come from the ECF, the annual income tax return, and are not
@@ -374,7 +375,8 @@ about the regimes that are missing from the year.</p>
 <p><code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> joins establishments with
 companies by <code>cnpj_basico</code> and applies
 <code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code> and
-<code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>.</p>
+<code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>. You can also pass the result to
+<code><a href="../reference/cnpj_add_simples.html">cnpj_add_simples()</a></code> and <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code>.</p>
 <div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">full</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full</a></span><span class="op">(</span>month <span class="op">=</span> <span class="st">"2026-11"</span>, dir <span class="op">=</span> <span class="fu"><a href="../reference/cnpj_example.html">cnpj_example</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>

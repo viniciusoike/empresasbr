@@ -148,15 +148,15 @@ active_sp
 #>    cnae_fiscal     n
 #>    <chr>       <dbl>
 #>  1 8411600        15
-#>  2 5611201         8
-#>  3 7020400         8
+#>  2 7020400         8
+#>  3 5611201         8
 #>  4 9430800         8
 #>  5 6462000         7
 #>  6 9499500         6
-#>  7 7210000         4
-#>  8 9312300         4
-#>  9 6201501         3
-#> 10 4646001         3
+#>  7 9312300         4
+#>  8 7210000         4
+#>  9 7911200         3
+#> 10 0111302         3
 #> # ℹ 83 more rows
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
@@ -257,14 +257,14 @@ secondary
 #>    <chr>           <dbl>
 #>  1 4742300            23
 #>  2 4782201            22
-#>  3 4744099            20
-#>  4 4744001            20
+#>  3 4744001            20
+#>  4 4744099            20
 #>  5 4930202            16
 #>  6 4781400            15
 #>  7 4723700            14
 #>  8 8211300            13
 #>  9 4712100            13
-#> 10 4751201            13
+#> 10 6209100            13
 #> # ℹ 364 more rows
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))
@@ -283,7 +283,10 @@ when the lookups are built.
 adds `opcao_simples` and `opcao_mei`, which are `S` or `N`.
 [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
 adds `regime_tributario`, the tax regime of the company in one year.
-Both work on any lazy table with `cnpj_basico`.
+Both work on lazy tables with `cnpj_basico` from
+[`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+and
+[`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md).
 
 They need three more tables. `simples` is part of each month.
 `regime_tributario` and `imunes_isentas` come from the ECF, the annual
@@ -348,6 +351,10 @@ joins establishments with companies by `cnpj_basico` and applies
 [`cnpj_add_ibge()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_ibge.md)
 and
 [`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md).
+You can also pass the result to
+[`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+and
+[`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md).
 
 ``` r
 

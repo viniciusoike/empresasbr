@@ -17,6 +17,8 @@ cnpj_add_regime(x, ano)
 
   A lazy table from
   [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+  or
+  [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
   with a `cnpj_basico` column. Its connection must have the
   `regime_tributario` and `imunes_isentas` tables.
   [`cnpj_tbl()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_tbl.md)

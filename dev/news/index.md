@@ -27,6 +27,14 @@
   [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
   to delete them
   ([\#91](https://github.com/viniciusoike/empresasbr/issues/91)).
+- Added the `ecf` argument to
+  [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md),
+  which now also connects the tables of
+  [`cnpj_add_simples()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_simples.md)
+  and
+  [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
+  when they are built
+  ([\#104](https://github.com/viniciusoike/empresasbr/issues/104)).
 - Fixed
   [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
   to delete and download again files that are not ZIP files, damaged ZIP

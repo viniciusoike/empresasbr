@@ -18,6 +18,8 @@ cnpj_add_simples(x)
 
   A lazy table from
   [`cnpj_connect()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_connect.md)
+  or
+  [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
   with a `cnpj_basico` column. Its connection must have the `simples`
   table.
   [`cnpj_tbl()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_tbl.md)

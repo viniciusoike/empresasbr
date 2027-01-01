@@ -59,7 +59,12 @@ establishments once per company row.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cnpj_estabelecimentos_full</span><span class="op">(</span>month <span class="op">=</span> <span class="st">"latest"</span>, dir <span class="op">=</span> <span class="cn">NULL</span>, base_url <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">cnpj_estabelecimentos_full</span><span class="op">(</span></span>
+<span>  month <span class="op">=</span> <span class="st">"latest"</span>,</span>
+<span>  dir <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  base_url <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  ecf <span class="op">=</span> <span class="cn">NULL</span></span>
+<span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -82,6 +87,13 @@ read.</p></dd>
 <dd><p>Optional HTTP(S) URL of a published build root. When given,
 <code>dir</code> is not used.</p></dd>
 
+
+<dt id="arg-ecf">ecf<a class="anchor" aria-label="anchor" href="#arg-ecf"></a></dt>
+<dd><p>ECF snapshot to open with the month, in <code>YYYY-MM</code> format. For
+local builds, <code>NULL</code> opens the most recent snapshot if there is one, and
+<code>"latest"</code> stops if there is none. For remote builds, <code>NULL</code> opens no
+snapshot, and <code>"latest"</code> is not accepted.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -93,6 +105,10 @@ read.</p></dd>
 the month. It stops if one of them is missing or its build did not finish. It
 also stops if a lookup table has a code in more than one row, because the
 labels would repeat establishments. The error names the table and the code.</p>
+<p><code><a href="cnpj_add_simples.html">cnpj_add_simples()</a></code> and <code><a href="cnpj_add_regime.html">cnpj_add_regime()</a></code> also work on the result, if the
+tables that they need are built. The tax regime comes from the ECF snapshot
+that <code>ecf</code> selects. Without these tables, or with an incomplete build of them,
+the function still returns the establishments.</p>
 <p>The table holds its own connection open. Disconnect it after collecting the
 results with <code>DBI::dbDisconnect(dbplyr::remote_con(query))</code>.</p>
     </div>
@@ -117,6 +133,23 @@ results with <code>DBI::dbDisconnect(dbplyr::remote_con(query))</code>.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> 04513362000218 MUNICIPIO DE SENA MADUREIRA        SENA MADUREIRA     </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> 14150461000236 APOIO RURAL AGROPECUARIA LTDA      SENA MADUREIRA     </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> 14705637000198 COMITE EXECUTIVO CONSORCIO MURUMBA SENA MADUREIRA     </span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Add the Simples option and the tax regime of 2024.</span></span></span>
+<span class="r-in"><span><span class="va">query</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="cnpj_add_simples.html">cnpj_add_simples</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu"><a href="cnpj_add_regime.html">cnpj_add_regime</a></span><span class="op">(</span><span class="fl">2024</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">opcao_simples</span>, <span class="va">regime_tributario</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/arrange.html" class="external-link">arrange</a></span><span class="op">(</span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/desc.html" class="external-link">desc</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">utils</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fl">5</span><span class="op">)</span> <span class="op">|&gt;</span></span></span>
+<span class="r-in"><span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/compute.html" class="external-link">collect</a></span><span class="op">(</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #949494;"># A tibble: 5 × 3</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   opcao_simples regime_tributario     n</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>             <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">1</span> <span style="color: #BB0000;">NA</span>            <span style="color: #BB0000;">NA</span>                  209</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">2</span> S             <span style="color: #BB0000;">NA</span>                  196</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">3</span> N             <span style="color: #BB0000;">NA</span>                  100</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">4</span> <span style="color: #BB0000;">NA</span>            LUCRO REAL           93</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> <span style="color: #BCBCBC;">5</span> <span style="color: #BB0000;">NA</span>            LUCRO PRESUMIDO      82</span>
 <span class="r-in"><span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">query</span><span class="op">)</span><span class="op">)</span></span></span>
 </code></pre></div>
     </div>
