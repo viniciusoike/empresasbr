@@ -59,6 +59,10 @@
   the working directory changed.
 * Fixed the extra column in queries when a folder in the path had a name like
   `ano=2026`.
+* Added `cnpj_example()`, the path of a small sample of real companies with
+  invented partners, to try the query functions without a download.
+  `cnpj_build()`, `cnpj_download()` and `cnpj_cache_clear()` refuse to change
+  it (#90).
 
 # empresasbr 0.1.0
 

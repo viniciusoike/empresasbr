@@ -104,6 +104,7 @@ cnpj_build <- function(
   cnpj_require_tables(tables)
   tables <- cnpj_check_tables(tables)
   dir <- cnpj_check_dir(dir)
+  cnpj_check_not_example(dir)
   if (!isTRUE(overwrite) && !isFALSE(overwrite)) {
     cli::cli_abort("{.arg overwrite} must be {.code TRUE} or {.code FALSE}.")
   }

@@ -1,0 +1,5 @@
+"month","table","source_file","source_bytes","source_crc32","parquet_file","parquet_bytes","rows","invalid_dates","nul_bytes","duplicate_rows","blank_rows","padded_codes","table_complete","md5"
+"2026-12","imunes_isentas","entidades-imunes-e-isentas.zip",15569,"acb15f16 f64ad7fb 03361265 8d6d1d0b c65310d7 8ce4e2ee","imunes_isentas/entidades-imunes-e-isentas.parquet",10715,516,0,0,0,0,0,TRUE,"6b71d3c546252303fefa0772bd4a75b0"
+"2026-12","regime_tributario","entidades-lucro-arbitrado.zip",547,"dfd5fb6d","regime_tributario/entidades-lucro-arbitrado.parquet",1594,56,0,0,0,0,0,TRUE,"ad363e880634dc7d7856cdaaec734ff6"
+"2026-12","regime_tributario","entidades-lucro-presumido.zip",4905,"c2afd86e 88012acb 08cc678c b5a50c50 17fbd33f 77bda935","regime_tributario/entidades-lucro-presumido.parquet",3113,392,0,0,0,0,0,TRUE,"8c970d9bd292dd8944f3b583bd54b37f"
+"2026-12","regime_tributario","entidades-lucro-real.zip",2105,"dbcd442e","regime_tributario/entidades-lucro-real.parquet",2769,444,0,0,0,0,0,TRUE,"2c89d3b9099db58bbaf9c45069b4ced8"

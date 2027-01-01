@@ -1,2 +1,4 @@
 # Fixtures reproduce source bytes, such as CRLF line endings.
 tests/testthat/fixtures/** -text
+# The manifests of the example data hold the size and MD5 of these files.
+inst/example/** -text
