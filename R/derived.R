@@ -414,11 +414,12 @@ cnpj_add_regime <- function(x, ano) {
 
   regimes <- returns |>
     dplyr::filter(.data$ano == !!year) |>
-    # `cnpj` has punctuation, as in 00.000.000/0000-00. Use the digits only, so
-    # a change of format at the source does not break the join.
+    # `cnpj` has punctuation, as in 00.000.000/0000-00. Use only the digits and
+    # letters, which CNPJs can have since July 2026, so a change of punctuation
+    # at the source does not break the join.
     dplyr::mutate(
       cnpj_basico = dbplyr::sql(
-        "substr(regexp_replace(cnpj, '[^0-9]', '', 'g'), 1, 8)"
+        "substr(regexp_replace(cnpj, '[^0-9A-Za-z]', '', 'g'), 1, 8)"
       )
     ) |>
     dplyr::group_by(.data$cnpj_basico) |>
