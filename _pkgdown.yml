@@ -27,6 +27,10 @@ reference:
       - cnpj_connect
       - cnpj_tbl
       - cnpj_estabelecimentos_full
+  - title: Cache
+    contents:
+      - cnpj_cache
+      - cnpj_cache_clear
   - title: Derived columns
     contents:
       - cnpj_add_cnpj

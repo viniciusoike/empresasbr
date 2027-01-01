@@ -22,7 +22,8 @@ gigabytes.}
 subdirectory named after the month, or in \verb{ecf/<YYYY-MM>} for an ECF
 snapshot. \code{NULL} uses the
 \code{empresasbr.cache_dir} option or, when the option is unset, the user
-cache directory given by \code{\link[tools:userdir]{tools::R_user_dir()}}.}
+cache directory given by \code{\link[tools:userdir]{tools::R_user_dir()}}. \code{\link[=cnpj_cache]{cnpj_cache()}} shows what
+this directory holds.}
 
 \item{max_tries}{Maximum number of attempts. The limit applies to each
 request for the source listing and to the downloads. Waits between
@@ -61,6 +62,16 @@ enough.
 }
 
 A ZIP file larger than the listed size stops the download with an error.
+}
+
+\section{Disk space}{
+
+The nine registry tables of a month take about 7.5 GB of ZIP files and 5.5 GB
+of Parquet files, and disk use peaks at about 17 GB during the build.
+\code{simples} adds about 0.3 GB of ZIP and 0.2 GB of Parquet files.
+
+The package keeps every month until you delete it. \code{\link[=cnpj_cache]{cnpj_cache()}} shows the
+months on disk and their sizes, and \code{\link[=cnpj_cache_clear]{cnpj_cache_clear()}} deletes them.
 }
 
 \section{ECF snapshots}{
