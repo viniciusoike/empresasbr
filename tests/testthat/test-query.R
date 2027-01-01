@@ -1334,8 +1334,20 @@ test_that("queries and builds do not ask to create a folder for DuckDB", {
     }
   )
   for (name in names(queries)) {
-    DBI::dbDisconnect(queries[[name]](), shutdown = TRUE)
+    con <- queries[[name]]()
+    folder <- extension_folder(con)
+    DBI::dbDisconnect(con, shutdown = TRUE)
     expect_identical(home$asked(), 0L, info = name)
+    # duckdb keeps extensions here if the user declines the folder.
+    expect_identical(
+      normalizePath(folder, "/", mustWork = FALSE),
+      normalizePath(
+        file.path(tempdir(), "duckdb", "extensions"),
+        "/",
+        mustWork = FALSE
+      ),
+      info = name
+    )
   }
   expect_false(dir.exists(file.path(home$path, ".duckdb")))
 })
