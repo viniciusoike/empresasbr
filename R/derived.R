@@ -471,7 +471,8 @@ cnpj_check_company <- function(x, columns, tables, call = parent.frame()) {
 #' `cnae_secundaria_descricao`.
 #'
 #' @param x A lazy table of `estabelecimentos` from [cnpj_tbl()] or
-#'   [cnpj_connect()]. Filter it first to split only the rows you need.
+#'   [cnpj_connect()], or the result of [cnpj_estabelecimentos_full()]. Filter it
+#'   first to split only the rows you need.
 #'
 #' @return A lazy table with the columns `cnpj_basico`, `cnpj_ordem`,
 #'   `cnpj_dv` and `cnae_secundaria`.

@@ -8,7 +8,8 @@ cnpj_cnaes_secundarias(x)
 }
 \arguments{
 \item{x}{A lazy table of \code{estabelecimentos} from \code{\link[=cnpj_tbl]{cnpj_tbl()}} or
-\code{\link[=cnpj_connect]{cnpj_connect()}}. Filter it first to split only the rows you need.}
+\code{\link[=cnpj_connect]{cnpj_connect()}}, or the result of \code{\link[=cnpj_estabelecimentos_full]{cnpj_estabelecimentos_full()}}. Filter it
+first to split only the rows you need.}
 }
 \value{
 A lazy table with the columns \code{cnpj_basico}, \code{cnpj_ordem},
