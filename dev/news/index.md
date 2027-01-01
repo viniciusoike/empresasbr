@@ -108,6 +108,16 @@
   after the working directory changed.
 - Fixed the extra column in queries when a folder in the path had a name
   like `ano=2026`.
+- Added
+  [`cnpj_example()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_example.md),
+  the path of a small sample of real companies with invented partners,
+  to try the query functions without a download.
+  [`cnpj_build()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_build.md),
+  [`cnpj_download()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_download.md)
+  and
+  [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
+  refuse to change it
+  ([\#90](https://github.com/viniciusoike/empresasbr/issues/90)).
 
 ## empresasbr 0.1.0
 

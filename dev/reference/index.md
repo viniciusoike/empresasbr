@@ -24,6 +24,8 @@
   : Query a CNPJ table lazily
 - [`cnpj_estabelecimentos_full()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_estabelecimentos_full.md)
   : Query establishments with company data and labels
+- [`cnpj_example()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_example.md)
+  : Path to the example data
 
 ## Cache
 
