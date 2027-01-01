@@ -145,7 +145,7 @@ invisible(file.copy(sample_files, month_dir))
 
 manifest <- cnpj_build(month = "2026-11", tables = "motivos", dir = dir)
 #> ℹ Converting Motivos.zip (1 of 1).
-#> ✔ Built 1 Parquet file in /tmp/RtmpynBU2o/cnpj184e636e9d60/2026-11/parquet.
+#> ✔ Built 1 Parquet file in /tmp/RtmpDMIPK8/cnpj18434e108e8a/2026-11/parquet.
 #> motivos: 1 file, 63 rows
 manifest[, c("month", "table", "parquet_file", "rows")]
 #>     month   table            parquet_file rows
