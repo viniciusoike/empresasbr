@@ -8,19 +8,18 @@
 
 empresasbr downloads the open CNPJ company registry published by Brazil's
 Federal Revenue Service (Receita Federal), converts it to Parquet with DuckDB,
-and exposes it as lazy dplyr tables. Version 0.2.0 will add the Simples
-Nacional and ECF sources and a public Parquet host, so you can query a month
-without building it.
+and exposes it as lazy dplyr tables. The CNPJ is the national identification
+number of Brazilian companies. The package also covers two sources on taxes:
+the companies in Simples Nacional, a simplified regime for small businesses, and
+the regime that other companies declare in the ECF, their annual income tax
+return.
 
 ## Installation
 
-Install the released version from r-universe.
+Install the released version from CRAN.
 
 ```r
-install.packages(
-  "empresasbr",
-  repos = c("https://viniciusoike.r-universe.dev", "https://cloud.r-project.org")
-)
+install.packages("empresasbr")
 ```
 
 Or install the development version from GitHub with pak.
@@ -33,26 +32,47 @@ pak::pak("viniciusoike/empresasbr")
 
 ## Example
 
-Download and build two tables, then query them lazily. `cnpj_tbl()` returns
-a lazy table, and `dplyr::collect()` brings the result into R. The
-[Get started](https://viniciusoike.github.io/empresasbr/articles/empresasbr.html)
-article walks through the full workflow.
+The package ships with a small sample of one month, so you can try the queries
+before a download. `cnpj_tbl()` returns a lazy table, and `dplyr::collect()`
+brings the result into R.
 
 ```r
 library(empresasbr)
 
+establishments <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
+establishments |>
+  dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
+  dplyr::count(cnae_fiscal) |>
+  cnpj_add_labels() |>
+  dplyr::arrange(dplyr::desc(n), cnae_fiscal) |>
+  utils::head(5) |>
+  dplyr::collect()
+DBI::dbDisconnect(dbplyr::remote_con(establishments))
+```
+
+The sample is not for analysis, because its few hundred companies do not
+represent the companies in Brazil. The
+[Get started](https://viniciusoike.github.io/empresasbr/articles/empresasbr.html)
+article walks through the full workflow.
+
+## Download a month
+
+A full month is a large download. In `2026-11`, the ZIP files of
+`estabelecimentos` have 5.5 GB, those of `empresas` 1.4 GB and those of `socios`
+0.7 GB. The six lookup tables have less than 0.1 MB together. `cnpj_files()`
+lists the files of a month with their sizes.
+
+```r
 cnpj_months()
 cnpj_files("2026-11")
 cnpj_download(month = "2026-11", tables = c("empresas", "estabelecimentos"))
 cnpj_build(month = "2026-11", tables = c("empresas", "estabelecimentos"))
+```
 
+Queries without `dir` read the months that you built.
+
+```r
 establishments <- cnpj_tbl("estabelecimentos", month = "2026-11")
-result <- establishments |>
-  dplyr::filter(uf == "SP", situacao_cadastral == "02") |>
-  dplyr::select(cnpj_basico, cnae_fiscal, uf) |>
-  utils::head(10) |>
-  dplyr::collect()
-DBI::dbDisconnect(dbplyr::remote_con(establishments))
 ```
 
 `cnpj_estabelecimentos_full()` joins establishments with companies and adds
@@ -87,9 +107,9 @@ describes their columns.
 - `naturezas`
 - `paises`
 - `qualificacoes`
-- `simples` (from version 0.2.0)
-- `regime_tributario` (from version 0.2.0)
-- `imunes_isentas` (from version 0.2.0)
+- `simples`
+- `regime_tributario`
+- `imunes_isentas`
 
 `regime_tributario` holds the tax regime that companies declare in the ECF,
 their annual income tax return. It covers lucro real, lucro presumido and
@@ -107,7 +127,7 @@ also has the entity's name, type, CNAE and legal nature, which
 `cod_scp` holds free codes before 2017.
 
 The ECF files are not monthly. The source replaces them from time to time. The
-package stores them in a snapshot, labelled with the month in which the source
+package stores them in a snapshot, labeled with the month in which the source
 last changed the files, and `month` selects a snapshot for these tables.
 
 ```r
@@ -166,7 +186,7 @@ columns. `cnpj_cnaes_secundarias()` returns one row per secondary CNAE.
 `cnpj_add_simples()` adds the Simples Nacional and MEI options of each company.
 `cnpj_add_regime()` adds the tax regime of each company in one year. They read
 the `simples`, `regime_tributario` and `imunes_isentas` tables, so build these
-first and use `cnpj_connect()`.
+first and use `cnpj_connect()` or `cnpj_estabelecimentos_full()`.
 
 ```r
 con <- cnpj_connect(month = "2026-11")
@@ -185,7 +205,8 @@ every year. `cnpj_add_regime()` warns about the missing ones.
 ## Remote queries
 
 `cnpj_tbl()`, `cnpj_connect()`, `cnpj_estabelecimentos_full()` and
-`cnpj_duplicates()` can read a build that you host yourself over HTTP(S).
+`cnpj_duplicates()` can read a build that you host yourself over HTTP(S). There
+is no public host.
 The server must hold `<month>/parquet/manifest.csv` and the files it lists,
 and it must support byte-range requests. ECF snapshots go in
 `ecf/<YYYY-MM>/parquet/`. Pass the server's URL as `base_url` with an

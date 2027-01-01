@@ -98,7 +98,7 @@ cnpj_municipios_ibge <- function() {
 #' come from the RFB layout and ship with the package. Codes without a label
 #' get `NA`.
 #'
-#' The labelled columns are `cnae_fiscal`, `cnae_secundaria` from
+#' The labeled columns are `cnae_fiscal`, `cnae_secundaria` from
 #' [cnpj_cnaes_secundarias()], `natureza_juridica`,
 #' `motivo_situacao_cadastral`, `pais`, `municipio`,
 #' `qualificacao_responsavel`, `qualificacao_socio`,

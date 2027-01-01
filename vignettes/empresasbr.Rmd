@@ -20,13 +20,10 @@ builds a month or reads from a server, but does not run it.
 
 ## Install
 
-Install the released version from r-universe.
+Install the released version from CRAN.
 
 ```{r, eval = FALSE}
-install.packages(
-  "empresasbr",
-  repos = c("https://viniciusoike.r-universe.dev", "https://cloud.r-project.org")
-)
+install.packages("empresasbr")
 ```
 
 Or install the development version from GitHub with pak.
