@@ -249,22 +249,24 @@ labelled
 secondary <- establishments |>
   dplyr::filter(uf == "AC") |>
   cnpj_cnaes_secundarias() |>
-  dplyr::count(cnae_secundaria, sort = TRUE) |>
+  dplyr::count(cnae_secundaria) |>
+  cnpj_add_labels() |>
+  dplyr::arrange(dplyr::desc(n), cnae_secundaria) |>
   dplyr::collect()
 secondary
-#> # A tibble: 374 × 2
-#>    cnae_secundaria     n
-#>    <chr>           <dbl>
-#>  1 4742300            23
-#>  2 4782201            22
-#>  3 4744001            20
-#>  4 4744099            20
-#>  5 4930202            16
-#>  6 4781400            15
-#>  7 4723700            14
-#>  8 8211300            13
-#>  9 4712100            13
-#> 10 6209100            13
+#> # A tibble: 374 × 3
+#>    cnae_secundaria cnae_secundaria_descricao                                   n
+#>    <chr>           <chr>                                                   <dbl>
+#>  1 4742300         Comércio varejista de material elétrico                    23
+#>  2 4782201         Comércio varejista de calçados                             22
+#>  3 4744001         Comércio varejista de ferragens e ferramentas              20
+#>  4 4744099         Comércio varejista de materiais de construção em geral     20
+#>  5 4930202         Transporte rodoviário de carga, exceto produtos perigo…    16
+#>  6 4781400         Comércio varejista de artigos do vestuário e acessórios    15
+#>  7 4723700         Comércio varejista de bebidas                              14
+#>  8 4712100         Comércio varejista de mercadorias em geral, com predom…    13
+#>  9 4751201         Comércio varejista especializado de equipamentos e sup…    13
+#> 10 4755503         Comercio varejista de artigos de cama, mesa e banho        13
 #> # ℹ 364 more rows
 
 DBI::dbDisconnect(dbplyr::remote_con(establishments))

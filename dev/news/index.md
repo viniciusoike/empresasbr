@@ -130,6 +130,11 @@
   [`cnpj_cache_clear()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cache_clear.md)
   refuse to change it
   ([\#90](https://github.com/viniciusoike/empresasbr/issues/90)).
+- Added the `cnae_secundaria_descricao` label to
+  [`cnpj_add_labels()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_labels.md),
+  for the result of
+  [`cnpj_cnaes_secundarias()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cnaes_secundarias.md)
+  ([\#105](https://github.com/viniciusoike/empresasbr/issues/105)).
 - Fixed
   [`cnpj_add_regime()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_add_regime.md)
   dropping the letters that CNPJs can have since July 2026, which gave a

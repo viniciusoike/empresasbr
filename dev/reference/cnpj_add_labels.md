@@ -29,11 +29,13 @@ A lazy table with the added columns.
 
 ## Details
 
-The labelled columns are `cnae_fiscal`, `natureza_juridica`,
-`motivo_situacao_cadastral`, `pais`, `municipio`,
+The labelled columns are `cnae_fiscal`, `cnae_secundaria` from
+[`cnpj_cnaes_secundarias()`](https://viniciusoike.github.io/empresasbr/dev/reference/cnpj_cnaes_secundarias.md),
+`natureza_juridica`, `motivo_situacao_cadastral`, `pais`, `municipio`,
 `qualificacao_responsavel`, `qualificacao_socio`,
 `qualificacao_representante_legal`, `situacao_cadastral`,
-`matriz_filial` and `porte_empresa`.
+`matriz_filial` and `porte_empresa`. For example, `cnae_secundaria` gets
+its label in `cnae_secundaria_descricao`.
 
 The function never changes a label that `x` already has. It adds the
 labels that are missing, and stops if there are none to add.

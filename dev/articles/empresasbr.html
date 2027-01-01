@@ -290,22 +290,24 @@ establishment and secondary CNAE.</li>
 <span><span class="va">secondary</span> <span class="op">&lt;-</span> <span class="va">establishments</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">uf</span> <span class="op">==</span> <span class="st">"AC"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
-<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">cnae_secundaria</span>, sort <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/count.html" class="external-link">count</a></span><span class="op">(</span><span class="va">cnae_secundaria</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu"><a href="../reference/cnpj_add_labels.html">cnpj_add_labels</a></span><span class="op">(</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/arrange.html" class="external-link">arrange</a></span><span class="op">(</span><span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/desc.html" class="external-link">desc</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span>, <span class="va">cnae_secundaria</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/compute.html" class="external-link">collect</a></span><span class="op">(</span><span class="op">)</span></span>
 <span><span class="va">secondary</span></span>
-<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 374 × 2</span></span></span>
-<span><span class="co">#&gt;    cnae_secundaria     n</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>           <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 4742300            23</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 4782201            22</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 4744001            20</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4744099            20</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 4930202            16</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 4781400            15</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 4723700            14</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 8211300            13</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 4712100            13</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 6209100            13</span></span>
+<span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 374 × 3</span></span></span>
+<span><span class="co">#&gt;    cnae_secundaria cnae_secundaria_descricao                                   n</span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>           <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>                                                   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> 4742300         Comércio varejista de material elétrico                    23</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> 4782201         Comércio varejista de calçados                             22</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> 4744001         Comércio varejista de ferragens e ferramentas              20</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 4</span> 4744099         Comércio varejista de materiais de construção em geral     20</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 5</span> 4930202         Transporte rodoviário de carga, exceto produtos perigo…    16</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 6</span> 4781400         Comércio varejista de artigos do vestuário e acessórios    15</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 7</span> 4723700         Comércio varejista de bebidas                              14</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 8</span> 4712100         Comércio varejista de mercadorias em geral, com predom…    13</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;"> 9</span> 4751201         Comércio varejista especializado de equipamentos e sup…    13</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">10</span> 4755503         Comercio varejista de artigos de cama, mesa e banho        13</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># ℹ 364 more rows</span></span></span>
 <span></span>
 <span><span class="fu">DBI</span><span class="fu">::</span><span class="fu"><a href="https://dbi.r-dbi.org/reference/dbDisconnect.html" class="external-link">dbDisconnect</a></span><span class="op">(</span><span class="fu">dbplyr</span><span class="fu">::</span><span class="fu"><a href="https://dbplyr.tidyverse.org/reference/remote_name.html" class="external-link">remote_con</a></span><span class="op">(</span><span class="va">establishments</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>

@@ -45,7 +45,7 @@ dir.create(file.path(dir, "2026-11"), recursive = TRUE)
 writeLines("example", file.path(dir, "2026-11", "Cnaes.zip"))
 
 cnpj_cache(dir)
-#> Cache directory: /tmp/RtmpkZLm4l/cache192dfe20059
+#> Cache directory: /tmp/RtmpynBU2o/cache184e7199c73b
 #>  source   month zip parquet
 #>    cnpj 2026-11 8 B     0 B
 

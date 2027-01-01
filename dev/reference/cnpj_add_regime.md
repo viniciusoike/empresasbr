@@ -88,8 +88,8 @@ dplyr::tbl(con, "empresas") |>
 #>  4 ISENTO DO IRPJ                     43
 #>  5 IMUNE DE IRPJ                      36
 #>  6 LUCRO ARBITRADO                     7
-#>  7 LUCRO PRESUMIDO/ARBITRADO           4
-#>  8 LUCRO PRESUMIDO/REAL                4
+#>  7 LUCRO PRESUMIDO/REAL                4
+#>  8 LUCRO PRESUMIDO/ARBITRADO           4
 #>  9 IMUNE DE IRPJ; LUCRO PRESUMIDO      3
 #> 10 LUCRO REAL/ARBITRADO                3
 #> 11 ISENTO DO IRPJ; LUCRO PRESUMIDO     2
