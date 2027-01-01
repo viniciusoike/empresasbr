@@ -27,7 +27,8 @@ The labelled columns are \code{cnae_fiscal}, \code{cnae_secundaria} from
 \code{motivo_situacao_cadastral}, \code{pais}, \code{municipio},
 \code{qualificacao_responsavel}, \code{qualificacao_socio},
 \code{qualificacao_representante_legal}, \code{situacao_cadastral}, \code{matriz_filial}
-and \code{porte_empresa}.
+and \code{porte_empresa}. For example, \code{cnae_secundaria} gets its label in
+\code{cnae_secundaria_descricao}.
 
 The function never changes a label that \code{x} already has. It adds the labels
 that are missing, and stops if there are none to add.

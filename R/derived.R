@@ -103,7 +103,8 @@ cnpj_municipios_ibge <- function() {
 #' `motivo_situacao_cadastral`, `pais`, `municipio`,
 #' `qualificacao_responsavel`, `qualificacao_socio`,
 #' `qualificacao_representante_legal`, `situacao_cadastral`, `matriz_filial`
-#' and `porte_empresa`.
+#' and `porte_empresa`. For example, `cnae_secundaria` gets its label in
+#' `cnae_secundaria_descricao`.
 #'
 #' The function never changes a label that `x` already has. It adds the labels
 #' that are missing, and stops if there are none to add.

@@ -194,18 +194,37 @@ test_that("cnpj_add_labels() labels secondary CNAEs", {
     "cnaes",
     data.frame(codigo = "4712100", descricao = "Minimercados")
   )
+  # Two establishments now share the code 4712100.
+  DBI::dbExecute(
+    con,
+    "UPDATE estabelecimentos SET cnae_fiscal_secundaria = '4712100'
+    WHERE cnpj_ordem = '0002'"
+  )
   secondary <- cnpj_cnaes_secundarias(dplyr::tbl(con, "estabelecimentos"))
   result <- secondary |>
     cnpj_add_labels() |>
-    dplyr::arrange(.data$cnae_secundaria) |>
+    dplyr::arrange(.data$cnae_secundaria, .data$cnpj_ordem) |>
     dplyr::collect()
   expect_identical(
     names(result),
     c(colnames(secondary), "cnae_secundaria_descricao")
   )
-  expect_identical(result$cnae_secundaria, c("4712100", "4723700", "6202300"))
+  # The labels keep every row.
+  expect_identical(
+    result[, colnames(secondary)],
+    secondary |>
+      dplyr::arrange(.data$cnae_secundaria, .data$cnpj_ordem) |>
+      dplyr::collect()
+  )
+  expect_identical(
+    result$cnae_secundaria,
+    c("4712100", "4712100", "4723700", "6202300")
+  )
   # The lookup table has only the first code.
-  expect_identical(result$cnae_secundaria_descricao, c("Minimercados", NA, NA))
+  expect_identical(
+    result$cnae_secundaria_descricao,
+    c("Minimercados", "Minimercados", NA, NA)
+  )
 
   counts <- secondary |>
     dplyr::count(.data$cnae_secundaria) |>
