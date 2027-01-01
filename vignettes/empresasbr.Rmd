@@ -274,8 +274,8 @@ Establishments without a company row keep `NA` in the company columns.
 
 ## Duplicated keys
 
-The build drops exact copies and blank rows that share a key. It keeps rows
-with the same key and different values, and warns about them.
+Within each ZIP file, the build drops exact copies and blank rows that share a
+key. It keeps the other rows with the same key, and warns about them.
 `cnpj_duplicates()` returns those rows. In the sample, only `regime_tributario`
 has them. For this table, `month` is the ECF snapshot.
 
@@ -288,12 +288,16 @@ duplicates <- cnpj_duplicates(
 
 duplicates |>
   dplyr::filter(ano == 2020) |>
-  dplyr::select(ano, cnpj, forma_de_tributacao, quantidade_de_escrituracoes) |>
+  dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
   dplyr::arrange(cnpj, forma_de_tributacao) |>
   dplyr::collect()
 
 DBI::dbDisconnect(dbplyr::remote_con(duplicates))
 ```
+
+Some of these rows are equal because they come from two ZIP files. The source
+lists a company with a mixed regime, such as `LUCRO PRESUMIDO/ARBITRADO`, in the
+file of each regime.
 
 `socios` has no key, so `cnpj_duplicates()` does not accept it.
 

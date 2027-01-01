@@ -31,7 +31,7 @@
 #' query <- cnpj_duplicates("regime_tributario", dir = cnpj_example())
 #' query |>
 #'   dplyr::filter(ano == 2020) |>
-#'   dplyr::select(ano, cnpj, forma_de_tributacao, quantidade_de_escrituracoes) |>
+#'   dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
 #'   dplyr::arrange(cnpj, forma_de_tributacao) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
