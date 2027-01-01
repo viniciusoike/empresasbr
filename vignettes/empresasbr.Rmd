@@ -288,7 +288,7 @@ duplicates <- cnpj_duplicates(
 
 duplicates |>
   dplyr::filter(ano == 2020) |>
-  dplyr::select(ano, cnpj, cnpj_da_scp, forma_de_tributacao) |>
+  dplyr::select(ano, cnpj, forma_de_tributacao, quantidade_de_escrituracoes) |>
   dplyr::arrange(cnpj, forma_de_tributacao) |>
   dplyr::collect()
 

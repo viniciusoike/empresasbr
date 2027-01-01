@@ -37,7 +37,9 @@
 #' @examples
 #' con <- cnpj_connect(dir = cnpj_example())
 #' dplyr::tbl(con, "empresas") |>
-#'   dplyr::count(natureza_juridica, sort = TRUE)
+#'   dplyr::count(natureza_juridica, sort = TRUE) |>
+#'   utils::head(5) |>
+#'   dplyr::collect()
 #' DBI::dbDisconnect(con, shutdown = TRUE)
 cnpj_example <- function() {
   return(system.file("example", package = "empresasbr", mustWork = TRUE))
