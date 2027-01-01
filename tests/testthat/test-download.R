@@ -307,6 +307,30 @@ test_that("an invalid empresasbr.cache_dir option is rejected", {
   expect_snapshot(error = TRUE, cnpj_cache_dir())
 })
 
+test_that("a damaged ZIP in a path with a tilde is replaced", {
+  home <- local_home()
+  mock_source()
+  mock_curl(full_size)
+  damaged <- listed_zip("Cnaes.zip")
+  damaged[-(1:4)] <- as.raw(0)
+  # The brackets also match `data1`, which must keep its file.
+  for (folder in c("data[1]", "data1")) {
+    dir.create(file.path(home, folder, "2026-09"), recursive = TRUE)
+  }
+  path <- file.path(home, "data[1]", "2026-09", "Cnaes.zip")
+  neighbor <- file.path(home, "data1", "2026-09", "Cnaes.zip")
+  writeBin(damaged, neighbor)
+
+  withr::local_options(empresasbr.cache_dir = "~/data[1]")
+  for (dir in list("~/data[1]", NULL)) {
+    writeBin(damaged, path)
+    messages <- capture_messages(cnpj_download(tables = "cnaes", dir = dir))
+    expect_match(messages, "damaged ZIP", all = FALSE)
+    expect_identical(file_bytes(path), listed_zip("Cnaes.zip"))
+    expect_identical(file_bytes(neighbor), damaged)
+  }
+})
+
 test_that("incomplete files resume on the next attempt", {
   calls <- mock_curl(function(call, file) {
     size <- full_size(call, file)

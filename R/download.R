@@ -150,7 +150,8 @@ cnpj_delete_files <- function(path, reason, call = parent.frame()) {
   cli::cli_alert_info(
     "{.file {basename(path)}}: {reason}; deleting the local {cli::qty(path)}cop{?y/ies}."
   )
-  unlink(path, expand = FALSE)
+  # unlink() does not expand `~` when `expand = FALSE`.
+  unlink(path.expand(path), expand = FALSE)
   kept <- path[file.exists(path)]
   if (length(kept) > 0L) {
     cli::cli_abort(
