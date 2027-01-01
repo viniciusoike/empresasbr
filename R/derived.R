@@ -514,9 +514,9 @@ cnpj_cnaes_secundarias <- function(x) {
 #' labels would repeat establishments. The error names the table and the code.
 #'
 #' [cnpj_add_simples()] and [cnpj_add_regime()] also work on the result, if the
-#' tables that they need are built. Without these tables, or with an incomplete
-#' build of them, the function still returns the establishments. If their files
-#' are damaged, it also gives a warning.
+#' tables that they need are built. The tax regime comes from the ECF snapshot
+#' that `ecf` selects. Without these tables, or with an incomplete build of them,
+#' the function still returns the establishments.
 #'
 #' The table holds its own connection open. Disconnect it after collecting the
 #' results with `DBI::dbDisconnect(dbplyr::remote_con(query))`.
@@ -535,6 +535,15 @@ cnpj_cnaes_secundarias <- function(x) {
 #'   ) |>
 #'   dplyr::select(cnpj, razao_social, municipio_descricao) |>
 #'   dplyr::arrange(cnpj) |>
+#'   dplyr::collect()
+#'
+#' # Add the Simples option and the tax regime of 2024.
+#' query |>
+#'   cnpj_add_simples() |>
+#'   cnpj_add_regime(2024) |>
+#'   dplyr::count(opcao_simples, regime_tributario) |>
+#'   dplyr::arrange(dplyr::desc(n)) |>
+#'   utils::head(5) |>
 #'   dplyr::collect()
 #' DBI::dbDisconnect(dbplyr::remote_con(query))
 cnpj_estabelecimentos_full <- function(
@@ -594,9 +603,16 @@ cnpj_open_company_tables <- function(
   }
   open_or_warn <- function(code, tables) {
     return(tryCatch(code, error = function(err) {
+      # The other lines of a DuckDB error show the SQL of the view.
+      reason <- strsplit(conditionMessage(err), "\n", fixed = TRUE)[[1]][[1]]
       cli::cli_warn(
-        "Left out {.val {tables}}, because the files could not be read.",
-        parent = err,
+        c(
+          "Left out {.val {tables}}, because the files could not be read.",
+          x = "{reason}",
+          i = if (is.null(base_url)) {
+            "Run {.fn cnpj_build} for {cli::qty(tables)}{?this table/these tables} to replace the damaged files."
+          }
+        ),
         call = call
       )
     }))

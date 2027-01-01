@@ -1605,7 +1605,12 @@ test_that("damaged Simples or ECF files do not stop the full table", {
   for (case in names(damage)) {
     dir <- local_regime_build()
     damage[[case]](dir)
-    expect_warning(query <- open_full(dir = dir), "Left out", info = case)
+    warning <- expect_warning(query <- open_full(dir = dir), info = case)
+    message <- conditionMessage(warning)
+    expect_match(message, "Left out", fixed = TRUE, info = case)
+    expect_match(message, "cnpj_build", fixed = TRUE, info = case)
+    # The SQL of the package means nothing to a user.
+    expect_no_match(message, "CREATE VIEW", fixed = TRUE, info = case)
     expect_identical(nrow(dplyr::collect(query)), 1L, info = case)
     if (case != "simples file") {
       expect_error(open_full(dir = dir, ecf = "2026-12"), info = case)

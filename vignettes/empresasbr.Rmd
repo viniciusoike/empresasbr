@@ -208,7 +208,8 @@ on tables from `cnpj_tbl()` and `cnpj_connect()` when the lookups are built.
 
 `cnpj_add_simples()` adds `opcao_simples` and `opcao_mei`, which are `S` or
 `N`. `cnpj_add_regime()` adds `regime_tributario`, the tax regime of the company
-in one year. Both work on any lazy table with `cnpj_basico`.
+in one year. Both work on lazy tables with `cnpj_basico` from `cnpj_connect()` and
+`cnpj_estabelecimentos_full()`.
 
 They need three more tables. `simples` is part of each month.
 `regime_tributario` and `imunes_isentas` come from the ECF, the annual income
