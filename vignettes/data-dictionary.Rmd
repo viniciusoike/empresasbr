@@ -135,8 +135,8 @@ One row per company, year, SCP and tax regime in each source file. The regime
 is the one declared in the ECF, the annual income tax return. The table covers
 lucro real, lucro presumido and lucro arbitrado, with one source file each.
 
-`cnpj` is the full CNPJ with punctuation, as in `00.000.000/0000-00`. Its
-first eight digits match `cnpj_basico` in the other tables. `cnpj_da_scp` is
+`cnpj` is the full CNPJ with punctuation, as in `00.000.000/0000-00`. Without the
+punctuation, its first eight characters match `cnpj_basico` in the other tables. `cnpj_da_scp` is
 the CNPJ of the SCP, a silent partnership run by the company. The source
 publishes it without leading zeros. It is `0` when the return is for the
 company itself.
