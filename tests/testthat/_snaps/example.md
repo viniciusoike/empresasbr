@@ -1,4 +1,4 @@
-# cnpj_build() and cnpj_download() refuse the example folder
+# functions that write or delete refuse the example folder
 
     Code
       cnpj_build(tables = "motivos")

@@ -216,10 +216,12 @@ test_that("the example is small and its paths are short", {
   )
 })
 
-test_that("cnpj_build() and cnpj_download() refuse the example folder", {
-  # Without this, a missing check would let cnpj_download() use the network.
+test_that("functions that write or delete refuse the example folder", {
+  # Without these, a missing check would let cnpj_download() use the network and
+  # cnpj_cache_clear() delete the sample.
   local_mocked_bindings(
-    cnpj_list_files = function(...) stop("The download was not refused.")
+    cnpj_list_files = function(...) stop("The download was not refused."),
+    cnpj_lock = function(...) stop("The build or deletion was not refused.")
   )
   example <- cnpj_example()
   withr::local_dir(dirname(example))
@@ -251,12 +253,20 @@ test_that("cnpj_build() and cnpj_download() refuse the example folder", {
       class = "empresasbr_example_dir",
       info = dir
     )
+    for (what in c("all", "zip")) {
+      expect_error(
+        cnpj_cache_clear("all", what = what, dir = dir),
+        class = "empresasbr_example_dir",
+        info = paste(what, dir)
+      )
+    }
   }
   withr::local_options(empresasbr.cache_dir = example)
   expect_error(
     cnpj_build(tables = "motivos"),
     class = "empresasbr_example_dir"
   )
+  expect_error(cnpj_cache_clear("all"), class = "empresasbr_example_dir")
   expect_identical(parquet_state(example), before)
   expect_snapshot(cnpj_build(tables = "motivos"), error = TRUE)
 })

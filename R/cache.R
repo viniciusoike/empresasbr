@@ -158,6 +158,7 @@ cnpj_cache_clear <- function(
   cnpj_check_clear(month, what, source)
   # unlink() does not expand `~` when `expand = FALSE`.
   dir <- path.expand(cnpj_check_dir(dir))
+  cnpj_check_not_example(dir)
   if (is.null(source)) {
     source <- if (month == "all") names(empresasbr_source$sources) else "cnpj"
   }

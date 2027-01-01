@@ -43,8 +43,9 @@ has a partner's initials or looks like the name of a person.
 
 \code{Motivos.zip} is the only source file in the sample. To try \code{\link[=cnpj_build]{cnpj_build()}},
 copy it and \code{files.csv} to a \code{2026-11} folder in a directory of your own and
-select \code{tables = "motivos"}. \code{\link[=cnpj_build]{cnpj_build()}} and \code{\link[=cnpj_download]{cnpj_download()}} stop if \code{dir}
-is the example directory, because they write files.
+select \code{tables = "motivos"}. \code{\link[=cnpj_build]{cnpj_build()}}, \code{\link[=cnpj_download]{cnpj_download()}} and
+\code{\link[=cnpj_cache_clear]{cnpj_cache_clear()}} stop if \code{dir} is the example directory, because they write
+or delete files.
 }
 
 \examples{

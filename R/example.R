@@ -28,8 +28,9 @@
 #' @section Building from the example:
 #' `Motivos.zip` is the only source file in the sample. To try [cnpj_build()],
 #' copy it and `files.csv` to a `2026-11` folder in a directory of your own and
-#' select `tables = "motivos"`. [cnpj_build()] and [cnpj_download()] stop if `dir`
-#' is the example directory, because they write files.
+#' select `tables = "motivos"`. [cnpj_build()], [cnpj_download()] and
+#' [cnpj_cache_clear()] stop if `dir` is the example directory, because they write
+#' or delete files.
 #'
 #' @return The path of the example directory, as a string.
 #' @export
@@ -42,9 +43,10 @@ cnpj_example <- function() {
   return(system.file("example", package = "empresasbr", mustWork = TRUE))
 }
 
-# Stops if a function would write to the example directory, which belongs to the
-# installed package. Paths are resolved first, so links and relative paths to
-# the directory, and folders inside it, are found too.
+# Stops if a function would write to the example directory or delete from it,
+# because it belongs to the installed package. Paths are resolved first, so
+# links and relative paths to the directory, and folders inside it, are found
+# too.
 cnpj_check_not_example <- function(dir, call = parent.frame()) {
   example <- system.file("example", package = "empresasbr")
   if (!nzchar(example)) {
