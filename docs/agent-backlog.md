@@ -10,9 +10,9 @@ label is removed.
 
 Release 0.1.0 covers the CNPJ registry and ships on r-universe: entries 13
 to 17, in the `0.1.0` milestone. Release 0.2.0 adds Simples and the ECF tax
-regime, then goes to CRAN: entries 3 to 7 and 18 to 23, in the `0.2.0`
-milestone. Release 0.3.0 adds public Parquet hosting: entries 8 to 12, in the
-`0.3.0` milestone. Decided on 2026-12-07; hosting moved to 0.3.0 on 2026-12-31.
+regime, then goes to CRAN: entries 3 to 7 and 18 to 25, in the `0.2.0`
+milestone. Release 0.3.0 adds public Parquet hosting: entries 8 to 12 and 26, in
+the `0.3.0` milestone. Decided on 2026-12-07; hosting moved to 0.3.0 on 2026-12-31.
 
 The spec stage refines each entry against `main` on the day of work, so the
 acceptance criteria below are a starting point.
@@ -340,3 +340,13 @@ Label: `agent-ready`. Depends on: none.
 - Acceptance: `cnpj_add_labels()` adds `cnae_secundaria_descricao` to the result
   of `cnpj_cnaes_secundarias()`, without changing the number of rows.
 - Out of scope: labels inside `cnae_fiscal_secundaria`.
+
+### 26. Stop only the queries that need a missing Parquet file (#109)
+
+Label: none yet. Depends on: none. For after 0.2.0.
+
+- Acceptance: `cnpj_tbl()` stops only if a file of a table that it needs is
+  missing, and the error names the table and suggests `cnpj_build()`.
+- Acceptance: the spec decides what `cnpj_connect()` and
+  `cnpj_estabelecimentos_full()` do with tables that they can leave out.
+- Out of scope: remote reads, which do not check that the files exist.

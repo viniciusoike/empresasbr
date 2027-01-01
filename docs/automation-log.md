@@ -384,3 +384,16 @@ the output of each example showed that the vignette was wrong about exact copies
 Went wrong: a new test used the same path for `dir` and for the option, so it
 could not tell them apart. Sol found it.
 Protocol change: none.
+
+## #104 and #105 Company tax tables and secondary CNAE labels (2027-01-01)
+
+Stages: Opus 5.6 wrote the specs, the tests and the code. Specs 06:46 UTC, PRs
+#107 and #108 opened 06:50, last fixes 07:18 and 07:22, both merged 15:33.
+Review rounds: Sonnet 5.6 tested both branches together as a user; Sol reviewed
+each PR once. Sol had five P1 findings: four fixed, and one moved to #109 because
+`main` already behaved that way.
+Vinicius touches: asked for the plan, the merges and #109.
+Went well: the user test led to a clearer warning about damaged files.
+Went wrong: the first version of that warning named a tax table that was
+connected, and a label test could not notice lost rows. Sol found both.
+Protocol change: none.
