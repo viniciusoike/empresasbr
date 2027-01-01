@@ -16,6 +16,9 @@
   read tables whose build stopped before the last file.
 * Added `cnpj_cache()` to list the months and ECF snapshots on disk with their
   sizes, and `cnpj_cache_clear()` to delete them (#91).
+* Added the `ecf` argument to `cnpj_estabelecimentos_full()`, which now also
+  connects the tables of `cnpj_add_simples()` and `cnpj_add_regime()` when they
+  are built (#104).
 * Fixed `cnpj_download()` to delete and download again files that are not ZIP
   files, damaged ZIP files and older versions of the same size.
 * Fixed `cnpj_download()` to apply `max_tries` to the requests for the source

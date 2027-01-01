@@ -4,7 +4,12 @@
 \alias{cnpj_estabelecimentos_full}
 \title{Query establishments with company data and labels}
 \usage{
-cnpj_estabelecimentos_full(month = "latest", dir = NULL, base_url = NULL)
+cnpj_estabelecimentos_full(
+  month = "latest",
+  dir = NULL,
+  base_url = NULL,
+  ecf = NULL
+)
 }
 \arguments{
 \item{month}{A month in \code{YYYY-MM} format. \code{"latest"} selects the most recent
@@ -17,6 +22,11 @@ read.}
 
 \item{base_url}{Optional HTTP(S) URL of a published build root. When given,
 \code{dir} is not used.}
+
+\item{ecf}{ECF snapshot to open with the month, in \code{YYYY-MM} format. For
+local builds, \code{NULL} opens the most recent snapshot if there is one, and
+\code{"latest"} stops if there is none. For remote builds, \code{NULL} opens no
+snapshot, and \code{"latest"} is not accepted.}
 }
 \value{
 A lazy \code{tbl_sql}.
@@ -35,6 +45,11 @@ the month. It stops if one of them is missing or its build did not finish. It
 also stops if a lookup table has a code in more than one row, because the
 labels would repeat establishments. The error names the table and the code.
 
+\code{\link[=cnpj_add_simples]{cnpj_add_simples()}} and \code{\link[=cnpj_add_regime]{cnpj_add_regime()}} also work on the result, if the
+tables that they need are built. The tax regime comes from the ECF snapshot
+that \code{ecf} selects. Without these tables, or with an incomplete build of them,
+the function still returns the establishments.
+
 The table holds its own connection open. Disconnect it after collecting the
 results with \code{DBI::dbDisconnect(dbplyr::remote_con(query))}.
 }
@@ -48,6 +63,15 @@ query |>
   ) |>
   dplyr::select(cnpj, razao_social, municipio_descricao) |>
   dplyr::arrange(cnpj) |>
+  dplyr::collect()
+
+# Add the Simples option and the tax regime of 2024.
+query |>
+  cnpj_add_simples() |>
+  cnpj_add_regime(2024) |>
+  dplyr::count(opcao_simples, regime_tributario) |>
+  dplyr::arrange(dplyr::desc(n)) |>
+  utils::head(5) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
 }

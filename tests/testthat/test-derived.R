@@ -1488,3 +1488,151 @@ test_that("cnpj_estabelecimentos_full() stops at a repeated lookup code", {
     absent = c("023", others)
   )
 })
+
+# Helpers on cnpj_estabelecimentos_full() ---------------------------------------
+
+open_full <- function(..., env = parent.frame()) {
+  query <- cnpj_estabelecimentos_full(...)
+  withr::defer(
+    DBI::dbDisconnect(dbplyr::remote_con(query), shutdown = TRUE),
+    envir = env
+  )
+  return(query)
+}
+
+# Changes the rows of `table` in the manifest of a month or snapshot.
+edit_manifest <- function(period_dir, table, edit) {
+  path <- file.path(period_dir, "parquet", "manifest.csv")
+  manifest <- utils::read.csv(path)
+  utils::write.csv(
+    edit(manifest, manifest$table == table),
+    path,
+    row.names = FALSE
+  )
+  return(invisible(path))
+}
+
+mark_incomplete <- function(manifest, rows) {
+  manifest$table_complete[rows] <- FALSE
+  return(manifest)
+}
+
+drop_rows <- function(manifest, rows) manifest[!rows, ]
+
+test_that("Simples and the tax regime are added to the full table", {
+  dir <- local_regime_build()
+  con <- cnpj_connect("2026-09", dir = dir)
+  withr::defer(DBI::dbDisconnect(con, shutdown = TRUE))
+  expected <- dplyr::tbl(con, "estabelecimentos") |>
+    cnpj_add_simples() |>
+    add_regime(2023) |>
+    dplyr::select("opcao_simples", "opcao_mei", "regime_tributario") |>
+    dplyr::collect()
+  expect_false(anyNA(expected))
+  # The same table, made from the separate helpers.
+  joined <- dplyr::tbl(con, "estabelecimentos") |>
+    dplyr::left_join(dplyr::tbl(con, "empresas"), by = "cnpj_basico") |>
+    cnpj_add_cnpj() |>
+    cnpj_add_ibge() |>
+    cnpj_add_labels() |>
+    dplyr::collect()
+
+  local_published_build(dir)
+  queries <- list(
+    local = open_full("2026-09", dir = dir),
+    snapshot = open_full("2026-09", dir = dir, ecf = "2026-12"),
+    published = open_full(
+      "2026-09",
+      base_url = published_url,
+      ecf = "2026-12"
+    )
+  )
+  for (case in names(queries)) {
+    full <- dplyr::collect(queries[[case]])
+    expect_identical(full, joined, info = case)
+    result <- queries[[case]] |>
+      cnpj_add_simples() |>
+      add_regime(2023) |>
+      dplyr::collect()
+    expect_identical(result[names(expected)], expected, info = case)
+    expect_identical(result[names(full)], full, info = case)
+    expect_false(any(names(expected) %in% names(full)), info = case)
+  }
+})
+
+test_that("the full table does not need Simples or the ECF tables", {
+  for (edit in list(drop_rows, mark_incomplete)) {
+    dir <- local_regime_build()
+    edit_manifest(file.path(dir, "2026-09"), "simples", edit)
+    edit_manifest(file.path(dir, "ecf", "2026-12"), "imunes_isentas", edit)
+    expect_no_warning(query <- open_full(dir = dir))
+    expect_identical(nrow(dplyr::collect(query)), 1L)
+    message <- error_text(cnpj_add_simples(query))
+    expect_match(message, "simples", fixed = TRUE)
+    expect_match(message, "cnpj_estabelecimentos_full", fixed = TRUE)
+    expect_match(error_text(cnpj_add_regime(query, 2024)), "imunes_isentas")
+  }
+
+  # No snapshot at all.
+  unlink(file.path(dir, "ecf"), recursive = TRUE)
+  expect_no_warning(query <- open_full(dir = dir))
+  expect_identical(nrow(dplyr::collect(query)), 1L)
+  expect_error(open_full(dir = dir, ecf = "2026-12"), "manifest")
+  expect_error(open_full(dir = dir, ecf = "latest"), "snapshot")
+})
+
+test_that("a published full table opens the ECF tables only with `ecf`", {
+  dir <- local_regime_build()
+  local_published_build(dir)
+  query <- open_full("2026-09", base_url = published_url)
+  expect_identical(dplyr::pull(cnpj_add_simples(query), "opcao_simples"), "S")
+  message <- error_text(cnpj_add_regime(query, 2024))
+  expect_match(message, "`ecf`", fixed = TRUE)
+})
+
+test_that("damaged Simples or ECF files do not stop the full table", {
+  damage <- list(
+    "ecf manifest" = function(dir) {
+      writeLines("damaged", file.path(dir, "ecf/2026-12/parquet/manifest.csv"))
+    },
+    "ecf file" = function(dir) {
+      files <- list.files(
+        file.path(dir, "ecf/2026-12/parquet/regime_tributario"),
+        full.names = TRUE
+      )
+      writeLines("damaged", files[[1]])
+    },
+    "simples file" = function(dir) {
+      files <- list.files(
+        file.path(dir, "2026-09/parquet/simples"),
+        full.names = TRUE
+      )
+      writeLines("damaged", files[[1]])
+    }
+  )
+  for (case in names(damage)) {
+    dir <- local_regime_build()
+    damage[[case]](dir)
+    warning <- expect_warning(query <- open_full(dir = dir), info = case)
+    message <- conditionMessage(warning)
+    expect_match(message, "Left out", fixed = TRUE, info = case)
+    expect_match(message, "cnpj_build", fixed = TRUE, info = case)
+    # The SQL of the package means nothing to a user.
+    expect_no_match(message, "CREATE VIEW", fixed = TRUE, info = case)
+    # The warning names the tables that are not on the connection, and no other.
+    tables <- c("simples", "regime_tributario", "imunes_isentas")
+    opened <- tables %in% DBI::dbListTables(dbplyr::remote_con(query))
+    named <- vapply(
+      paste0("\"", tables, "\""),
+      grepl,
+      logical(1),
+      x = strsplit(message, "\n")[[1]][[1]],
+      fixed = TRUE
+    )
+    expect_identical(unname(named), !opened, info = case)
+    expect_identical(nrow(dplyr::collect(query)), 1L, info = case)
+    if (case != "simples file") {
+      expect_error(open_full(dir = dir, ecf = "2026-12"), info = case)
+    }
+  }
+})

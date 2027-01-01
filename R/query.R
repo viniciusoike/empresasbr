@@ -72,12 +72,7 @@ cnpj_connect <- function(
   ecf = NULL
 ) {
   files <- cnpj_query_files(month, dir, base_url)
-  if (is.null(ecf) && is.null(base_url)) {
-    root <- cnpj_source_root("ecf", cnpj_check_dir(dir))
-    if (length(cnpj_local_months(root, "parquet/manifest.csv")) > 0L) {
-      ecf <- "latest"
-    }
-  }
+  ecf <- cnpj_ecf_snapshot(ecf, dir, base_url)
   if (!is.null(ecf)) {
     files <- rbind(
       files,
@@ -101,6 +96,18 @@ cnpj_connect <- function(
     ))
   }
   return(cnpj_connect_files(files[!files$incomplete, , drop = FALSE]))
+}
+
+# The snapshot to open for the `ecf` argument, or `NULL` for none. Local builds
+# open the most recent one by default.
+cnpj_ecf_snapshot <- function(ecf, dir, base_url) {
+  if (is.null(ecf) && is.null(base_url)) {
+    root <- cnpj_source_root("ecf", cnpj_check_dir(dir))
+    if (length(cnpj_local_months(root, "parquet/manifest.csv")) > 0L) {
+      return("latest")
+    }
+  }
+  return(ecf)
 }
 
 # The advice to finish incomplete tables of a local build. Monthly and ECF tables
@@ -132,7 +139,13 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
   con <- DBI::dbConnect(suppressMessages(duckdb::duckdb()))
   ready <- FALSE
   on.exit(if (!ready) DBI::dbDisconnect(con, shutdown = TRUE))
+  cnpj_create_views(con, files, call = call)
+  ready <- TRUE
+  return(con)
+}
 
+# Creates one view per table of `files` on the connection.
+cnpj_create_views <- function(con, files, call = parent.frame()) {
   remote <- grepl("^https?://", files$path)
   if (any(remote)) {
     cnpj_load_httpfs(con, call = call)
@@ -157,8 +170,7 @@ cnpj_connect_files <- function(files, call = parent.frame()) {
     )
     DBI::dbExecute(con, sql)
   }
-  ready <- TRUE
-  return(con)
+  return(invisible(con))
 }
 
 # Escapes the local paths that have glob characters. `paths` must come from
