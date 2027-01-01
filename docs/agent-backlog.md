@@ -286,7 +286,7 @@ and keeps them small. Add `cnpj_cache()` and `cnpj_cache_clear()`, modelled on
 
 ### 21. Prepare the 0.2.0 release (#94)
 
-Label: `agent-ready`. Depends on: 19, 20, 22.
+Label: `agent-ready`. Depends on: 19, 20, 22, 24, 25.
 
 - Acceptance: `DESCRIPTION` has version `0.2.0`, explains CNPJ, names Simples
   Nacional and the ECF tax regime, and asks for R 4.2.0, which current duckdb
@@ -322,3 +322,21 @@ Label: `needs-vinicius`. Depends on: 21.
 - Submit with `devtools::submit_cran()` and confirm by email.
 - After acceptance, tag `v0.2.0`, create the GitHub release and check that
   r-universe serves it.
+
+### 24. Simples and tax regime on `cnpj_estabelecimentos_full()` (#104)
+
+Label: `agent-ready`. Depends on: none.
+
+- Acceptance: `cnpj_add_simples()` and `cnpj_add_regime()` work on the result of
+  `cnpj_estabelecimentos_full()` when their tables are built.
+- Acceptance: `cnpj_estabelecimentos_full()` still works without these tables,
+  and its columns and rows do not change.
+- Out of scope: adding the Simples or regime columns by default.
+
+### 25. Label secondary CNAEs (#105)
+
+Label: `agent-ready`. Depends on: none.
+
+- Acceptance: `cnpj_add_labels()` adds `cnae_secundaria_descricao` to the result
+  of `cnpj_cnaes_secundarias()`, without changing the number of rows.
+- Out of scope: labels inside `cnae_fiscal_secundaria`.

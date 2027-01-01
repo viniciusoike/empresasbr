@@ -328,3 +328,59 @@ but the conversion had stored wrong values. PR #78 had fixed the same folder
 names in queries, and nobody checked the other reads.
 Protocol change: a fix to a DuckDB option or to path handling checks every
 DuckDB read in the package in the same issue. Adopted on 2026-12-28.
+
+## #92 Check on R-devel and the previous R release (2027-01-01)
+
+Stages: Opus 5.6 wrote the workflow; no test stage. Spec 2026-12-31 21:06 UTC,
+PR #96 opened 21:06, merged 2027-01-01 01:08.
+Review rounds: Fable 5.2 (no P0 or P1), because Sol was out of usage.
+Vinicius touches: approved the issue and asked for the merge.
+Went well: the new jobs check the PDF and HTML manuals, and the macOS run on
+demand passed.
+Went wrong: the PR first said that R-devel would get binary packages. duckdb
+compiles there, so a run without a cache takes about 70 minutes. With the cache
+it takes about 4.
+Protocol change: none.
+
+## #91 List and clear the cache (2027-01-01)
+
+Stages: Opus 5.6 wrote the tests and the code, and Sonnet 5.6 checked the first
+version. Spec 2026-12-31 21:06 UTC, tests 21:10, implementation 21:22, PR #98
+opened 21:50, last fix 22:44, merged 2027-01-01 01:08.
+Review rounds: Sonnet 5.6 once; Fable 5.2 once, with two P1 findings, both fixed.
+Vinicius touches: approved the issue and asked for the merge.
+Went well: the review found that `what = "zip"` could delete ZIPs that a stopped
+build still needed.
+Went wrong: two tests failed only on Windows, where filelock keeps its file open
+after a refused lock.
+Protocol change: none.
+
+## #90 Bundle an example month and add cnpj_example() (2027-01-01)
+
+Stages: same models. Spec 2026-12-31 21:06 UTC, tests 21:10, implementation
+22:03, PR #99 opened 22:29, last sample 2027-01-01 00:51, merged 04:38 with a
+squash, so that earlier samples stay out of `main`.
+Review rounds: Fable 5.2 compared the sample with the full files (round 1) and
+reviewed PR #99 (one P1); Sonnet 5.6 tested the installed package.
+Vinicius touches: approved the privacy rules and the download; kept `bairro` and
+the list of excluded companies; approved the rows; asked for the merge.
+Went well: comparing the sample with the real partner names found initials that
+a reading of the company names had missed.
+Went wrong: each privacy rule based on the partner files missed former owners.
+The final rule allows only known short words in the names of private companies.
+A usage limit stopped the implementer once.
+Protocol change: none.
+
+## #93, #100 and #101 Run the examples and fix two bugs (2027-01-01)
+
+Stages: Opus 5.6 for all three. The orchestrator fixed #100 and #101, tests
+first. Specs 04:38 UTC, PR #102 opened 04:41, PR #103 opened 04:51, both merged
+06:00.
+Review rounds: Sol on PR #102 (three P1 findings on the tests and the PR text,
+all fixed); skipped on PR #103, which changes only documentation.
+Vinicius touches: asked for the user test and for the merges.
+Went well: Sonnet 5.6 tested `main` as a new user and found #104 and #105. Reading
+the output of each example showed that the vignette was wrong about exact copies.
+Went wrong: a new test used the same path for `dir` and for the option, so it
+could not tell them apart. Sol found it.
+Protocol change: none.
