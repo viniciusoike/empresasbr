@@ -225,13 +225,19 @@ test_that("cnpj_build() and cnpj_download() refuse the example folder", {
   withr::local_dir(dirname(example))
   link <- withr::local_tempfile()
   linked <- suppressWarnings(file.symlink(example, link))
+  dangling <- withr::local_tempfile()
+  if (linked) {
+    file.symlink(file.path(example, "missing"), dangling)
+  }
   dirs <- c(
     example,
     basename(example),
     file.path(example, "..", basename(example)),
     file.path(example, example_month),
     file.path(example, "new", "folder"),
-    if (linked) link
+    file.path("missing", "..", basename(example)),
+    file.path(example, "..", "missing", "..", basename(example), "new"),
+    if (linked) c(link, dangling)
   )
   before <- parquet_state(example)
   for (dir in dirs) {

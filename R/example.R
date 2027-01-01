@@ -50,14 +50,9 @@ cnpj_check_not_example <- function(dir, call = parent.frame()) {
   if (!nzchar(example)) {
     return(invisible(dir))
   }
-  # normalizePath() resolves only paths that exist.
-  existing <- path.expand(dir)
-  while (!file.exists(existing) && dirname(existing) != existing) {
-    existing <- dirname(existing)
-  }
-  existing <- normalizePath(existing, winslash = "/")
+  resolved <- cnpj_resolve_path(path.expand(dir))
   example <- normalizePath(example, winslash = "/")
-  if (startsWith(paste0(existing, "/"), paste0(example, "/"))) {
+  if (startsWith(paste0(resolved, "/"), paste0(example, "/"))) {
     cli::cli_abort(
       c(
         "{.arg dir} cannot be the example data of the package.",
@@ -68,4 +63,32 @@ cnpj_check_not_example <- function(dir, call = parent.frame()) {
     )
   }
   return(invisible(dir))
+}
+
+# normalizePath() resolves only paths that exist. This also resolves folders
+# that a function would create, and links to them.
+cnpj_resolve_path <- function(path) {
+  if (file.exists(path)) {
+    return(normalizePath(path, winslash = "/"))
+  }
+  parent <- dirname(path)
+  if (parent == path) {
+    return(path)
+  }
+  target <- Sys.readlink(path)
+  if (!is.na(target) && nzchar(target)) {
+    is_absolute <- grepl("^(/|[A-Za-z]:)", target)
+    return(cnpj_resolve_path(
+      if (is_absolute) target else file.path(parent, target)
+    ))
+  }
+  parent <- cnpj_resolve_path(parent)
+  resolved <- switch(
+    basename(path),
+    ".." = dirname(parent),
+    "." = parent,
+    file.path(parent, basename(path))
+  )
+  # Without a missing folder and its `..`, the path may exist.
+  return(if (resolved == path) path else cnpj_resolve_path(resolved))
 }
