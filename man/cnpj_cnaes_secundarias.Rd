@@ -8,7 +8,8 @@ cnpj_cnaes_secundarias(x)
 }
 \arguments{
 \item{x}{A lazy table of \code{estabelecimentos} from \code{\link[=cnpj_tbl]{cnpj_tbl()}} or
-\code{\link[=cnpj_connect]{cnpj_connect()}}. Filter it first to split only the rows you need.}
+\code{\link[=cnpj_connect]{cnpj_connect()}}, or the result of \code{\link[=cnpj_estabelecimentos_full]{cnpj_estabelecimentos_full()}}. Filter it
+first to split only the rows you need.}
 }
 \value{
 A lazy table with the columns \code{cnpj_basico}, \code{cnpj_ordem},
@@ -17,14 +18,17 @@ A lazy table with the columns \code{cnpj_basico}, \code{cnpj_ordem},
 \description{
 Splits the comma-separated \code{cnae_fiscal_secundaria} column into one row per
 establishment and secondary CNAE. Establishments without secondary CNAEs do
-not appear in the result.
+not appear in the result. \code{\link[=cnpj_add_labels]{cnpj_add_labels()}} adds the label of each code as
+\code{cnae_secundaria_descricao}.
 }
 \examples{
 query <- cnpj_tbl("estabelecimentos", dir = cnpj_example())
 query |>
   dplyr::filter(uf == "AC") |>
   cnpj_cnaes_secundarias() |>
-  dplyr::count(cnae_secundaria, sort = TRUE) |>
+  dplyr::count(cnae_secundaria) |>
+  cnpj_add_labels() |>
+  dplyr::arrange(dplyr::desc(n), cnae_secundaria) |>
   utils::head(5) |>
   dplyr::collect()
 DBI::dbDisconnect(dbplyr::remote_con(query))
