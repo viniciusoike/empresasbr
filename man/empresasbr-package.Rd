@@ -8,7 +8,7 @@
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Downloads the open CNPJ company registry published by the Brazilian Federal Revenue Service (Receita Federal) at \url{https://arquivos.receitafederal.gov.br/}, converts it to 'Parquet' with 'DuckDB', and exposes it as lazy 'dplyr' tables.
+Downloads the open registry of Brazilian companies published by the Federal Revenue Service (Receita Federal) at \url{https://arquivos.receitafederal.gov.br/}, converts it to 'Parquet' files with 'DuckDB', and exposes it as lazy 'dplyr' tables. The registry lists every company by its CNPJ (Cadastro Nacional da Pessoa Jurídica), the national identification number of legal entities. Also covers the companies that opted for Simples Nacional, a simplified tax regime for small businesses, and the tax regime that other companies declare in the ECF (Escrituração Contábil Fiscal), their annual income tax return.
 }
 \seealso{
 Useful links:

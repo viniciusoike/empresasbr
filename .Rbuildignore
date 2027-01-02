@@ -22,3 +22,5 @@
 ^Meta$
 ^\.git$
 ^\.gitattributes$
+^cran-comments\.md$
+^CRAN-SUBMISSION$
