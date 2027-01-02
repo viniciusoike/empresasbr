@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">empresasbr</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.1.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.2.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -34,9 +34,53 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/viniciusoike/empresasbr/blob/v0.1.0/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/viniciusoike/empresasbr/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.2.0" id="empresasbr-020">empresasbr 0.2.0<a class="anchor" aria-label="anchor" href="#empresasbr-020"></a></h2>
+<p>This is the first version on CRAN.</p>
+<div class="section level3">
+<h3 id="upgrading-from-0-2-0">Upgrading from 0.1.0<a class="anchor" aria-label="anchor" href="#upgrading-from-0-2-0"></a></h3>
+<ul><li>Files built with 0.1.0 still work, but queries cannot tell if a build of 0.1.0 stopped before the last file. Run <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> again on the same months and tables while you have the ZIPs. It keeps the finished files, builds the missing ones and records whether each table is complete.</li>
+<li>Use <code>cnpj_build(overwrite = TRUE)</code> if a folder in the path of the files has a name like <code>uf=SP</code>, or if you built a ZIP that the source later replaced by one of the same size. Otherwise the build keeps the old Parquet files.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="fixes-that-can-change-results-0-2-0">Fixes that can change results<a class="anchor" aria-label="anchor" href="#fixes-that-can-change-results-0-2-0"></a></h3>
+<ul><li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> reading folder names like <code>uf=SP</code> in the path as column values, which could replace source values, drop rows or stop the build (<a href="https://github.com/viniciusoike/empresasbr/issues/85" class="external-link">#85</a>).</li>
+<li>Fixed the extra column in queries when a folder in the path had a name like <code>ano=2026</code>.</li>
+<li>Fixed queries that read a sibling folder when the path had <code>*</code>, <code>?</code> or <code>[</code>. The same problem affected the duplicated-key check of <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> (<a href="https://github.com/viniciusoike/empresasbr/issues/80" class="external-link">#80</a>) and the counts that it writes to the manifest (<a href="https://github.com/viniciusoike/empresasbr/issues/86" class="external-link">#86</a>).</li>
+<li>Fixed queries of a relative <code>dir</code>, which read another folder or failed after the working directory changed.</li>
+<li>Fixed queries of tables whose build stopped before the last file, which returned only part of the rows. For builds made with this version, <code><a href="../reference/cnpj_tbl.html">cnpj_tbl()</a></code> now stops, and <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> leaves out the table with a warning.</li>
+<li>Fixed simultaneous builds of one month, which could lose manifest rows. <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> now stops if another build is using the month (<a href="https://github.com/viniciusoike/empresasbr/issues/62" class="external-link">#62</a>).</li>
+<li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> skipping a ZIP replaced by one of the same size (<a href="https://github.com/viniciusoike/empresasbr/issues/69" class="external-link">#69</a>).</li>
+<li>Fixed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to delete and download again files that are not ZIP files, damaged ZIP files and older versions of the same size.</li>
+<li>Fixed <code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, which joined the remaining parts when one was <code>NA</code>. The <code>cnpj</code> is now <code>NA</code> (<a href="https://github.com/viniciusoike/empresasbr/issues/64" class="external-link">#64</a>).</li>
+<li>Fixed the missing country labels of <code>pais</code> codes without leading zeros, such as <code>23</code> for <code>023</code> (<a href="https://github.com/viniciusoike/empresasbr/issues/68" class="external-link">#68</a>).</li>
+<li>Changed <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> and <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> to stop when a lookup table has a code in more than one row, instead of repeating rows (<a href="https://github.com/viniciusoike/empresasbr/issues/67" class="external-link">#67</a>).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="new-features-0-2-0">New features<a class="anchor" aria-label="anchor" href="#new-features-0-2-0"></a></h3>
+<ul><li>Added the <code>simples</code> table, with the companies in Simples Nacional and MEI, and <code><a href="../reference/cnpj_add_simples.html">cnpj_add_simples()</a></code> to add their options to lazy tables.</li>
+<li>Added the <code>regime_tributario</code> and <code>imunes_isentas</code> tables, from the ECF, and <code><a href="../reference/cnpj_add_regime.html">cnpj_add_regime()</a></code> to add the tax regime of a year to lazy tables. The <code>ecf</code> argument of <code><a href="../reference/cnpj_connect.html">cnpj_connect()</a></code> and <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> selects their snapshot.</li>
+<li>Added <code><a href="../reference/cnpj_example.html">cnpj_example()</a></code>, the path of a small sample of real companies with invented partners, to try the query functions without a download (<a href="https://github.com/viniciusoike/empresasbr/issues/90" class="external-link">#90</a>). The examples of the query functions and the “Get started” vignette run on it (<a href="https://github.com/viniciusoike/empresasbr/issues/93" class="external-link">#93</a>).</li>
+<li>Added <code><a href="../reference/cnpj_cache.html">cnpj_cache()</a></code> to list the months and ECF snapshots on disk with their sizes, and <code><a href="../reference/cnpj_cache_clear.html">cnpj_cache_clear()</a></code> to delete them (<a href="https://github.com/viniciusoike/empresasbr/issues/91" class="external-link">#91</a>).</li>
+<li>Added the <code>cnae_secundaria_descricao</code> label to <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>, for the result of <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> (<a href="https://github.com/viniciusoike/empresasbr/issues/105" class="external-link">#105</a>).</li>
+</ul></div>
+<div class="section level3">
+<h3 id="other-changes-0-2-0">Other changes<a class="anchor" aria-label="anchor" href="#other-changes-0-2-0"></a></h3>
+<ul><li>Raised the minimum versions to R 4.2.0, dbplyr 2.6.0 and duckdb 1.5.5.</li>
+<li>Changed the <code>cnpj_add_*()</code> helpers to keep the columns that <code>x</code> already has, add the missing ones and stop when there is none to add (<a href="https://github.com/viniciusoike/empresasbr/issues/66" class="external-link">#66</a>).</li>
+<li>Changed <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> and <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code> to say how to get the lookup tables that are missing (<a href="https://github.com/viniciusoike/empresasbr/issues/66" class="external-link">#66</a>).</li>
+<li>Added the columns <code>table_complete</code>, <code>source_crc32</code> and <code>padded_codes</code> to the build manifest.</li>
+<li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> failing on files whose first record has a line break inside a field that differs from the line ending of the file (<a href="https://github.com/viniciusoike/empresasbr/issues/70" class="external-link">#70</a>).</li>
+<li>Fixed <code><a href="../reference/cnpj_build.html">cnpj_build()</a></code> leaving the temporary files of killed builds on disk (<a href="https://github.com/viniciusoike/empresasbr/issues/69" class="external-link">#69</a>).</li>
+<li>Fixed <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to apply <code>max_tries</code> to the requests for the source listing.</li>
+<li>Fixed remote reads on machines without DuckDB’s httpfs extension, which the package now installs when a remote read needs it.</li>
+<li>Fixed queries and builds asking to create the folder <code>~/.duckdb</code> in interactive sessions (<a href="https://github.com/viniciusoike/empresasbr/issues/111" class="external-link">#111</a>).</li>
+<li>Fixed an empty <code>dir</code>, which used the root of the disk. It now stops with an error (<a href="https://github.com/viniciusoike/empresasbr/issues/91" class="external-link">#91</a>).</li>
+</ul></div>
+</div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.1.0" id="empresasbr-010">empresasbr 0.1.0<a class="anchor" aria-label="anchor" href="#empresasbr-010"></a></h2>
 <ul><li>Added <code><a href="../reference/cnpj_months.html">cnpj_months()</a></code>, <code><a href="../reference/cnpj_files.html">cnpj_files()</a></code> and <code><a href="../reference/cnpj_download.html">cnpj_download()</a></code> to list and download monthly files. Downloads run in parallel, resume partial files and check sizes against the source listing.</li>
@@ -46,7 +90,8 @@
 <li>Added <code><a href="../reference/cnpj_add_cnpj.html">cnpj_add_cnpj()</a></code>, <code><a href="../reference/cnpj_add_ibge.html">cnpj_add_ibge()</a></code>, <code><a href="../reference/cnpj_add_labels.html">cnpj_add_labels()</a></code>, <code><a href="../reference/cnpj_cnaes_secundarias.html">cnpj_cnaes_secundarias()</a></code> and <code><a href="../reference/cnpj_estabelecimentos_full.html">cnpj_estabelecimentos_full()</a></code> for derived columns and joins.</li>
 <li>Added the <code>empresasbr.cache_dir</code> option to set the download and build directory.</li>
 </ul></div>
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

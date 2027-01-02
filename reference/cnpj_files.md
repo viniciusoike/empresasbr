@@ -1,7 +1,8 @@
 # List the files of a month
 
 Lists the ZIP files published for one month, with their sizes in the
-source listing.
+source listing. The ECF files are not monthly, so they do not appear
+here.
 
 ## Usage
 
@@ -19,8 +20,8 @@ cnpj_files(month = "latest")
 ## Value
 
 A data frame with one row per file and the columns `month`, `table`,
-`file`, `size` (bytes) and `url`. `table` is `NA` for files outside the
-nine CNPJ tables, such as `Simples.zip`.
+`file`, `size` (bytes) and `url`. `table` is `NA` for files that belong
+to none of the package's tables.
 
 ## Examples
 
